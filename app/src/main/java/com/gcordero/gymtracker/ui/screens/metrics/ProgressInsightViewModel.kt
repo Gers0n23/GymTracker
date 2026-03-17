@@ -4,6 +4,9 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.gcordero.gymtracker.data.health.HealthConnectAvailability
+import com.gcordero.gymtracker.data.health.HealthConnectRepository
+import com.gcordero.gymtracker.data.health.PeriodHealthData
 import com.gcordero.gymtracker.data.repository.DashboardRepository
 import com.gcordero.gymtracker.data.repository.NutritionRepository
 import com.gcordero.gymtracker.domain.model.BodyMetric
@@ -54,6 +57,7 @@ class ProgressInsightViewModel(application: Application) : AndroidViewModel(appl
 
     private val nutritionRepo  = NutritionRepository()
     private val dashboardRepo  = DashboardRepository()
+    private val healthRepo     = HealthConnectRepository(application)
     private val auth           = FirebaseAuth.getInstance()
     private val db             = FirebaseFirestore.getInstance()
     private val userId get()   = auth.currentUser?.uid ?: "test_user"
@@ -115,14 +119,26 @@ class ProgressInsightViewModel(application: Application) : AndroidViewModel(appl
                 val startDateKey   = dateFmt.format(calNow.time)
                 val sinceTimestamp = Timestamp(calNow.time)
 
-                // ── Three parallel Firestore fetches ──────────────────────────
+                // ── Four parallel fetches (Firestore x3 + Health Connect) ────
+                val periodStart = calNow.time.toInstant()
+                val periodEnd   = endTimestamp.toDate().toInstant()
+
                 val metricsDeferred   = async { fetchBodyMetricsForPeriod(userId, sinceTimestamp) }
                 val nutritionDeferred = async { nutritionRepo.getLogsForPeriod(userId, startDateKey, endDateKey) }
                 val sessionsDeferred  = async { dashboardRepo.getRecentSessions(userId, sinceTimestamp) }
+                val healthDeferred    = async {
+                    runCatching {
+                        if (healthRepo.checkAvailability() == HealthConnectAvailability.AVAILABLE &&
+                            healthRepo.hasAllPermissions()
+                        ) healthRepo.getPeriodData(periodStart, periodEnd)
+                        else null
+                    }.getOrNull()
+                }
 
                 val bodyMetrics   = metricsDeferred.await()
                 val nutritionLogs = nutritionDeferred.await()
                 val sessions      = sessionsDeferred.await()
+                val healthData    = healthDeferred.await()
 
                 if (bodyMetrics.isEmpty() && nutritionLogs.isEmpty() && sessions.isEmpty()) {
                     throw Exception("No hay suficientes datos en el periodo seleccionado.")
@@ -146,11 +162,12 @@ class ProgressInsightViewModel(application: Application) : AndroidViewModel(appl
                 val bodyText      = buildBodyMetricsSummary(bodyMetrics)
                 val nutritionText = buildNutritionSummary(nutritionLogs, targets, window.days)
                 val trainingText  = buildTrainingSummary(sessions, setRecords, currentWeight)
+                val healthText    = buildHealthSummary(healthData)
 
                 val prompt = buildPrompt(
                     genderLabel, age, heightCm, currentWeight, goalLabel,
                     imcStr, targets, window.labelEs,
-                    bodyText, nutritionText, trainingText
+                    bodyText, nutritionText, trainingText, healthText
                 )
 
                 // ── Call Gemini ───────────────────────────────────────────────
@@ -242,7 +259,36 @@ class ProgressInsightViewModel(application: Application) : AndroidViewModel(appl
             sb.appendLine("Solo hay una medición en el periodo (sin tendencia disponible).")
         }
 
+        // ── Medidas corporales más recientes ─────────────────────────────
+        val measureLines = buildList {
+            latest.neckCm?.let    { add("Cuello: ${"%.1f".format(it)}cm") }
+            latest.chestCm?.let   { add("Pecho: ${"%.1f".format(it)}cm") }
+            latest.waistCm?.let   { add("Cintura: ${"%.1f".format(it)}cm") }
+            latest.hipCm?.let     { add("Cadera: ${"%.1f".format(it)}cm") }
+            latest.bicepCm?.let   { add("Bícep: ${"%.1f".format(it)}cm") }
+            latest.forearmCm?.let { add("Antebrazo: ${"%.1f".format(it)}cm") }
+            latest.thighCm?.let   { add("Muslo: ${"%.1f".format(it)}cm") }
+            latest.calfCm?.let    { add("Pantorrilla: ${"%.1f".format(it)}cm") }
+        }
+        if (measureLines.isNotEmpty()) {
+            sb.appendLine("Medidas corporales (más recientes): ${measureLines.joinToString(" | ")}")
+        }
+
         return sb.toString().trimEnd()
+    }
+
+    private fun buildHealthSummary(data: PeriodHealthData?): String {
+        if (data == null || !data.hasAnyData) return "Sin datos de actividad diaria disponibles."
+        return buildString {
+            appendLine("Fuente: Health Connect (promedio del periodo)")
+            data.avgDailySteps?.let      { appendLine("Pasos/día (promedio): %,d".format(it)) }
+            data.avgDailyActiveKcal?.let { appendLine("Calorías activas/día: ${"%.0f".format(it)} kcal") }
+            data.avgDailyDistanceKm?.let { appendLine("Distancia/día: ${"%.1f".format(it)} km") }
+            data.avgNightlySleepMinutes?.let {
+                val h = it / 60; val m = it % 60
+                appendLine("Sueño promedio/noche: ${if (m == 0) "${h}h" else "${h}h ${m}min"}")
+            }
+        }.trimEnd()
     }
 
     private fun buildNutritionSummary(
@@ -339,7 +385,8 @@ class ProgressInsightViewModel(application: Application) : AndroidViewModel(appl
         gender: String, age: Int, heightCm: Int, weight: Double,
         goalLabel: String, imcStr: String,
         targets: MacroRecommendation, periodLabel: String,
-        bodyText: String, nutritionText: String, trainingText: String
+        bodyText: String, nutritionText: String, trainingText: String,
+        healthText: String
     ): String = """
 Eres un coach de fitness personal experto. Analiza el progreso del siguiente usuario y genera retroalimentación personalizada y específica.
 
@@ -354,6 +401,9 @@ $bodyText
 
 ALIMENTACIÓN (periodo: $periodLabel):
 $nutritionText
+
+ACTIVIDAD DIARIA (periodo: $periodLabel):
+$healthText
 
 ENTRENAMIENTO (ejercicios con progresión en el periodo):
 $trainingText

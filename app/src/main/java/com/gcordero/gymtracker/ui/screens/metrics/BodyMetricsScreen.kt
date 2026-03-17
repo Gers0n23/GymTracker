@@ -31,7 +31,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.health.connect.client.PermissionController
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.gcordero.gymtracker.data.health.HEALTH_CONNECT_PERMISSIONS
+import com.gcordero.gymtracker.data.health.HealthConnectAvailability
+import com.gcordero.gymtracker.data.health.TodayHealthData
 import com.gcordero.gymtracker.data.repository.ExerciseCatalogRepository
 import com.gcordero.gymtracker.data.util.ExerciseCatalogSeeder
 import kotlinx.coroutines.launch
@@ -77,6 +86,22 @@ fun BodyMetricsScreen(
 
     val insightState   by insightVm.insightState.collectAsState()
     val selectedWindow by insightVm.selectedWindow.collectAsState()
+
+    val healthState by viewModel.healthState.collectAsState()
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = PermissionController.createRequestPermissionResultContract()
+    ) { viewModel.onPermissionResult() }
+
+    // Reload Health Connect whenever the screen comes back into focus
+    // (e.g., user went to HC settings and manually granted permissions)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) viewModel.loadHealthData()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     var showAddDialog     by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
@@ -190,6 +215,19 @@ fun BodyMetricsScreen(
                 if (hasBodyAnalysis && bodyAnalysis != null) {
                     item { SectionHeader("ANÁLISIS DE MEDIDAS") }
                     item { BodyAnalysisSection(analysis = bodyAnalysis, isMale = isMale) }
+                }
+
+                // ── Actividad diaria (Health Connect) ─────────────────────
+                if (healthState !is HealthUiState.NotSupported) {
+                    item { SectionHeader("ACTIVIDAD DIARIA") }
+                    item {
+                        DailyActivityCard(
+                            state = healthState,
+                            onRequestPermission = {
+                                permissionLauncher.launch(HEALTH_CONNECT_PERMISSIONS)
+                            }
+                        )
+                    }
                 }
 
                 // ── AI Analysis ───────────────────────────────────────────
@@ -1288,6 +1326,162 @@ private fun InsightErrorCard(message: String) {
                 modifier = Modifier.size(18.dp)
             )
             Text(message, color = RedAccent, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+    }
+}
+
+// ── Daily Activity Card (Health Connect) ──────────────────────────────────────
+
+@Composable
+private fun DailyActivityCard(
+    state: HealthUiState,
+    onRequestPermission: () -> Unit
+) {
+    val context = LocalContext.current
+
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("⌚", fontSize = 18.sp)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "Health Connect",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    color = Primary
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+
+            when (state) {
+                is HealthUiState.Loading -> {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            color = Primary,
+                            strokeWidth = 2.dp
+                        )
+                    }
+                }
+
+                is HealthUiState.NeedsPermission -> {
+                    Text(
+                        "Permite el acceso para ver pasos, calorías quemadas, distancia y sueño.",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    FilledTonalButton(
+                        onClick = onRequestPermission,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = PrimaryDim,
+                            contentColor = Primary
+                        )
+                    ) {
+                        Icon(Icons.Default.FitnessCenter, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Solicitar permisos", fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    // Fallback: open HC settings directly (works even in dev builds)
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(
+                                        androidx.health.connect.client.HealthConnectClient
+                                            .ACTION_HEALTH_CONNECT_SETTINGS
+                                    )
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        border = BorderStroke(1.dp, Primary.copy(alpha = 0.4f))
+                    ) {
+                        Icon(Icons.Default.OpenInNew, contentDescription = null,
+                            modifier = Modifier.size(14.dp), tint = Primary)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Abrir ajustes de Health Connect", fontSize = 12.sp, color = Primary)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Si el botón de arriba no abre ninguna pantalla, usa este segundo botón para ir directamente a los ajustes de Health Connect y conceder los permisos manualmente.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    )
+                }
+
+                is HealthUiState.NotInstalled -> {
+                    Text(
+                        "La app Health Connect no está instalada. Es necesaria para leer pasos, calorías y sueño.",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Instala Health Connect desde Google Play Store y vuelve a abrir esta pantalla.",
+                        fontSize = 12.sp,
+                        color = AmberAccent
+                    )
+                }
+
+                is HealthUiState.Ready -> {
+                    val data = state.data
+                    if (!data.hasAnyData) {
+                        Text(
+                            "Sin datos disponibles. Asegúrate de que una app compatible (Samsung Health, Fitbit, Garmin, etc.) esté conectada a Health Connect y tenga datos registrados.",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ActivityMetricChip(Modifier.weight(1f), "👟", "Pasos",
+                                data.stepsToday?.let { "%,d".format(it) } ?: "—")
+                            ActivityMetricChip(Modifier.weight(1f), "🔥", "Kcal activas",
+                                data.activeKcalToday?.let { "%.0f".format(it) } ?: "—")
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ActivityMetricChip(Modifier.weight(1f), "📏", "Distancia",
+                                data.distanceKmToday?.let { "${"%.1f".format(it)} km" } ?: "—")
+                            ActivityMetricChip(Modifier.weight(1f), "😴", "Sueño anoche",
+                                data.sleepLastNightMinutes?.let {
+                                    val h = it / 60; val m = it % 60
+                                    if (m == 0) "${h}h" else "${h}h ${m}min"
+                                } ?: "—")
+                        }
+                    }
+                }
+
+                else -> { /* NotSupported — hidden at call site */ }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActivityMetricChip(modifier: Modifier, emoji: String, label: String, value: String) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(emoji, fontSize = 20.sp)
+            Spacer(Modifier.height(4.dp))
+            Text(value, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface)
+            Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.gcordero.gymtracker"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.gcordero.gymtracker"
@@ -66,6 +66,9 @@ dependencies {
 
     // Google Sign-In
     implementation("com.google.android.gms:play-services-auth:21.2.0")
+
+    // Health Connect
+    implementation("androidx.health.connect:connect-client:1.1.0-rc01")
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

@@ -4,6 +4,9 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.gcordero.gymtracker.data.health.HealthConnectAvailability
+import com.gcordero.gymtracker.data.health.HealthConnectRepository
+import com.gcordero.gymtracker.data.health.TodayHealthData
 import com.gcordero.gymtracker.data.repository.BodyMetricsRepository
 import com.gcordero.gymtracker.domain.model.BodyMetric
 import com.google.firebase.auth.FirebaseAuth
@@ -68,6 +71,21 @@ enum class BodyShape(val labelEs: String, val emoji: String) {
     RECTANGLE  ("Rectángulo",    "📏")
 }
 
+// ── Health Connect UI state ───────────────────────────────────────────────────
+
+sealed class HealthUiState {
+    /** HC not supported on this device (API < 28) — hide section */
+    data object NotSupported : HealthUiState()
+    /** HC app not installed */
+    data object NotInstalled : HealthUiState()
+    /** HC installed but permission not granted yet */
+    data object NeedsPermission : HealthUiState()
+    /** Loading data */
+    data object Loading : HealthUiState()
+    /** Data loaded — may have nulls if no source app is writing to HC */
+    data class Ready(val data: TodayHealthData) : HealthUiState()
+}
+
 // ── ViewModel ─────────────────────────────────────────────────────────────────
 
 class BodyMetricsViewModel(application: Application) : AndroidViewModel(application) {
@@ -77,6 +95,38 @@ class BodyMetricsViewModel(application: Application) : AndroidViewModel(applicat
     private val userId = auth.currentUser?.uid ?: "default"
 
     private val prefs = application.getSharedPreferences("body_prefs_$userId", Context.MODE_PRIVATE)
+
+    // ── Health Connect ────────────────────────────────────────────────────────
+    val healthRepo = HealthConnectRepository(application)
+
+    private val _healthState = MutableStateFlow<HealthUiState>(HealthUiState.Loading)
+    val healthState: StateFlow<HealthUiState> = _healthState.asStateFlow()
+
+    fun loadHealthData() {
+        viewModelScope.launch {
+            when (healthRepo.checkAvailability()) {
+                HealthConnectAvailability.NOT_SUPPORTED -> {
+                    _healthState.value = HealthUiState.NotSupported
+                    return@launch
+                }
+                HealthConnectAvailability.NOT_INSTALLED -> {
+                    _healthState.value = HealthUiState.NotInstalled
+                    return@launch
+                }
+                HealthConnectAvailability.AVAILABLE -> { /* continue */ }
+            }
+            if (!healthRepo.hasAllPermissions()) {
+                _healthState.value = HealthUiState.NeedsPermission
+                return@launch
+            }
+            _healthState.value = HealthUiState.Loading
+            val data = runCatching { healthRepo.getTodayData() }.getOrDefault(TodayHealthData())
+            _healthState.value = HealthUiState.Ready(data)
+        }
+    }
+
+    /** Called after the permission launcher returns to re-check and load. */
+    fun onPermissionResult() = loadHealthData()
 
     private val _metrics = MutableStateFlow<List<BodyMetric>>(emptyList())
     val metrics: StateFlow<List<BodyMetric>> = _metrics.asStateFlow()
@@ -103,6 +153,7 @@ class BodyMetricsViewModel(application: Application) : AndroidViewModel(applicat
 
     init {
         loadMetrics()
+        loadHealthData()
     }
 
     private fun loadMetrics() {

@@ -12,7 +12,8 @@
       "Bash(xargs grep:*)",
       "WebFetch(domain:maven.google.com)",
       "WebFetch(domain:dl.google.com)",
-      "Bash(./gradlew :app:compileDebugKotlin --no-daemon)"
+      "Bash(./gradlew :app:compileDebugKotlin --no-daemon)",
+      "Bash(grep -rn \"ProgressInsightViewModel\\\\|viewModel\\\\.analyze\" c:/Users/gcordero/Documents/Github/GymTracker/app/src/main --include=*.kt)"
     ]
   }
 }

@@ -8,6 +8,12 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
+    <!-- Health Connect -->
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_TOTAL_CALORIES_BURNED" />
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+    <uses-permission android:name="android.permission.health.READ_DISTANCE" />
+
     <application
         android:name=".GymTrackerApp"
         android:allowBackup="true"
@@ -33,6 +39,21 @@
         <receiver
             android:name=".ui.screens.session.RestTimerReceiver"
             android:exported="false" />
+
+        <!-- Health Connect: privacy policy rationale (required by Google) -->
+        <activity
+            android:name=".ui.screens.metrics.HealthConnectRationaleActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+
     </application>
+
+    <!-- Health Connect: declare usage so HC app can discover this app -->
+    <queries>
+        <package android:name="com.google.android.apps.healthdata" />
+    </queries>
 
 </manifest>

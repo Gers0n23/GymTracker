@@ -1,5 +1,6 @@
 package com.gcordero.gymtracker.data.repository
 
+import com.gcordero.gymtracker.domain.model.BodyMetric
 import com.gcordero.gymtracker.domain.model.Exercise
 import com.gcordero.gymtracker.domain.model.Routine
 import com.gcordero.gymtracker.domain.model.SetRecord
@@ -8,6 +9,7 @@ import com.gcordero.gymtracker.domain.model.WorkoutSession
 import android.util.Log
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
 import kotlinx.coroutines.tasks.await
 
 class DashboardRepository(
@@ -66,6 +68,25 @@ class DashboardRepository(
             }
         } catch (e: Exception) {
             Log.e("DashboardRepo", "getSetRecordsForSessions failed", e)
+            emptyList()
+        }
+    }
+
+    /**
+     * Fetches the most recent body metric entries (newest first).
+     * Same query shape as BodyMetricsRepository, so it reuses its composite index.
+     */
+    suspend fun getRecentBodyMetrics(userId: String, limit: Long = 30): List<BodyMetric> {
+        return try {
+            firestore.collection("body_metrics")
+                .whereEqualTo("userId", userId)
+                .orderBy("timestamp", Query.Direction.DESCENDING)
+                .limit(limit)
+                .get().await()
+                .documents
+                .mapNotNull { it.toObject(BodyMetric::class.java)?.copy(id = it.id) }
+        } catch (e: Exception) {
+            Log.e("DashboardRepo", "getRecentBodyMetrics failed", e)
             emptyList()
         }
     }

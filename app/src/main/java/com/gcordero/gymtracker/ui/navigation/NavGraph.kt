@@ -1,5 +1,22 @@
 package com.gcordero.gymtracker.ui.navigation
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -14,11 +31,19 @@ import androidx.navigation.compose.composable
 import androidx.compose.material3.Text
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.gcordero.gymtracker.ui.theme.Background
+import com.gcordero.gymtracker.ui.theme.Primary
+import com.gcordero.gymtracker.ui.theme.TextSecondary
 import com.google.firebase.auth.FirebaseAuth
 
 import com.gcordero.gymtracker.domain.model.WorkoutSession
+import com.gcordero.gymtracker.ui.components.AppBottomBar
+import com.gcordero.gymtracker.ui.components.AppTab
 import com.gcordero.gymtracker.ui.screens.auth.LoginScreen
 import com.gcordero.gymtracker.ui.screens.auth.RegisterScreen
 import com.gcordero.gymtracker.ui.screens.dashboard.DashboardScreen
@@ -128,7 +153,8 @@ fun NavGraph(
                     if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                         navController.navigate(Screen.RoutineDetail.createRoute(routineId))
                     }
-                }
+                },
+                bottomBar = { AppBottomBar(navController = navController, current = AppTab.ROUTINES) }
             )
         }
         composable(
@@ -182,9 +208,16 @@ fun NavGraph(
                 }
             }
         }
-        composable(Screen.BodyMetrics.route)  { BodyMetricsScreen() }
-        composable(Screen.Nutrition.route)    { NutritionScreen() }
-        composable(Screen.Progression.route)  { Text("Progression Screen") }
+        composable(Screen.BodyMetrics.route) {
+            BodyMetricsScreen(
+                bottomBar = { AppBottomBar(navController = navController, current = AppTab.PROFILE) }
+            )
+        }
+        composable(Screen.Nutrition.route) {
+            NutritionScreen(
+                bottomBar = { AppBottomBar(navController = navController, current = AppTab.NUTRITION) }
+            )
+        }
 
         // ── Historial ───────────────────────────────────────────────────────
         composable(Screen.WorkoutHistory.route) { backStackEntry ->
@@ -194,7 +227,8 @@ fun NavGraph(
                     if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                         navController.navigate(Screen.SessionDetail.createRoute(sessionId))
                     }
-                }
+                },
+                bottomBar = { AppBottomBar(navController = navController, current = AppTab.HISTORY) }
             )
         }
         composable(
@@ -208,7 +242,58 @@ fun NavGraph(
                     onBackClick = { navController.popBackStack() }
                 )
             } else {
-                Text("Sesión no encontrada.", color = androidx.compose.ui.graphics.Color.Gray)
+                SessionNotFoundScreen(onBackClick = { navController.popBackStack() })
+            }
+        }
+    }
+}
+
+/**
+ * Se muestra cuando se navega a SessionDetail pero [SessionHolder] perdió la referencia
+ * a la sesión (p. ej. tras la muerte del proceso). A diferencia del placeholder anterior,
+ * ofrece una salida real en vez de dejar al usuario en un callejón sin salida.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SessionNotFoundScreen(onBackClick: () -> Unit) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Sesión no encontrada", color = Primary) },
+                navigationIcon = {
+                    IconButton(onClick = onBackClick) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = Primary)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+            )
+        },
+        containerColor = Background
+    ) { padding ->
+        Column(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                Icons.Default.SearchOff,
+                contentDescription = null,
+                tint = TextSecondary,
+                modifier = Modifier.size(48.dp)
+            )
+            Box(Modifier.padding(top = 16.dp)) {
+                Text(
+                    "No pudimos recuperar esta sesión, probablemente porque la app se reinició. Vuelve al historial para abrirla de nuevo.",
+                    color = TextSecondary,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
+            Button(
+                onClick = onBackClick,
+                modifier = Modifier.padding(top = 20.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Primary)
+            ) {
+                Text("Volver al historial", color = Color.Black)
             }
         }
     }

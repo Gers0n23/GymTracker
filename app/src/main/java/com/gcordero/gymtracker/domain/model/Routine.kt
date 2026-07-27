@@ -7,5 +7,6 @@ data class Routine(
     val description: String = "",
     val daysOfWeek: List<Int> = emptyList(), // 1 = Monday, 7 = Sunday
     val muscleGroups: List<String> = emptyList(),
+    val plan: String = "", // Agrupador: "Casa", "Gym"... "" = Sin plan
     val createdAt: Long = System.currentTimeMillis()
 )

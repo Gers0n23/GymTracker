@@ -30,8 +30,14 @@ data class ScannedMacros(
     val proteinG: Double,
     val carbsG: Double,
     val fatG: Double,
-    val fiberG: Double
+    val fiberG: Double,
+    /** Confianza declarada por el modelo: "alta" | "media" | "baja". Fuente para el aviso de incertidumbre en la UI. */
+    val confidence: String = "media",
+    /** Origen del dato: IA por foto/texto, OCR de etiqueta, o base de datos por código de barras. */
+    val source: MacroSource = MacroSource.AI_ESTIMATE
 )
+
+enum class MacroSource { AI_ESTIMATE, LABEL_OCR, BARCODE_DB }
 
 sealed class ScanState {
     data object Idle : ScanState()

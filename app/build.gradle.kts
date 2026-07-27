@@ -67,6 +67,9 @@ dependencies {
     // Google Sign-In
     implementation("com.google.android.gms:play-services-auth:21.2.0")
 
+    // Escáner de códigos de barras (ML Kit vía Play Services, módulo bajo demanda)
+    implementation(libs.play.services.code.scanner)
+
     // Health Connect
     implementation("androidx.health.connect:connect-client:1.1.0-rc01")
 

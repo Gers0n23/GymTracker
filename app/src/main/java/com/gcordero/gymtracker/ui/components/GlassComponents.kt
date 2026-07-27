@@ -9,7 +9,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.gcordero.gymtracker.ui.theme.Glass
@@ -34,13 +33,4 @@ fun GlassCard(
     ) {
         content()
     }
-}
-
-@Composable
-fun PrimaryGradientText(
-    text: String,
-    modifier: Modifier = Modifier
-) {
-    // Note: Brush on text requires custom DrawScope or TextStyle in Compose
-    // For now we'll use a simple color or standard approach
 }

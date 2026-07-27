@@ -3,7 +3,6 @@ package com.gcordero.gymtracker.ui.screens.dashboard
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,11 +11,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExitToApp
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Restaurant
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,57 +21,44 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.gcordero.gymtracker.ui.components.AppBottomBar
+import com.gcordero.gymtracker.ui.components.AppTab
 import com.gcordero.gymtracker.ui.navigation.Screen
+import com.gcordero.gymtracker.ui.theme.AmberAccent
+import com.gcordero.gymtracker.ui.theme.Background
+import com.gcordero.gymtracker.ui.theme.GlassBorder
+import com.gcordero.gymtracker.ui.theme.GreenAccent
+import com.gcordero.gymtracker.ui.theme.Primary
+import com.gcordero.gymtracker.ui.theme.PrimaryDim
+import com.gcordero.gymtracker.ui.theme.PrimaryLight
+import com.gcordero.gymtracker.ui.theme.RedAccent
+import com.gcordero.gymtracker.ui.theme.Surface
+import com.gcordero.gymtracker.ui.theme.SurfaceElevated
+import com.gcordero.gymtracker.ui.theme.TextMuted
+import com.gcordero.gymtracker.ui.theme.TextPrimary
+import com.gcordero.gymtracker.ui.theme.TextSecondary
 
 // ── Local design tokens ───────────────────────────────────────────────────────
-private val Bg           = Color(0xFF0D0D0D)
-private val CardSurface  = Color(0xFF161616)
-private val CardSurface2 = Color(0xFF1E1E1E)
-private val Indigo       = Color(0xFF6366F1)
-private val IndigoLight  = Color(0xFF818CF8)
-private val IndigoDim    = Color(0x266366F1)
-private val Green        = Color(0xFF34D399)
-private val Amber        = Color(0xFFFBBF24)
-private val Red          = Color(0xFFF87171)
-private val Txt1         = Color(0xFFF0F0F0)
-private val Txt2         = Color(0xFF888888)
-private val Txt3         = Color(0xFF4A4A4A)
-private val Border       = Color(0x12FFFFFF)
-
-// Tap zones: cx, cy, rx, ry (in dp), groupId
-private data class TapZone(val cx: Float, val cy: Float, val rx: Float, val ry: Float, val id: String)
-
-private val frontTapZones = listOf(
-    TapZone(25f, 46f, 15f, 13f, "shoulders"),
-    TapZone(83f, 46f, 15f, 13f, "shoulders"),
-    TapZone(45f, 57f, 17f, 15f, "chest"),
-    TapZone(63f, 57f, 17f, 15f, "chest"),
-    TapZone(20f, 66f, 10f, 17f, "biceps"),
-    TapZone(88f, 66f, 10f, 17f, "biceps"),
-    TapZone(54f, 82f, 18f, 15f, "core"),
-    TapZone(40f, 132f, 12f, 27f, "quads"),
-    TapZone(68f, 132f, 12f, 27f, "quads"),
-    TapZone(39f, 172f, 11f, 18f, "calves"),
-    TapZone(69f, 172f, 11f, 18f, "calves")
-)
-
-private val backTapZones = listOf(
-    TapZone(54f, 58f, 26f, 23f, "back"),
-    TapZone(20f, 66f, 10f, 17f, "triceps"),
-    TapZone(88f, 66f, 10f, 17f, "triceps"),
-    TapZone(43f, 104f, 15f, 14f, "glutes"),
-    TapZone(65f, 104f, 15f, 14f, "glutes"),
-    TapZone(40f, 136f, 12f, 24f, "hamstrings"),
-    TapZone(68f, 136f, 12f, 24f, "hamstrings")
-)
+// Alias sobre los tokens del theme (theme/Color.kt) para no duplicar valores hex
+// y evitar que ambas paletas diverjan con el tiempo.
+private val Bg           = Background
+private val CardSurface  = Surface
+private val CardSurface2 = SurfaceElevated
+private val Indigo       = Primary
+private val IndigoLight  = PrimaryLight
+private val IndigoDim    = PrimaryDim
+private val Green        = GreenAccent
+private val Amber        = AmberAccent
+private val Red          = RedAccent
+private val Txt1         = TextPrimary
+private val Txt2         = TextSecondary
+private val Txt3         = TextMuted
+private val Border       = GlassBorder
 
 // ── Screen ────────────────────────────────────────────────────────────────────
 @OptIn(ExperimentalMaterial3Api::class)
@@ -106,28 +87,7 @@ fun DashboardScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xEB0D0D0D))
             )
         },
-        bottomBar = {
-            NavigationBar(containerColor = Color(0xF20D0D0D), tonalElevation = 0.dp) {
-                val nc = NavigationBarItemDefaults.colors(
-                    selectedIconColor = Indigo, selectedTextColor = Indigo,
-                    unselectedIconColor = Txt3, unselectedTextColor = Txt3,
-                    indicatorColor = Color.Transparent
-                )
-                NavigationBarItem(true,  { }, icon = { Icon(Icons.Default.Home,   null) }, label = { Text("Inicio") },    colors = nc)
-                NavigationBarItem(false, {
-                    navController.navigate(Screen.Routines.route) { launchSingleTop = true }
-                }, icon = { Icon(Icons.Default.Star,   null) }, label = { Text("Rutinas") },   colors = nc)
-                NavigationBarItem(false, {
-                    navController.navigate(Screen.WorkoutHistory.route) { launchSingleTop = true }
-                }, icon = { Icon(Icons.Default.List,   null) }, label = { Text("Historial") }, colors = nc)
-                NavigationBarItem(false, {
-                    navController.navigate(Screen.Nutrition.route) { launchSingleTop = true }
-                }, icon = { Icon(Icons.Default.Restaurant, null) }, label = { Text("Nutrición") }, colors = nc)
-                NavigationBarItem(false, {
-                    navController.navigate(Screen.BodyMetrics.route) { launchSingleTop = true }
-                }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("Perfil") },    colors = nc)
-            }
-        },
+        bottomBar = { AppBottomBar(navController = navController, current = AppTab.HOME) },
         containerColor = Bg
     ) { padding ->
         if (uiState.isLoading) {
@@ -159,6 +119,9 @@ fun DashboardScreen(
                         muscleGroups      = uiState.muscleGroups,
                         onMuscleSelected  = { selectedMuscle = it }
                     )
+                }
+                item {
+                    MuscleProgressSection(regions = uiState.regionProgress)
                 }
                 item {
                     WeeklyProgressCard(
@@ -427,9 +390,8 @@ private fun MuscleRecoveryCard(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Frontal",   fontSize = 9.sp, color = Txt3, letterSpacing = 0.8.sp)
                 Spacer(Modifier.height(6.dp))
-                BodyCanvas(
-                    tapZones         = frontTapZones,
-                    drawZones        = { drawFrontZones(muscleGroups) },
+                FrontBodyFigure(
+                    heightDp         = 216.dp,
                     muscleGroups     = muscleGroups,
                     onMuscleSelected = onMuscleSelected
                 )
@@ -438,45 +400,13 @@ private fun MuscleRecoveryCard(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Posterior", fontSize = 9.sp, color = Txt3, letterSpacing = 0.8.sp)
                 Spacer(Modifier.height(6.dp))
-                BodyCanvas(
-                    tapZones         = backTapZones,
-                    drawZones        = { drawBackZones(muscleGroups) },
+                BackBodyFigure(
+                    heightDp         = 216.dp,
                     muscleGroups     = muscleGroups,
                     onMuscleSelected = onMuscleSelected
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun BodyCanvas(
-    tapZones: List<TapZone>,
-    drawZones: DrawScope.() -> Unit,
-    muscleGroups: Map<String, MuscleGroup>,
-    onMuscleSelected: (MuscleGroup) -> Unit
-) {
-    Canvas(
-        modifier = Modifier
-            .width(108.dp)
-            .height(216.dp)
-            .pointerInput(Unit) {
-                detectTapGestures { tap ->
-                    val hit = tapZones.firstOrNull { z ->
-                        val cx = z.cx.dp.toPx()
-                        val cy = z.cy.dp.toPx()
-                        val rx = z.rx.dp.toPx()
-                        val ry = z.ry.dp.toPx()
-                        val dx = (tap.x - cx) / rx
-                        val dy = (tap.y - cy) / ry
-                        (dx * dx + dy * dy) <= 1f
-                    }
-                    hit?.let { muscleGroups[it.id]?.let(onMuscleSelected) }
-                }
-            }
-    ) {
-        drawBodySilhouette()
-        drawZones()
     }
 }
 
@@ -653,75 +583,3 @@ private fun MiniVolumeChart(volumes: List<Int>) {
     }
 }
 
-// ── Canvas draw helpers ───────────────────────────────────────────────────────
-private fun DrawScope.drawBodySilhouette() {
-    val fill   = Color.White.copy(alpha = 0.06f)
-    val stroke = Color.White.copy(alpha = 0.22f)
-    val sw     = 1.dp.toPx()
-    val cr3    = CornerRadius(3.dp.toPx())
-
-    drawCircle(fill,   radius = 13.dp.toPx(), center = Offset(54.dp.toPx(), 17.dp.toPx()))
-    drawCircle(stroke, radius = 13.dp.toPx(), center = Offset(54.dp.toPx(), 17.dp.toPx()), style = Stroke(sw))
-    drawRoundRect(fill,   Offset(48.dp.toPx(), 29.dp.toPx()), Size(12.dp.toPx(), 10.dp.toPx()), cr3)
-    drawRoundRect(stroke, Offset(48.dp.toPx(), 29.dp.toPx()), Size(12.dp.toPx(), 10.dp.toPx()), cr3, style = Stroke(sw))
-    drawRoundRect(fill,   Offset(30.dp.toPx(), 39.dp.toPx()), Size(48.dp.toPx(), 56.dp.toPx()), CornerRadius(6.dp.toPx()))
-    drawRoundRect(stroke, Offset(30.dp.toPx(), 39.dp.toPx()), Size(48.dp.toPx(), 56.dp.toPx()), CornerRadius(6.dp.toPx()), style = Stroke(sw))
-    drawRoundRect(fill,   Offset(15.dp.toPx(), 39.dp.toPx()), Size(14.dp.toPx(), 58.dp.toPx()), CornerRadius(7.dp.toPx()))
-    drawRoundRect(stroke, Offset(15.dp.toPx(), 39.dp.toPx()), Size(14.dp.toPx(), 58.dp.toPx()), CornerRadius(7.dp.toPx()), style = Stroke(sw))
-    drawRoundRect(fill,   Offset(79.dp.toPx(), 39.dp.toPx()), Size(14.dp.toPx(), 58.dp.toPx()), CornerRadius(7.dp.toPx()))
-    drawRoundRect(stroke, Offset(79.dp.toPx(), 39.dp.toPx()), Size(14.dp.toPx(), 58.dp.toPx()), CornerRadius(7.dp.toPx()), style = Stroke(sw))
-    drawRoundRect(fill,   Offset(31.dp.toPx(), 93.dp.toPx()),  Size(46.dp.toPx(), 16.dp.toPx()), CornerRadius(5.dp.toPx()))
-    drawRoundRect(stroke, Offset(31.dp.toPx(), 93.dp.toPx()),  Size(46.dp.toPx(), 16.dp.toPx()), CornerRadius(5.dp.toPx()), style = Stroke(sw))
-    drawRoundRect(fill,   Offset(31.dp.toPx(), 107.dp.toPx()), Size(18.dp.toPx(), 75.dp.toPx()), CornerRadius(8.dp.toPx()))
-    drawRoundRect(stroke, Offset(31.dp.toPx(), 107.dp.toPx()), Size(18.dp.toPx(), 75.dp.toPx()), CornerRadius(8.dp.toPx()), style = Stroke(sw))
-    drawRoundRect(fill,   Offset(59.dp.toPx(), 107.dp.toPx()), Size(18.dp.toPx(), 75.dp.toPx()), CornerRadius(8.dp.toPx()))
-    drawRoundRect(stroke, Offset(59.dp.toPx(), 107.dp.toPx()), Size(18.dp.toPx(), 75.dp.toPx()), CornerRadius(8.dp.toPx()), style = Stroke(sw))
-}
-
-private fun DrawScope.drawMuscleOval(cx: Float, cy: Float, rx: Float, ry: Float, color: Color) {
-    val tl = Offset((cx - rx).dp.toPx(), (cy - ry).dp.toPx())
-    val sz = Size((rx * 2).dp.toPx(), (ry * 2).dp.toPx())
-    drawOval(color.copy(alpha = 0.45f), topLeft = tl, size = sz)
-    drawOval(color.copy(alpha = 0.28f), topLeft = tl, size = sz, style = Stroke(1.dp.toPx()))
-}
-
-private fun DrawScope.drawMuscleRect(x: Float, y: Float, w: Float, h: Float, color: Color) {
-    val tl = Offset(x.dp.toPx(), y.dp.toPx())
-    val sz = Size(w.dp.toPx(), h.dp.toPx())
-    val cr = CornerRadius(5.dp.toPx())
-    drawRoundRect(color.copy(alpha = 0.45f), tl, sz, cr)
-    drawRoundRect(color.copy(alpha = 0.28f), tl, sz, cr, style = Stroke(1.dp.toPx()))
-}
-
-private fun statusColor(groups: Map<String, MuscleGroup>, id: String): Color {
-    return when (groups[id]?.status ?: MuscleStatus.READY) {
-        MuscleStatus.TODAY      -> Indigo
-        MuscleStatus.READY      -> Green
-        MuscleStatus.RECOVERING -> Amber
-        MuscleStatus.FATIGUED   -> Red
-    }
-}
-
-private fun DrawScope.drawFrontZones(groups: Map<String, MuscleGroup>) {
-    drawMuscleOval(25f, 46f, 11f, 9f,  statusColor(groups, "shoulders"))
-    drawMuscleOval(83f, 46f, 11f, 9f,  statusColor(groups, "shoulders"))
-    drawMuscleOval(45f, 57f, 13f, 11f, statusColor(groups, "chest"))
-    drawMuscleOval(63f, 57f, 13f, 11f, statusColor(groups, "chest"))
-    drawMuscleRect(15f, 53f, 11f, 26f, statusColor(groups, "biceps"))
-    drawMuscleRect(82f, 53f, 11f, 26f, statusColor(groups, "biceps"))
-    drawMuscleRect(40f, 71f, 28f, 21f, statusColor(groups, "core"))
-    drawMuscleRect(32f, 109f, 16f, 46f, statusColor(groups, "quads"))
-    drawMuscleRect(60f, 109f, 16f, 46f, statusColor(groups, "quads"))
-    drawMuscleRect(32f, 158f, 14f, 28f, statusColor(groups, "calves"))
-    drawMuscleRect(62f, 158f, 14f, 28f, statusColor(groups, "calves"))
-}
-
-private fun DrawScope.drawBackZones(groups: Map<String, MuscleGroup>) {
-    drawMuscleOval(54f, 58f, 22f, 19f,  statusColor(groups, "back"))
-    drawMuscleRect(15f, 53f, 11f, 26f,  statusColor(groups, "triceps"))
-    drawMuscleRect(82f, 53f, 11f, 26f,  statusColor(groups, "triceps"))
-    drawMuscleOval(43f, 104f, 11f, 10f, statusColor(groups, "glutes"))
-    drawMuscleOval(65f, 104f, 11f, 10f, statusColor(groups, "glutes"))
-    drawMuscleRect(32f, 116f, 16f, 42f, statusColor(groups, "hamstrings"))
-    drawMuscleRect(60f, 116f, 16f, 42f, statusColor(groups, "hamstrings"))
-}

@@ -74,7 +74,8 @@ private fun fmtDate(metric: BodyMetric) =
 @Composable
 fun BodyMetricsScreen(
     viewModel: BodyMetricsViewModel = viewModel(),
-    insightVm: ProgressInsightViewModel = viewModel()
+    insightVm: ProgressInsightViewModel = viewModel(),
+    bottomBar: @Composable () -> Unit = {}
 ) {
     val metrics      by viewModel.metrics.collectAsState()
     val isLoading    by viewModel.isLoading.collectAsState()
@@ -167,6 +168,7 @@ fun BodyMetricsScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
             )
         },
+        bottomBar = bottomBar,
         containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
         if (isLoading) {

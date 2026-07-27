@@ -3,6 +3,7 @@ package com.gcordero.gymtracker.ui.screens.dashboard
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gcordero.gymtracker.data.repository.DashboardRepository
+import com.gcordero.gymtracker.domain.model.BodyMetric
 import com.gcordero.gymtracker.domain.model.Exercise
 import com.gcordero.gymtracker.domain.model.SetRecord
 import com.gcordero.gymtracker.domain.model.WorkoutSession
@@ -43,6 +44,35 @@ private val MUSCLE_DISPLAY_NAMES = mapOf(
     "shoulders"  to "Hombros",
     "chest"      to "Pecho",
     "triceps"    to "Tríceps"
+)
+
+// ── Regiones para la tarjeta de progreso por grupo muscular ───────────────────
+private data class RegionDef(
+    val id: String,
+    val name: String,
+    val muscles: Set<String>,                                    // muscle IDs internos
+    val measurements: List<Pair<String, (BodyMetric) -> Double?>> // medidas de cinta asociadas
+)
+
+private val REGION_DEFS = listOf(
+    RegionDef(
+        "legs", "Piernas", setOf("quads", "hamstrings", "glutes", "calves"),
+        listOf("Muslo" to BodyMetric::thighCm, "Pantorrilla" to BodyMetric::calfCm)
+    ),
+    RegionDef("back", "Espalda", setOf("back"), emptyList()),
+    RegionDef(
+        "chest", "Pecho", setOf("chest"),
+        listOf("Pecho" to BodyMetric::chestCm)
+    ),
+    RegionDef("shoulders", "Hombros", setOf("shoulders"), emptyList()),
+    RegionDef(
+        "arms", "Brazos", setOf("biceps", "triceps"),
+        listOf("Bíceps" to BodyMetric::bicepCm, "Antebrazo" to BodyMetric::forearmCm)
+    ),
+    RegionDef(
+        "core", "Core", setOf("core"),
+        listOf("Cintura" to BodyMetric::waistCm)
+    )
 )
 
 // Which muscles are targeted today based on day-of-week (Calendar constants)
@@ -140,6 +170,9 @@ class DashboardViewModel(
             val sessionIds = recentSessions.map { it.id }
             val allSetRecords = repo.getSetRecordsForSessions(sessionIds)
 
+            // 7b. Body metrics (para tendencias de medidas por grupo muscular)
+            val bodyMetrics = repo.getRecentBodyMetrics(userId)
+
             // 8. Compute everything
             val streak = computeStreak(recentSessions)
             val todayIdx = computeTodayIdx(calDow)
@@ -170,6 +203,13 @@ class DashboardViewModel(
                 fallbackDow    = calDow
             )
 
+            val regionProgress = computeRegionProgress(
+                sessions    = recentSessions,
+                setRecords  = allSetRecords,
+                exercises   = allExercises,
+                bodyMetrics = bodyMetrics
+            )
+
             _uiState.value = DashboardUiState(
                 isLoading           = false,
                 userName            = userName,
@@ -185,7 +225,8 @@ class DashboardViewModel(
                 weeklyChangePercent = weeklyChangePercent,
                 muscleGroups        = muscleGroups,
                 todayWorkout        = todayWorkout,
-                smartTips           = smartTips
+                smartTips           = smartTips,
+                regionProgress      = regionProgress
             )
         }
     }
@@ -463,6 +504,199 @@ class DashboardViewModel(
 
         return if (tips.isNotEmpty()) tips
         else FALLBACK_TIPS_BY_DOW[fallbackDow] ?: emptyList()
+    }
+
+    // ── Progreso por grupo muscular ───────────────────────────────────────────
+
+    /** Mejor marca de una sesión para un ejercicio, en una métrica comparable. */
+    private data class SessionScore(
+        val score: Double,       // valor comparable entre sesiones (e1RM, segundos, km, reps)
+        val detail: String,      // texto legible: "45 kg × 10", "70 s", "5.2 km"
+        val metricLabel: String  // "fuerza estimada", "duración", "distancia", "reps"
+    )
+
+    /**
+     * Puntúa la mejor marca de un conjunto de sets (una sesión de un ejercicio).
+     * - CARDIO  → distancia total estimada
+     * - TIMED   → duración máxima
+     * - Peso corporal (weight = 0) → reps máximas
+     * - STRENGTH → e1RM estimado con fórmula de Epley: peso × (1 + reps/30)
+     */
+    private fun scoreSession(sets: List<SetRecord>): SessionScore? {
+        val cardio = sets.filter { it.speedKmh != null && (it.durationSeconds ?: 0) > 0 }
+        if (cardio.isNotEmpty()) {
+            val km = cardio.sumOf { it.distanceKm ?: 0.0 }
+            if (km <= 0.0) return null
+            val topSpeed = cardio.maxOf { it.speedKmh ?: 0.0 }
+            return SessionScore(km, "%.1f km · %.1f km/h".format(km, topSpeed), "distancia")
+        }
+        val timed = sets.filter { it.speedKmh == null && (it.durationSeconds ?: 0) > 0 }
+        if (timed.isNotEmpty()) {
+            val best = timed.maxOf { it.durationSeconds!! }
+            return SessionScore(best.toDouble(), "$best s", "duración")
+        }
+        val strength = sets.filter { it.reps > 0 }
+        if (strength.isEmpty()) return null
+        return if (strength.all { it.weight <= 0.0 }) {
+            val best = strength.maxOf { it.reps }
+            SessionScore(best.toDouble(), "$best reps", "reps")
+        } else {
+            val best = strength.maxByOrNull { it.weight * (1 + it.reps / 30.0) }!!
+            val e1rm = best.weight * (1 + best.reps / 30.0)
+            SessionScore(e1rm, "${formatKg(best.weight)} × ${best.reps}", "fuerza estimada")
+        }
+    }
+
+    private fun formatKg(w: Double): String =
+        if (w % 1.0 == 0.0) "${w.toInt()} kg" else "%.1f kg".format(w)
+
+    private fun computeRegionProgress(
+        sessions: List<WorkoutSession>,
+        setRecords: List<SetRecord>,
+        exercises: List<Exercise>,
+        bodyMetrics: List<BodyMetric>   // más reciente primero
+    ): List<MuscleRegionProgress> {
+        val sessionDateMap = sessions.associate { it.id to it.startTime.toDate() }
+
+        // Fallback para sets antiguos sin muscleGroup denormalizado
+        val exerciseNameToMuscleId: Map<String, String> = exercises
+            .mapNotNull { ex ->
+                val mid = MUSCLE_ID_MAP[ex.muscleGroup] ?: return@mapNotNull null
+                ex.name to mid
+            }
+            .toMap()
+
+        fun muscleIdOf(set: SetRecord): String? =
+            MUSCLE_ID_MAP[set.muscleGroup] ?: exerciseNameToMuscleId[set.exerciseName]
+
+        // Solo sets con trabajo real (descarta placeholders en cero)
+        val performedSets = setRecords.filter { it.reps > 0 || (it.durationSeconds ?: 0) > 0 }
+
+        return REGION_DEFS.map { def ->
+            val regionSets = performedSets.filter { muscleIdOf(it) in def.muscles }
+            val sessionsCount = regionSets.map { it.sessionId }.distinct()
+                .count { sessionDateMap.containsKey(it) }
+
+            // ── Progreso por ejercicio ────────────────────────────────────────
+            val exerciseProgress = regionSets
+                .groupBy { it.exerciseName }
+                .mapNotNull { (name, sets) ->
+                    buildExerciseProgress(name, sets, sessionDateMap)
+                }
+                .sortedWith(
+                    compareBy(
+                        { it.status != RegionTrend.STAGNANT },  // estancados primero
+                        { -it.sessionsCount }
+                    )
+                )
+                .take(4)
+
+            // ── Medidas corporales asociadas ──────────────────────────────────
+            val measurements = def.measurements.mapNotNull { (label, selector) ->
+                val latest = bodyMetrics.firstOrNull { selector(it) != null } ?: return@mapNotNull null
+                val oldest = bodyMetrics.lastOrNull { selector(it) != null }
+                val latestVal = selector(latest)!!
+                val delta = oldest
+                    ?.takeIf { it.id != latest.id }
+                    ?.let { latestVal - selector(it)!! }
+                MeasurementTrend(label, latestVal, delta)
+            }
+
+            val trend = when {
+                regionSets.isEmpty() -> RegionTrend.NO_DATA
+                exerciseProgress.any { it.status == RegionTrend.STAGNANT } -> RegionTrend.STAGNANT
+                exerciseProgress.any { it.status == RegionTrend.IMPROVING } -> RegionTrend.IMPROVING
+                else -> RegionTrend.STABLE
+            }
+
+            val headline = when (trend) {
+                RegionTrend.IMPROVING -> {
+                    val best = exerciseProgress
+                        .filter { it.status == RegionTrend.IMPROVING && it.changePercent != null }
+                        .maxByOrNull { it.changePercent!! }
+                    if (best != null) "+%.0f%% en %s".format(best.changePercent, best.name)
+                    else "Mejorando este mes"
+                }
+                RegionTrend.STAGNANT -> {
+                    val stuck = exerciseProgress.first { it.status == RegionTrend.STAGNANT }
+                    "Sin mejora en ${stuck.name}"
+                }
+                RegionTrend.STABLE  -> "Progreso estable — sigue sumando sesiones"
+                RegionTrend.NO_DATA -> "Sin entrenamientos en 4 semanas"
+            }
+
+            MuscleRegionProgress(
+                id            = def.id,
+                name          = def.name,
+                trend         = trend,
+                headline      = headline,
+                sessionsCount = sessionsCount,
+                exercises     = exerciseProgress,
+                measurements  = measurements,
+                suggestion    = exerciseProgress
+                    .firstOrNull { it.status == RegionTrend.STAGNANT }
+                    ?.suggestion
+            )
+        }
+    }
+
+    private fun buildExerciseProgress(
+        name: String,
+        sets: List<SetRecord>,
+        sessionDateMap: Map<String, Date>
+    ): ExerciseProgress? {
+        // Una marca por sesión, ordenadas de más antigua a más reciente
+        val bySession = sets.groupBy { it.sessionId }
+            .mapNotNull { (sid, sessionSets) ->
+                val date = sessionDateMap[sid] ?: return@mapNotNull null
+                val score = scoreSession(sessionSets) ?: return@mapNotNull null
+                Triple(date, score, sessionSets)
+            }
+            .sortedBy { it.first }
+        if (bySession.isEmpty()) return null
+
+        val first = bySession.first().second
+        val last  = bySession.last().second
+
+        val changePercent = if (bySession.size >= 2 && first.score > 0)
+            (last.score - first.score) / first.score * 100.0
+        else null
+
+        // Estancado: 3+ sesiones y ninguna de las 2 últimas supera a la antepenúltima
+        val recentScores = bySession.takeLast(3).map { it.second.score }
+        val isStagnant = bySession.size >= 3 &&
+            recentScores.drop(1).max() <= recentScores.first() * 1.005
+
+        val status = when {
+            isStagnant -> RegionTrend.STAGNANT
+            changePercent != null && changePercent > 1.0 -> RegionTrend.IMPROVING
+            else -> RegionTrend.STABLE
+        }
+
+        // Sugerencia según el RIR reportado en la última sesión
+        val suggestion = if (isStagnant) {
+            val lastRir = bySession.last().third.mapNotNull { it.rir }
+                .takeIf { it.isNotEmpty() }?.average()
+            when {
+                lastRir != null && lastRir >= 3.0 ->
+                    "$name: reportas RIR alto — te quedan reps en el tanque, intenta añadir 1-2 reps por serie"
+                lastRir != null && lastRir <= 1.0 ->
+                    "$name: llegas cerca del fallo sin mejorar — prueba una variante más difícil o revisa descanso y sueño"
+                else ->
+                    "$name: ${bySession.size} sesiones sin mejora — cambia el estímulo (más reps, variante más difícil o una serie extra)"
+            }
+        } else null
+
+        return ExerciseProgress(
+            name          = name,
+            metricLabel   = last.metricLabel,
+            firstDetail   = first.detail,
+            lastDetail    = last.detail,
+            changePercent = changePercent,
+            sessionsCount = bySession.size,
+            status        = status,
+            suggestion    = suggestion
+        )
     }
 
     // ── Date helpers ──────────────────────────────────────────────────────────

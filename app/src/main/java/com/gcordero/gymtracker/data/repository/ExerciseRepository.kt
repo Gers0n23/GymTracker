@@ -31,6 +31,17 @@ class ExerciseRepository(
         awaitClose { subscription.remove() }
     }
 
+    suspend fun getExercisesByRoutineOnce(routineId: String): List<Exercise> {
+        val snapshot = exercisesCollection
+            .whereEqualTo("routineId", routineId)
+            .orderBy("order")
+            .get()
+            .await()
+        return snapshot.documents.mapNotNull { doc ->
+            doc.toObject(Exercise::class.java)?.copy(id = doc.id)
+        }
+    }
+
     suspend fun addExercise(exercise: Exercise) {
         val docRef = exercisesCollection.document()
         val exerciseWithId = exercise.copy(id = docRef.id)

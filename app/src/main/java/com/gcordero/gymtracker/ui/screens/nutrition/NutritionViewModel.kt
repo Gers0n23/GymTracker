@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.gcordero.gymtracker.data.remote.OpenFoodFactsApi
 import com.gcordero.gymtracker.data.repository.NutritionRepository
 import com.gcordero.gymtracker.data.repository.WorkoutRepository
 import com.gcordero.gymtracker.domain.model.MealType
@@ -13,10 +14,12 @@ import com.gcordero.gymtracker.ui.screens.metrics.BodyMetricsViewModel
 import com.gcordero.gymtracker.ui.screens.metrics.MacroRecommendation
 import com.gcordero.gymtracker.ui.screens.metrics.ScannedMacros
 import com.gcordero.gymtracker.ui.screens.metrics.ScanState
+import com.gcordero.gymtracker.ui.screens.metrics.MacroSource
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.content
+import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.Timestamp
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +30,7 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 class NutritionViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -49,6 +53,10 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
     private val _goals = MutableStateFlow(MacroRecommendation(160, 220, 70, 2100))
     val goals: StateFlow<MacroRecommendation> = _goals.asStateFlow()
 
+    // Objetivo de fibra: ~14 g por cada 1000 kcal (Dietary Guidelines). Rango sano 25–38 g.
+    private val _fiberGoal = MutableStateFlow(30)
+    val fiberGoal: StateFlow<Int> = _fiberGoal.asStateFlow()
+
     private val _scanState = MutableStateFlow<ScanState>(ScanState.Idle)
     val scanState: StateFlow<ScanState> = _scanState.asStateFlow()
 
@@ -58,16 +66,30 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
     private val _pendingMealType = MutableStateFlow(MealType.SNACK)
     val pendingMealType: StateFlow<MealType> = _pendingMealType.asStateFlow()
 
-    // Flash for images: better visual grounding and portion estimation
-    private val visionModel by lazy {
-        Firebase.ai(backend = GenerativeBackend.googleAI())
-            .generativeModel("gemini-2.5-flash")
+    companion object {
+        // Visión: gemini-3-flash usa "Agentic Vision" (investigación multi-paso de la
+        // imagen) y da mejor estimación de porción a bajo coste ($0.25/$1.50 por M tokens).
+        // Fallback si no estuviera disponible en el backend googleAI(): "gemini-2.5-flash".
+        private const val VISION_MODEL = "gemini-3-flash"
+        // Texto: estimar macros de una descripción es sencillo → el tier más barato basta.
+        private const val TEXT_MODEL = "gemini-2.5-flash-lite"
+
+        // temperature=0 → salida determinista. Es la causa principal de que la MISMA foto
+        // diera números distintos en cada intento. responseMimeType fuerza JSON válido.
+        private val deterministicJson = generationConfig {
+            temperature = 0f
+            responseMimeType = "application/json"
+        }
     }
 
-    // Flash-lite for text: fast lookup, accuracy is equivalent
+    private val visionModel by lazy {
+        Firebase.ai(backend = GenerativeBackend.googleAI())
+            .generativeModel(VISION_MODEL, generationConfig = deterministicJson)
+    }
+
     private val textModel by lazy {
         Firebase.ai(backend = GenerativeBackend.googleAI())
-            .generativeModel("gemini-2.5-flash-lite")
+            .generativeModel(TEXT_MODEL, generationConfig = deterministicJson)
     }
 
     init {
@@ -99,7 +121,9 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
         val age = prefs.getInt("age", 25)
         val isMale = prefs.getBoolean("is_male", true)
         val goal = prefs.getString("goal", "muscle") ?: "muscle"
-        _goals.value = BodyMetricsViewModel.calculateMacros(weightKg, heightCm, age, isMale, goal)
+        val macros = BodyMetricsViewModel.calculateMacros(weightKg, heightCm, age, isMale, goal)
+        _goals.value = macros
+        _fiberGoal.value = (macros.calories / 1000.0 * 14).roundToInt().coerceIn(25, 38)
     }
 
     fun setPendingMealType(type: MealType) {
@@ -110,28 +134,49 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
         _scanState.value = ScanState.Loading
         viewModelScope.launch {
             runCatching {
+                val mealCtx = _pendingMealType.value.label
                 val prompt = """
-                    Examina esta imagen y determina cuál de los siguientes casos aplica:
+                    Eres un nutricionista experto en estimación dietética por imagen. Contexto: esta comida se
+                    registrará como "$mealCtx". Examina la imagen y determina el caso:
 
-                    CASO A — La imagen contiene una tabla nutricional impresa (etiqueta de producto, nutrition facts, información nutricional):
-                    - Tu tarea es OCR puro: transcribe los números exactamente como aparecen en la etiqueta. PROHIBIDO estimar o usar conocimiento externo.
-                    - Si hay columna "por porción" / "1 porción" / "por porción (Xg)" y columna "por 100g", usa los valores de la columna de porción.
-                    - Los decimales pueden estar con coma (ej: 20,1) — conviértelos a punto en el JSON (20.1).
-                    - Si un valor no aparece en la tabla (ej: fibra), usa 0.
+                    CASO A — Hay una tabla nutricional impresa (etiqueta, nutrition facts, información nutricional):
+                    - Haz OCR puro: transcribe los números EXACTAMENTE como aparecen. Prohibido estimar.
+                    - Si hay columna "por porción" y "por 100g", usa la de porción.
+                    - Decimales con coma (20,1) → punto en el JSON (20.1). Valor ausente (ej. fibra) → 0.
+                    - "fuente":"ocr", "confianza":"alta".
 
-                    CASO B — La imagen muestra comida, plato o ingredientes sin etiqueta:
-                    - Estima los macronutrientes visualmente basándote en el contenido visible.
+                    CASO B — Comida, plato o ingredientes sin etiqueta:
+                    - Razona por PASOS internamente antes de responder:
+                      1) Identifica cada alimento visible por separado.
+                      2) Estima los GRAMOS de cada uno usando referencias de escala visibles (plato ~26cm,
+                         cubiertos, mano, vaso) para calibrar el tamaño de porción.
+                      3) Calcula los macros de cada alimento según sus gramos y suma los totales.
+                    - Rellena "items" con el desglose y los campos superiores con la SUMA.
+                    - "fuente":"estimacion". "confianza": "alta" si la porción es clara, "media" si hay
+                      salsas/aceites ocultos o ángulo difícil, "baja" si el tamaño es muy ambiguo.
 
-                    CASO C — No hay comida ni tabla nutricional visible:
-                    - Devuelve: {"error":"No se encontró comida en la imagen"}
+                    CASO C — No hay comida ni etiqueta: {"error":"No se encontró comida en la imagen"}
 
-                    Responde SOLO con JSON, sin texto adicional ni bloques de código:
-                    {"descripcion":"<nombre del producto o plato>","calorias":<int>,"proteina_g":<float>,"carbohidratos_g":<float>,"grasas_g":<float>,"fibra_g":<float>}
+                    Devuelve SOLO este JSON:
+                    {"descripcion":"<plato o producto>","items":[{"nombre":"<alimento>","gramos":<float>,"calorias":<int>,"proteina_g":<float>,"carbohidratos_g":<float>,"grasas_g":<float>,"fibra_g":<float>}],"calorias":<int>,"proteina_g":<float>,"carbohidratos_g":<float>,"grasas_g":<float>,"fibra_g":<float>,"fuente":"ocr|estimacion","confianza":"alta|media|baja"}
                 """.trimIndent()
                 val response = visionModel.generateContent(content { image(bitmap); text(prompt) })
                 parseGeminiResponse(response.text?.trim() ?: throw Exception("Respuesta vacía"))
             }.onSuccess { _scanState.value = ScanState.Success(it) }
-             .onFailure { _scanState.value = ScanState.Error(it.message ?: "Error desconocido") }
+             .onFailure { _scanState.value = ScanState.Error(friendlyError(it)) }
+        }
+    }
+
+    /** Busca un producto envasado por su código de barras en Open Food Facts (datos exactos). */
+    fun scanBarcode(barcode: String) {
+        _scanState.value = ScanState.Loading
+        viewModelScope.launch {
+            runCatching { OpenFoodFactsApi.lookup(barcode) }
+                .onSuccess { macros ->
+                    _scanState.value = if (macros != null) ScanState.Success(macros)
+                    else ScanState.Error("Producto no encontrado en la base de datos. Prueba con foto o descríbelo con texto.")
+                }
+                .onFailure { _scanState.value = ScanState.Error(friendlyError(it)) }
         }
     }
 
@@ -140,14 +185,16 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             runCatching {
                 val prompt = """
-                    Estima los macronutrientes de: "$description"
-                    Responde SOLO con JSON, sin texto adicional ni bloques de código:
-                    {"descripcion":"<nombre>","calorias":<int>,"proteina_g":<float>,"carbohidratos_g":<float>,"grasas_g":<float>,"fibra_g":<float>}
+                    Eres un nutricionista experto. Estima los macronutrientes de: "$description".
+                    Si la persona no indica cantidad, asume una porción individual estándar.
+                    Desglosa por alimento en "items" y pon la SUMA en los campos superiores.
+                    Devuelve SOLO este JSON:
+                    {"descripcion":"<nombre>","items":[{"nombre":"<alimento>","gramos":<float>,"calorias":<int>,"proteina_g":<float>,"carbohidratos_g":<float>,"grasas_g":<float>,"fibra_g":<float>}],"calorias":<int>,"proteina_g":<float>,"carbohidratos_g":<float>,"grasas_g":<float>,"fibra_g":<float>,"confianza":"alta|media|baja"}
                 """.trimIndent()
                 val response = textModel.generateContent(content { text(prompt) })
                 parseGeminiResponse(response.text?.trim() ?: throw Exception("Respuesta vacía"))
             }.onSuccess { _scanState.value = ScanState.Success(it) }
-             .onFailure { _scanState.value = ScanState.Error(it.message ?: "Error desconocido") }
+             .onFailure { _scanState.value = ScanState.Error(friendlyError(it)) }
         }
     }
 
@@ -155,14 +202,41 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
         val json = raw.removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
         val obj = JSONObject(json)
         if (obj.has("error")) throw Exception(obj.getString("error"))
+
+        // Preferimos los totales explícitos; si faltan o son 0, sumamos el desglose por-ítem.
+        val items = obj.optJSONArray("items")
+        fun sumItems(key: String): Double {
+            if (items == null) return 0.0
+            var acc = 0.0
+            for (i in 0 until items.length()) acc += items.optJSONObject(i)?.optDouble(key, 0.0) ?: 0.0
+            return acc
+        }
+        val cal  = obj.optInt("calorias", 0).takeIf { it > 0 } ?: sumItems("calorias").roundToInt()
+        val prot = obj.optDouble("proteina_g", 0.0).takeIf { it > 0 } ?: sumItems("proteina_g")
+        val carb = obj.optDouble("carbohidratos_g", 0.0).takeIf { it > 0 } ?: sumItems("carbohidratos_g")
+        val fat  = obj.optDouble("grasas_g", 0.0).takeIf { it > 0 } ?: sumItems("grasas_g")
+        val fiber = obj.optDouble("fibra_g", 0.0).takeIf { it > 0 } ?: sumItems("fibra_g")
+
         return ScannedMacros(
             description = obj.optString("descripcion", "Comida escaneada"),
-            calories    = obj.optInt("calorias", 0),
-            proteinG    = obj.optDouble("proteina_g", 0.0),
-            carbsG      = obj.optDouble("carbohidratos_g", 0.0),
-            fatG        = obj.optDouble("grasas_g", 0.0),
-            fiberG      = obj.optDouble("fibra_g", 0.0)
+            calories    = cal,
+            proteinG    = prot,
+            carbsG      = carb,
+            fatG        = fat,
+            fiberG      = fiber,
+            confidence  = obj.optString("confianza", "media"),
+            source      = if (obj.optString("fuente") == "ocr") MacroSource.LABEL_OCR else MacroSource.AI_ESTIMATE
         )
+    }
+
+    private fun friendlyError(t: Throwable): String {
+        val msg = t.message ?: "Error desconocido"
+        return when {
+            "No se encontró comida" in msg -> msg
+            "network" in msg.lowercase() || "unable to resolve host" in msg.lowercase() ->
+                "Sin conexión. Revisa tu internet e inténtalo de nuevo."
+            else -> "No se pudo analizar. Prueba con otra foto o descríbelo con texto."
+        }
     }
 
     fun logNutrition(macros: ScannedMacros, mealType: MealType) {

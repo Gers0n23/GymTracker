@@ -456,7 +456,10 @@ class ActiveSessionViewModel(
 
     fun finishSession(routineId: String) {
         val userId = auth.currentUser?.uid ?: "test_user"
-        val allSets = _sets.value.values.flatten()
+        val muscleByExerciseId = _exercises.value.associate { it.id to it.muscleGroup }
+        val allSets = _sets.value.values.flatten().map { set ->
+            set.copy(muscleGroup = muscleByExerciseId[set.exerciseId] ?: set.muscleGroup)
+        }
         val totalWeight = allSets.sumOf { it.weight * it.reps }
         val name = _routineName.value.ifEmpty { "Entrenamiento" }
 

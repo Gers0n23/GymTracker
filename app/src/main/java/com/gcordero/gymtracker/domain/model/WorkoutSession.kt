@@ -23,6 +23,10 @@ data class SetRecord(
     val sessionId: String = "",
     val exerciseId: String = "",
     val exerciseName: String = "",
+    // Denormalizado desde Exercise.muscleGroup al guardar la sesión, para poder
+    // agrupar sets por grupo muscular con una sola query (sin join con exercises).
+    // Documentos antiguos no tienen este campo → fallback por exerciseName.
+    val muscleGroup: String = "",
     val setNumber: Int = 1,
     // STRENGTH
     val weight: Double = 0.0,

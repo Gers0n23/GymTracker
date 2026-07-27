@@ -6,6 +6,10 @@ import com.gcordero.gymtracker.data.repository.ExerciseRepository
 import com.gcordero.gymtracker.data.repository.RoutineRepository
 import com.gcordero.gymtracker.data.util.RoutineExportUtil
 import com.gcordero.gymtracker.domain.model.Routine
+import com.google.firebase.Firebase
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.GenerativeBackend
+import com.google.firebase.ai.type.content
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +37,18 @@ class RoutinesViewModel(
     private val _importState = MutableStateFlow<ImportState>(ImportState.Idle)
     val importState: StateFlow<ImportState> = _importState.asStateFlow()
 
+    private val _planAnalysisState = MutableStateFlow<RoutineAnalysisState>(RoutineAnalysisState.Idle)
+    val planAnalysisState: StateFlow<RoutineAnalysisState> = _planAnalysisState.asStateFlow()
+
+    // Non-null when export text is ready to share
+    private val _exportAllText = MutableStateFlow<String?>(null)
+    val exportAllText: StateFlow<String?> = _exportAllText.asStateFlow()
+
+    private val geminiModel by lazy {
+        Firebase.ai(backend = GenerativeBackend.googleAI())
+            .generativeModel("gemini-2.5-flash-lite")
+    }
+
     init {
         loadRoutines()
     }
@@ -48,13 +64,19 @@ class RoutinesViewModel(
         }
     }
 
-    fun addRoutine(name: String, description: String, muscleGroups: List<String> = emptyList()) {
+    fun addRoutine(
+        name: String,
+        description: String,
+        muscleGroups: List<String> = emptyList(),
+        plan: String = ""
+    ) {
         val userId = auth.currentUser?.uid ?: "test_user"
         val newRoutine = Routine(
             userId = userId,
             name = name,
             description = description,
-            muscleGroups = muscleGroups
+            muscleGroups = muscleGroups,
+            plan = plan
         )
         viewModelScope.launch {
             repository.addRoutine(newRoutine)
@@ -100,5 +122,66 @@ class RoutinesViewModel(
 
     fun clearImportState() {
         _importState.value = ImportState.Idle
+    }
+
+    fun analyzeWeeklyPlan(plan: String? = null) {
+        val routines = _routines.value.filter { plan == null || it.plan == plan }
+        if (routines.isEmpty()) {
+            _planAnalysisState.value = RoutineAnalysisState.Error("No tienes rutinas para analizar.")
+            return
+        }
+        _planAnalysisState.value = RoutineAnalysisState.Loading
+        viewModelScope.launch {
+            runCatching {
+                val plans = routines
+                    .sortedBy { it.daysOfWeek.firstOrNull() ?: 99 }
+                    .map { routine ->
+                        val exercises = exerciseRepository.getExercisesByRoutineOnce(routine.id)
+                        routine to exercises
+                    }
+                val json = RoutineExportUtil.toWeeklyPlanAnalysisJson(plans)
+                val prompt = """
+                    Eres un experto en fitness y periodización del entrenamiento. Analiza este plan semanal completo y proporciona en español:
+
+                    1. **Evaluación global** (3-4 oraciones): balance semanal, distribución de grupos musculares, ratio trabajo/recuperación.
+                    2. **Análisis por día**: para cada día indica si la combinación de músculos y el tipo de entrenamiento es óptimo.
+                    3. **Posibles problemas**: sobreentrenamiento, músculos descuidados, días mal ordenados, recuperación insuficiente entre días con músculos solapados.
+                    4. **Sugerencias concretas** (numeradas): cambios específicos al orden de días o ejercicios, con justificación breve.
+                    5. **Calificación del plan**: X/10 con una frase de resumen.
+
+                    Sé directo, práctico y específico. Ten en cuenta la interacción entre días consecutivos.
+
+                    PLAN SEMANAL (JSON con todas las rutinas):
+                    $json
+                """.trimIndent()
+                val response = geminiModel.generateContent(content { text(prompt) })
+                response.text?.trim() ?: throw Exception("Respuesta vacía de Gemini")
+            }.onSuccess { _planAnalysisState.value = RoutineAnalysisState.Result(it) }
+             .onFailure { _planAnalysisState.value = RoutineAnalysisState.Error(it.message ?: "Error desconocido") }
+        }
+    }
+
+    fun dismissPlanAnalysis() {
+        _planAnalysisState.value = RoutineAnalysisState.Idle
+    }
+
+    fun prepareExportAll(plan: String? = null) {
+        viewModelScope.launch {
+            runCatching {
+                val plans = _routines.value
+                    .filter { plan == null || it.plan == plan }
+                    .sortedBy { it.daysOfWeek.firstOrNull() ?: 99 }
+                    .map { routine ->
+                        val exercises = exerciseRepository.getExercisesByRoutineOnce(routine.id)
+                        routine to exercises
+                    }
+                RoutineExportUtil.serializeAll(plans)
+            }.onSuccess { _exportAllText.value = it }
+             .onFailure { /* silently ignore */ }
+        }
+    }
+
+    fun clearExportAllText() {
+        _exportAllText.value = null
     }
 }

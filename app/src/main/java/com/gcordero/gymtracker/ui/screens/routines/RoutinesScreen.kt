@@ -1,10 +1,14 @@
 package com.gcordero.gymtracker.ui.screens.routines
 
+import android.content.Intent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -12,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -25,26 +30,74 @@ import com.gcordero.gymtracker.ui.theme.PrimaryDim
 @Composable
 fun RoutinesScreen(
     onRoutineClick: (String) -> Unit,
-    viewModel: RoutinesViewModel = viewModel()
+    viewModel: RoutinesViewModel = viewModel(),
+    bottomBar: @Composable () -> Unit = {}
 ) {
+    val context = LocalContext.current
     val routines by viewModel.routines.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val importState by viewModel.importState.collectAsState()
+    val planAnalysisState by viewModel.planAnalysisState.collectAsState()
+    val exportAllText by viewModel.exportAllText.collectAsState()
 
     var showAddDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
     var routineToEdit by remember { mutableStateOf<Routine?>(null) }
     var routineToDelete by remember { mutableStateOf<Routine?>(null) }
 
+    // Filtro de plan: null = "Todas"; "" = grupo "General" (sin plan)
+    var selectedPlan by remember { mutableStateOf<String?>(null) }
+    // Planes colapsados en la vista agrupada
+    var collapsedPlans by remember { mutableStateOf(setOf<String>()) }
+
     val sortedRoutines = remember(routines) {
         routines.sortedBy { it.daysOfWeek.firstOrNull() ?: 99 }
     }
+
+    // Planes distintos, con "General" (vacío) al final
+    val allPlans = remember(routines) {
+        routines.map { it.plan }.distinct()
+            .sortedWith(compareBy({ it.isEmpty() }, { it.lowercase() }))
+    }
+    val hasMultiplePlans = allPlans.size > 1
+
+    // Si el plan seleccionado desaparece, volver a "Todas"
+    LaunchedEffect(allPlans) {
+        if (selectedPlan != null && selectedPlan !in allPlans) selectedPlan = null
+    }
+
+    val visibleRoutines = remember(sortedRoutines, selectedPlan) {
+        if (selectedPlan == null) sortedRoutines
+        else sortedRoutines.filter { it.plan == selectedPlan }
+    }
+    val groupedRoutines = remember(visibleRoutines) {
+        visibleRoutines.groupBy { it.plan }
+            .toList()
+            .sortedWith(compareBy({ it.first.isEmpty() }, { it.first.lowercase() }))
+    }
+
+    // Análisis/exportar: sobre el plan activo cuando hay varios; sobre todo si solo hay uno
+    val effectivePlan = if (hasMultiplePlans) selectedPlan else null
+    val canRunPlanAction = !hasMultiplePlans || selectedPlan != null
 
     // Handle import result feedback
     LaunchedEffect(importState) {
         if (importState is ImportState.Success) {
             showImportDialog = false
             viewModel.clearImportState()
+        }
+    }
+
+    // Launch share intent when export text is ready
+    LaunchedEffect(exportAllText) {
+        exportAllText?.let { text ->
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+                putExtra(Intent.EXTRA_SUBJECT, "Plan Semanal GymTracker")
+            }
+            context.startActivity(Intent.createChooser(intent, "Compartir plan semanal"))
+            viewModel.clearExportAllText()
         }
     }
 
@@ -60,6 +113,28 @@ fun RoutinesScreen(
                     )
                 },
                 actions = {
+                    if (sortedRoutines.isNotEmpty()) {
+                        IconButton(
+                            onClick = { viewModel.analyzeWeeklyPlan(effectivePlan) },
+                            enabled = canRunPlanAction
+                        ) {
+                            Icon(
+                                Icons.Default.AutoAwesome,
+                                contentDescription = "Analizar plan semanal con IA",
+                                tint = Primary.copy(alpha = if (canRunPlanAction) 0.9f else 0.3f)
+                            )
+                        }
+                        IconButton(
+                            onClick = { viewModel.prepareExportAll(effectivePlan) },
+                            enabled = canRunPlanAction
+                        ) {
+                            Icon(
+                                Icons.Default.Upload,
+                                contentDescription = "Exportar plan semanal",
+                                tint = Primary.copy(alpha = if (canRunPlanAction) 0.8f else 0.3f)
+                            )
+                        }
+                    }
                     IconButton(onClick = { showImportDialog = true }) {
                         Icon(
                             Icons.Default.Download,
@@ -88,6 +163,7 @@ fun RoutinesScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
             )
         },
+        bottomBar = bottomBar,
         containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
         Box(modifier = Modifier.padding(padding).fillMaxSize()) {
@@ -106,18 +182,55 @@ fun RoutinesScreen(
                     Text("¡Crea tu primera rutina para empezar!", color = Color.Gray, fontSize = 14.sp)
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(sortedRoutines) { routine ->
-                        RoutineItem(
-                            routine = routine,
-                            onClick = { onRoutineClick(routine.id) },
-                            onEdit = { routineToEdit = it },
-                            onDelete = { routineToDelete = it }
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (hasMultiplePlans) {
+                        PlanFilterRow(
+                            plans = allPlans,
+                            selectedPlan = selectedPlan,
+                            onSelect = { selectedPlan = it }
                         )
+                    }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (hasMultiplePlans) {
+                            groupedRoutines.forEach { (plan, routinesInPlan) ->
+                                val collapsed = plan in collapsedPlans
+                                item(key = "header_$plan") {
+                                    PlanSectionHeader(
+                                        plan = plan,
+                                        count = routinesInPlan.size,
+                                        collapsed = collapsed,
+                                        onToggle = {
+                                            collapsedPlans =
+                                                if (collapsed) collapsedPlans - plan
+                                                else collapsedPlans + plan
+                                        }
+                                    )
+                                }
+                                if (!collapsed) {
+                                    items(routinesInPlan, key = { it.id }) { routine ->
+                                        RoutineItem(
+                                            routine = routine,
+                                            onClick = { onRoutineClick(routine.id) },
+                                            onEdit = { routineToEdit = it },
+                                            onDelete = { routineToDelete = it }
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            items(visibleRoutines, key = { it.id }) { routine ->
+                                RoutineItem(
+                                    routine = routine,
+                                    onClick = { onRoutineClick(routine.id) },
+                                    onEdit = { routineToEdit = it },
+                                    onDelete = { routineToDelete = it }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -126,9 +239,11 @@ fun RoutinesScreen(
 
     if (showAddDialog) {
         AddRoutineDialog(
+            existingPlans = allPlans.filter { it.isNotEmpty() },
+            defaultPlan = selectedPlan ?: "",
             onDismiss = { showAddDialog = false },
-            onConfirm = { name, desc, groups ->
-                viewModel.addRoutine(name, desc, groups)
+            onConfirm = { name, desc, groups, plan ->
+                viewModel.addRoutine(name, desc, groups, plan)
                 showAddDialog = false
             }
         )
@@ -150,6 +265,7 @@ fun RoutinesScreen(
     if (routineToEdit != null) {
         EditRoutineDialog(
             routine = routineToEdit!!,
+            existingPlans = allPlans.filter { it.isNotEmpty() },
             onDismiss = { routineToEdit = null },
             onConfirm = { updatedRoutine ->
                 viewModel.updateRoutine(updatedRoutine)
@@ -176,6 +292,54 @@ fun RoutinesScreen(
             dismissButton = {
                 TextButton(onClick = { routineToDelete = null }) {
                     Text("Cancelar")
+                }
+            }
+        )
+    }
+
+    // Plan analysis dialog
+    if (planAnalysisState !is RoutineAnalysisState.Idle) {
+        AlertDialog(
+            onDismissRequest = { if (planAnalysisState !is RoutineAnalysisState.Loading) viewModel.dismissPlanAnalysis() },
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Primary, modifier = Modifier.size(20.dp))
+                    Text("Análisis del Plan Semanal")
+                }
+            },
+            text = {
+                when (val state = planAnalysisState) {
+                    is RoutineAnalysisState.Loading -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Primary, strokeWidth = 2.dp)
+                            Text("Gemini está analizando tu plan semanal...", fontSize = 14.sp, color = Color.Gray)
+                        }
+                    }
+                    is RoutineAnalysisState.Result -> {
+                        Text(
+                            text = state.text,
+                            fontSize = 13.sp,
+                            lineHeight = 20.sp,
+                            modifier = Modifier.verticalScroll(rememberScrollState())
+                        )
+                    }
+                    is RoutineAnalysisState.Error -> {
+                        Text(state.message, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                    }
+                    else -> {}
+                }
+            },
+            confirmButton = {
+                if (planAnalysisState !is RoutineAnalysisState.Loading) {
+                    TextButton(onClick = { viewModel.dismissPlanAnalysis() }) {
+                        Text("Cerrar")
+                    }
                 }
             }
         )
@@ -246,6 +410,88 @@ private fun ImportRoutineDialog(
             }
         }
     )
+}
+
+private fun planLabel(plan: String): String = plan.ifEmpty { "General" }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlanFilterRow(
+    plans: List<String>,
+    selectedPlan: String?,
+    onSelect: (String?) -> Unit
+) {
+    val chipColors = FilterChipDefaults.filterChipColors(
+        selectedContainerColor = PrimaryDim,
+        selectedLabelColor = Primary
+    )
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item(key = "chip_all") {
+            FilterChip(
+                selected = selectedPlan == null,
+                onClick = { onSelect(null) },
+                label = { Text("Todas", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) },
+                colors = chipColors
+            )
+        }
+        items(plans, key = { "chip_$it" }) { plan ->
+            FilterChip(
+                selected = selectedPlan == plan,
+                onClick = { onSelect(plan) },
+                label = {
+                    Text(planLabel(plan), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                },
+                colors = chipColors
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlanSectionHeader(
+    plan: String,
+    count: Int,
+    collapsed: Boolean,
+    onToggle: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .padding(vertical = 6.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Default.Folder,
+            contentDescription = null,
+            tint = Primary.copy(alpha = 0.8f),
+            modifier = Modifier.size(16.dp)
+        )
+        Text(
+            text = planLabel(plan).uppercase(),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = Primary,
+            letterSpacing = 1.sp
+        )
+        Text(
+            text = "($count)",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = Color(0xFF888888)
+        )
+        Spacer(Modifier.weight(1f))
+        Icon(
+            imageVector = if (collapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+            contentDescription = if (collapsed) "Expandir" else "Colapsar",
+            tint = Color(0xFF888888),
+            modifier = Modifier.size(20.dp)
+        )
+    }
 }
 
 private fun dayOfWeekLabel(day: Int): String = when (day) {
@@ -386,19 +632,63 @@ fun RoutineItem(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+private fun PlanInputField(
+    plan: String,
+    existingPlans: List<String>,
+    onPlanChange: (String) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = plan,
+            onValueChange = onPlanChange,
+            label = { Text("Plan (opcional)") },
+            placeholder = { Text("Casa, Gym…") },
+            supportingText = { Text("Agrupa rutinas relacionadas", fontSize = 11.sp) },
+            modifier = Modifier.fillMaxWidth(),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Primary,
+                focusedLabelColor = Primary
+            )
+        )
+        if (existingPlans.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(existingPlans, key = { it }) { suggestion ->
+                    FilterChip(
+                        selected = plan.trim() == suggestion,
+                        onClick = { onPlanChange(suggestion) },
+                        label = { Text(suggestion, fontSize = 12.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = PrimaryDim,
+                            selectedLabelColor = Primary
+                        )
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 fun AddRoutineDialog(
+    existingPlans: List<String>,
+    defaultPlan: String,
     onDismiss: () -> Unit,
-    onConfirm: (String, String, List<String>) -> Unit
+    onConfirm: (String, String, List<String>, String) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var muscleGroupsText by remember { mutableStateOf("") }
+    var plan by remember { mutableStateOf(defaultPlan) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Nueva Rutina") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -418,6 +708,11 @@ fun AddRoutineDialog(
                         focusedBorderColor = Primary,
                         focusedLabelColor = Primary
                     )
+                )
+                PlanInputField(
+                    plan = plan,
+                    existingPlans = existingPlans,
+                    onPlanChange = { plan = it }
                 )
                 OutlinedTextField(
                     value = muscleGroupsText,
@@ -441,7 +736,7 @@ fun AddRoutineDialog(
                             .split(",")
                             .map { it.trim() }
                             .filter { it.isNotEmpty() }
-                        onConfirm(name, description, groups)
+                        onConfirm(name, description, groups, plan.trim())
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Primary)
@@ -461,18 +756,23 @@ fun AddRoutineDialog(
 @Composable
 private fun EditRoutineDialog(
     routine: Routine,
+    existingPlans: List<String>,
     onDismiss: () -> Unit,
     onConfirm: (Routine) -> Unit
 ) {
     var name by remember { mutableStateOf(routine.name) }
     var description by remember { mutableStateOf(routine.description) }
     var muscleGroupsText by remember { mutableStateOf(routine.muscleGroups.joinToString(", ")) }
+    var plan by remember { mutableStateOf(routine.plan) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Editar Rutina") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -492,6 +792,11 @@ private fun EditRoutineDialog(
                         focusedBorderColor = Primary,
                         focusedLabelColor = Primary
                     )
+                )
+                PlanInputField(
+                    plan = plan,
+                    existingPlans = existingPlans,
+                    onPlanChange = { plan = it }
                 )
                 OutlinedTextField(
                     value = muscleGroupsText,
@@ -515,7 +820,7 @@ private fun EditRoutineDialog(
                             .split(",")
                             .map { it.trim() }
                             .filter { it.isNotEmpty() }
-                        onConfirm(routine.copy(name = name, description = description, muscleGroups = groups))
+                        onConfirm(routine.copy(name = name, description = description, muscleGroups = groups, plan = plan.trim()))
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Primary)

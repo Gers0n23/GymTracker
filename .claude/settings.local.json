@@ -13,7 +13,8 @@
       "WebFetch(domain:maven.google.com)",
       "WebFetch(domain:dl.google.com)",
       "Bash(./gradlew :app:compileDebugKotlin --no-daemon)",
-      "Bash(grep -rn \"ProgressInsightViewModel\\\\|viewModel\\\\.analyze\" c:/Users/gcordero/Documents/Github/GymTracker/app/src/main --include=*.kt)"
+      "Bash(grep -rn \"ProgressInsightViewModel\\\\|viewModel\\\\.analyze\" c:/Users/gcordero/Documents/Github/GymTracker/app/src/main --include=*.kt)",
+      "Bash(find c:UsersgcorderoDocumentsGithubGymTracker -type f \\\\\\(-name *.json -o -name local.properties -o -name build.gradle* \\\\\\))"
     ]
   }
 }

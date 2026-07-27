@@ -36,7 +36,8 @@ import java.util.TimeZone
 fun WorkoutHistoryScreen(
     onBackClick: () -> Unit,
     onSessionClick: (String) -> Unit,
-    viewModel: WorkoutHistoryViewModel = viewModel()
+    viewModel: WorkoutHistoryViewModel = viewModel(),
+    bottomBar: @Composable () -> Unit = {}
 ) {
     val sessions by viewModel.sessions.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
@@ -149,6 +150,7 @@ fun WorkoutHistoryScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
             )
         },
+        bottomBar = bottomBar,
         containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
         Column(

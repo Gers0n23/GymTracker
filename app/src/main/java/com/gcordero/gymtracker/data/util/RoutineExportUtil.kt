@@ -35,6 +35,7 @@ object RoutineExportUtil {
         val obj = JSONObject().apply {
             put("name", routine.name)
             put("description", routine.description)
+            put("plan", routine.plan)
             put("muscleGroups", JSONArray(routine.muscleGroups))
             put("daysOfWeek", JSONArray(routine.daysOfWeek))
             put("exercises", JSONArray(exercises.map { ex ->
@@ -51,6 +52,29 @@ object RoutineExportUtil {
             }))
         }
         return obj.toString()
+    }
+
+    /**
+     * Returns a JSON array string with all routines, suitable for weekly plan analysis.
+     */
+    fun toWeeklyPlanAnalysisJson(plans: List<Pair<Routine, List<Exercise>>>): String {
+        val arr = JSONArray()
+        plans.forEach { (routine, exercises) ->
+            arr.put(JSONObject(toAnalysisJson(routine, exercises)))
+        }
+        return arr.toString()
+    }
+
+    /**
+     * Serializes all routines into a single shareable text block.
+     */
+    fun serializeAll(plans: List<Pair<Routine, List<Exercise>>>): String = buildString {
+        appendLine("📋 Plan Semanal GymTracker")
+        appendLine()
+        plans.sortedBy { (routine, _) -> routine.daysOfWeek.firstOrNull() ?: 99 }.forEach { (routine, exercises) ->
+            append(serialize(routine, exercises))
+            appendLine()
+        }
     }
 
     data class ParsedRoutine(val routine: Routine, val exercises: List<Exercise>)
@@ -74,6 +98,7 @@ object RoutineExportUtil {
             val routine = Routine(
                 name = obj.optString("name", "Rutina importada"),
                 description = obj.optString("description", ""),
+                plan = obj.optString("plan", ""),
                 muscleGroups = muscleGroups,
                 daysOfWeek = daysOfWeek
             )

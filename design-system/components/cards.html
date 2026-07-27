@@ -1,0 +1,87 @@
+<!-- @dsCard group="Components" -->
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Tarjetas</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:#0D0D0D; color:#F0F0F0;
+    font-family:'Outfit','Segoe UI',system-ui,-apple-system,sans-serif;
+    padding:32px 24px 56px;
+  }
+  h1 { font-size:22px; font-weight:700; margin-bottom:4px; }
+  .subtitle { color:#888888; font-size:13px; margin-bottom:32px; }
+  h2.section {
+    font-size:12px; font-weight:600; color:#818CF8;
+    text-transform:uppercase; letter-spacing:.08em; margin:28px 0 14px;
+  }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; }
+
+  .card {
+    background:#161616; border:1px solid rgba(255,255,255,0.07);
+    border-radius:16px; padding:20px;
+  }
+  .card-elevated {
+    background:#1E1E1E; border:1px solid rgba(255,255,255,0.1);
+    border-radius:16px; padding:20px; box-shadow:0 8px 20px rgba(0,0,0,0.4);
+  }
+  .card-glass {
+    background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.07);
+    backdrop-filter:blur(10px); border-radius:16px; padding:20px;
+  }
+  .card-title { font-size:16px; font-weight:600; margin-bottom:4px; }
+  .card-sub { font-size:13px; color:#888888; margin-bottom:14px; }
+  .card-row { display:flex; justify-content:space-between; font-size:13px; color:#888888; }
+
+  .stat-card {
+    background:#161616; border:1px solid rgba(255,255,255,0.07);
+    border-radius:16px; padding:18px; text-align:center;
+  }
+  .stat-value {
+    font-size:28px; font-weight:700;
+    background:linear-gradient(45deg,#6366F1,#22D3EE);
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+  }
+  .stat-label { font-size:11px; color:#888888; text-transform:uppercase; letter-spacing:.06em; margin-top:4px; }
+</style>
+</head>
+<body>
+  <h1>Tarjetas</h1>
+  <div class="subtitle">Card base, elevada, glass y stat card</div>
+
+  <h2 class="section">Card base — nivel 1</h2>
+  <div class="grid">
+    <div class="card">
+      <div class="card-title">Espalda + Bíceps + Core</div>
+      <div class="card-sub">Lunes · 7 ejercicios · ~55 min</div>
+      <div class="card-row"><span>Última vez</span><span>hace 6 días</span></div>
+    </div>
+  </div>
+
+  <h2 class="section">Card elevada — nivel 2</h2>
+  <div class="grid">
+    <div class="card-elevated">
+      <div class="card-title">Sentadilla</div>
+      <div class="card-sub">Serie 2 de 4 · RIR objetivo 2</div>
+      <div class="card-row"><span>Peso anterior</span><span>80 kg × 8</span></div>
+    </div>
+  </div>
+
+  <h2 class="section">Card glass (sobre fondo con contenido)</h2>
+  <div class="grid">
+    <div class="card-glass">
+      <div class="card-title">Resumen de hoy</div>
+      <div class="card-sub">Volumen total 4,320 kg</div>
+    </div>
+  </div>
+
+  <h2 class="section">Stat card</h2>
+  <div class="grid">
+    <div class="stat-card"><div class="stat-value">12</div><div class="stat-label">Sesiones este mes</div></div>
+    <div class="stat-card"><div class="stat-value">4,320 kg</div><div class="stat-label">Volumen total</div></div>
+    <div class="stat-card"><div class="stat-value">🔥 6</div><div class="stat-label">Racha de días</div></div>
+  </div>
+</body>
+</html>

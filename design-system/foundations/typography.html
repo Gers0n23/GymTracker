@@ -1,0 +1,74 @@
+<!-- @dsCard group="Foundations" -->
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Tipografía</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:#0D0D0D; color:#F0F0F0;
+    font-family:'Outfit','Segoe UI',system-ui,-apple-system,sans-serif;
+    padding:32px 24px 56px;
+  }
+  h1 { font-size:22px; font-weight:700; margin-bottom:4px; }
+  .subtitle { color:#888888; font-size:13px; margin-bottom:8px; }
+  .note {
+    background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.07);
+    border-radius:12px; padding:12px 16px; font-size:12px; color:#888888;
+    margin-bottom:32px; line-height:1.5;
+  }
+  .note b { color:#818CF8; }
+  .row {
+    display:flex; align-items:baseline; gap:20px;
+    padding:16px 0; border-bottom:1px solid #1E1E1E;
+  }
+  .row .label {
+    width:150px; flex-shrink:0; font-size:11px; color:#888888;
+    font-family:'SFMono-Regular',Consolas,monospace;
+  }
+  .row .label .size { display:block; color:#4A4A4A; margin-top:2px; }
+  .sample { color:#F0F0F0; }
+  h2.section {
+    font-size:12px; font-weight:600; color:#818CF8;
+    text-transform:uppercase; letter-spacing:.08em; margin:28px 0 4px;
+  }
+</style>
+</head>
+<body>
+  <h1>Tipografía</h1>
+  <div class="subtitle">Fuente: ui/theme/Type.kt (Material3 Typography)</div>
+  <div class="note">
+    La app solo sobreescribe <b>bodyLarge</b> explícitamente (16sp/24sp/0.5 tracking,
+    igual al default de M3). El resto de la escala usa los valores por defecto de
+    Material3 — documentados aquí como referencia de diseño. Fuente base:
+    <b>FontFamily.Default</b> (sistema). Los mockups usan <b>Outfit</b> como
+    referencia visual de la estética, no está integrada en la app todavía.
+  </div>
+
+  <h2 class="section">Display</h2>
+  <div class="row"><div class="label">displayLarge<span class="size">57 / 64</span></div><div class="sample" style="font-size:57px;font-weight:400;line-height:64px">Progreso</div></div>
+  <div class="row"><div class="label">displayMedium<span class="size">45 / 52</span></div><div class="sample" style="font-size:45px;font-weight:400;line-height:52px">Progreso</div></div>
+  <div class="row"><div class="label">displaySmall<span class="size">36 / 44</span></div><div class="sample" style="font-size:36px;font-weight:400;line-height:44px">Progreso</div></div>
+
+  <h2 class="section">Headline</h2>
+  <div class="row"><div class="label">headlineLarge<span class="size">32 / 40</span></div><div class="sample" style="font-size:32px;font-weight:400;line-height:40px">Rutina de hoy</div></div>
+  <div class="row"><div class="label">headlineMedium<span class="size">28 / 36</span></div><div class="sample" style="font-size:28px;font-weight:400;line-height:36px">Rutina de hoy</div></div>
+  <div class="row"><div class="label">headlineSmall<span class="size">24 / 32</span></div><div class="sample" style="font-size:24px;font-weight:400;line-height:32px">Rutina de hoy</div></div>
+
+  <h2 class="section">Title</h2>
+  <div class="row"><div class="label">titleLarge<span class="size">22 / 28</span></div><div class="sample" style="font-size:22px;font-weight:500;line-height:28px">Espalda + Bíceps</div></div>
+  <div class="row"><div class="label">titleMedium<span class="size">16 / 24</span></div><div class="sample" style="font-size:16px;font-weight:600;line-height:24px">Espalda + Bíceps</div></div>
+  <div class="row"><div class="label">titleSmall<span class="size">14 / 20</span></div><div class="sample" style="font-size:14px;font-weight:600;line-height:20px">Espalda + Bíceps</div></div>
+
+  <h2 class="section">Body</h2>
+  <div class="row"><div class="label">bodyLarge<span class="size">16 / 24 · 0.5sp</span></div><div class="sample" style="font-size:16px;font-weight:400;line-height:24px;letter-spacing:0.5px">7 ejercicios · ~55 min estimados</div></div>
+  <div class="row"><div class="label">bodyMedium<span class="size">14 / 20</span></div><div class="sample" style="font-size:14px;font-weight:400;line-height:20px">7 ejercicios · ~55 min estimados</div></div>
+  <div class="row"><div class="label">bodySmall<span class="size">12 / 16</span></div><div class="sample" style="font-size:12px;font-weight:400;line-height:16px;color:#888888">7 ejercicios · ~55 min estimados</div></div>
+
+  <h2 class="section">Label</h2>
+  <div class="row"><div class="label">labelLarge<span class="size">14 / 20</span></div><div class="sample" style="font-size:14px;font-weight:600;line-height:20px">INICIAR SESIÓN</div></div>
+  <div class="row"><div class="label">labelMedium<span class="size">12 / 16</span></div><div class="sample" style="font-size:12px;font-weight:600;line-height:16px;letter-spacing:0.5px">RIR 2</div></div>
+  <div class="row"><div class="label">labelSmall<span class="size">11 / 16</span></div><div class="sample" style="font-size:11px;font-weight:600;line-height:16px;text-transform:uppercase;color:#818CF8">PR · Récord personal</div></div>
+</body>
+</html>

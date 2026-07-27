@@ -1,0 +1,96 @@
+<!-- @dsCard group="Components" -->
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Progreso</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:#0D0D0D; color:#F0F0F0;
+    font-family:'Outfit','Segoe UI',system-ui,-apple-system,sans-serif;
+    padding:32px 24px 56px;
+  }
+  h1 { font-size:22px; font-weight:700; margin-bottom:4px; }
+  .subtitle { color:#888888; font-size:13px; margin-bottom:32px; }
+  h2.section {
+    font-size:12px; font-weight:600; color:#818CF8;
+    text-transform:uppercase; letter-spacing:.08em; margin:28px 0 14px;
+  }
+  .row { display:flex; flex-wrap:wrap; gap:24px; align-items:center; }
+
+  .ring-wrap { text-align:center; }
+  .ring-label { font-size:11px; color:#888888; margin-top:8px; }
+
+  .calendar-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:8px; text-align:center; max-width:300px; }
+  .calendar-day {
+    aspect-ratio:1; display:flex; align-items:center; justify-content:center;
+    border-radius:50%; font-size:12px; background:rgba(255,255,255,0.05); color:#888888;
+  }
+  .calendar-day.active { background:#6366F1; color:#FFFFFF; font-weight:700; }
+  .calendar-day.today { border:1px solid #22D3EE; color:#22D3EE; }
+
+  .muscle-map {
+    position:relative; width:140px; height:200px;
+    background:rgba(255,255,255,0.05); border-radius:20px; margin:0 auto;
+  }
+  .muscle-indicator { position:absolute; width:24px; height:24px; border-radius:50%; filter:blur(10px); }
+  .m-recovered { background:#34D399; opacity:.7; }
+  .m-recovering { background:#FBBF24; opacity:.7; }
+  .m-fatigued { background:#F87171; opacity:.85; }
+</style>
+</head>
+<body>
+  <h1>Progreso</h1>
+  <div class="subtitle">Anillos de progreso, calendario de racha y mapa de recuperación muscular</div>
+
+  <h2 class="section">Anillo de progreso (macros / volumen semanal)</h2>
+  <div class="row">
+    <div class="ring-wrap">
+      <svg width="90" height="90" viewBox="0 0 90 90">
+        <circle cx="45" cy="45" r="38" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="9"/>
+        <circle cx="45" cy="45" r="38" fill="none" stroke="#6366F1" stroke-width="9"
+          stroke-dasharray="238.7" stroke-dashoffset="60" stroke-linecap="round" transform="rotate(-90 45 45)"/>
+      </svg>
+      <div class="ring-label">Proteína 75%</div>
+    </div>
+    <div class="ring-wrap">
+      <svg width="90" height="90" viewBox="0 0 90 90">
+        <circle cx="45" cy="45" r="38" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="9"/>
+        <circle cx="45" cy="45" r="38" fill="none" stroke="#22D3EE" stroke-width="9"
+          stroke-dasharray="238.7" stroke-dashoffset="120" stroke-linecap="round" transform="rotate(-90 45 45)"/>
+      </svg>
+      <div class="ring-label">Carbos 50%</div>
+    </div>
+    <div class="ring-wrap">
+      <svg width="90" height="90" viewBox="0 0 90 90">
+        <circle cx="45" cy="45" r="38" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="9"/>
+        <circle cx="45" cy="45" r="38" fill="none" stroke="#FBBF24" stroke-width="9"
+          stroke-dasharray="238.7" stroke-dashoffset="190" stroke-linecap="round" transform="rotate(-90 45 45)"/>
+      </svg>
+      <div class="ring-label">Grasas 20%</div>
+    </div>
+  </div>
+
+  <h2 class="section">Calendario de racha</h2>
+  <div class="calendar-grid">
+    <div class="calendar-day active">L</div>
+    <div class="calendar-day active">M</div>
+    <div class="calendar-day active">M</div>
+    <div class="calendar-day">J</div>
+    <div class="calendar-day active">V</div>
+    <div class="calendar-day today">S</div>
+    <div class="calendar-day">D</div>
+  </div>
+
+  <h2 class="section">Mapa de recuperación muscular</h2>
+  <div class="muscle-map">
+    <div class="muscle-indicator m-recovered" style="top:20px;left:55px"></div>
+    <div class="muscle-indicator m-fatigued" style="top:60px;left:20px"></div>
+    <div class="muscle-indicator m-fatigued" style="top:60px;left:90px"></div>
+    <div class="muscle-indicator m-recovering" style="top:120px;left:55px"></div>
+    <div class="muscle-indicator m-recovered" style="top:160px;left:30px"></div>
+    <div class="muscle-indicator m-recovered" style="top:160px;left:80px"></div>
+  </div>
+</body>
+</html>

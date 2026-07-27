@@ -1,0 +1,70 @@
+<!-- @dsCard group="Components" -->
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Botones</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:#0D0D0D; color:#F0F0F0;
+    font-family:'Outfit','Segoe UI',system-ui,-apple-system,sans-serif;
+    padding:32px 24px 56px;
+  }
+  h1 { font-size:22px; font-weight:700; margin-bottom:4px; }
+  .subtitle { color:#888888; font-size:13px; margin-bottom:32px; }
+  h2.section {
+    font-size:12px; font-weight:600; color:#818CF8;
+    text-transform:uppercase; letter-spacing:.08em; margin:28px 0 14px;
+  }
+  .row { display:flex; flex-wrap:wrap; align-items:center; gap:14px; }
+
+  .btn {
+    padding:14px 28px; border-radius:12px; border:none; font-weight:600;
+    font-size:14px; font-family:inherit; cursor:pointer;
+  }
+  .btn-primary { background:#6366F1; color:#FFFFFF; }
+  .btn-secondary { background:#22D3EE; color:#000000; }
+  .btn-ghost { background:transparent; border:1px solid #6366F1; color:#6366F1; }
+  .btn-disabled { background:#1E1E1E; color:#4A4A4A; }
+  .btn-danger { background:#F87171; color:#000000; }
+
+  .btn-icon {
+    width:44px; height:44px; border-radius:50%; border:1px solid rgba(255,255,255,0.1);
+    background:rgba(255,255,255,0.05); color:#F0F0F0; font-size:18px;
+    display:flex; align-items:center; justify-content:center; cursor:pointer;
+  }
+  .fab {
+    width:64px; height:64px; border-radius:50%; border:none;
+    background:linear-gradient(45deg,#6366F1,#22D3EE); color:#FFFFFF;
+    font-size:26px; display:flex; align-items:center; justify-content:center;
+    box-shadow:0 8px 24px rgba(99,102,241,0.4); cursor:pointer;
+  }
+  .full { width:100%; display:block; }
+</style>
+</head>
+<body>
+  <h1>Botones</h1>
+  <div class="subtitle">Primary / Secondary / Ghost / Danger / Disabled, icon button y FAB</div>
+
+  <h2 class="section">Variantes</h2>
+  <div class="row">
+    <button class="btn btn-primary">Iniciar sesión</button>
+    <button class="btn btn-secondary">Guardar</button>
+    <button class="btn btn-ghost">Cancelar</button>
+    <button class="btn btn-danger">Eliminar</button>
+    <button class="btn btn-disabled" disabled>No disponible</button>
+  </div>
+
+  <h2 class="section">Ancho completo (CTA principal)</h2>
+  <button class="btn btn-primary full" style="max-width:340px">INICIAR RUTINA DE HOY</button>
+
+  <h2 class="section">Icon button y FAB</h2>
+  <div class="row">
+    <button class="btn-icon">←</button>
+    <button class="btn-icon">⋮</button>
+    <button class="btn-icon">✓</button>
+    <button class="fab">＋</button>
+  </div>
+</body>
+</html>

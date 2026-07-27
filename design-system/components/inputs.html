@@ -1,0 +1,81 @@
+<!-- @dsCard group="Components" -->
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Inputs</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:#0D0D0D; color:#F0F0F0;
+    font-family:'Outfit','Segoe UI',system-ui,-apple-system,sans-serif;
+    padding:32px 24px 56px;
+  }
+  h1 { font-size:22px; font-weight:700; margin-bottom:4px; }
+  .subtitle { color:#888888; font-size:13px; margin-bottom:32px; }
+  h2.section {
+    font-size:12px; font-weight:600; color:#818CF8;
+    text-transform:uppercase; letter-spacing:.08em; margin:28px 0 14px;
+  }
+  .field { max-width:340px; margin-bottom:20px; }
+  .field label { display:block; font-size:12px; color:#888888; margin-bottom:6px; }
+  .field input[type=text], .field input[type=number] {
+    width:100%; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.07);
+    color:#F0F0F0; padding:12px 14px; border-radius:12px; font-family:inherit; font-size:14px;
+  }
+  .field input:focus { outline:none; border-color:#6366F1; }
+  textarea {
+    background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.07);
+    color:#F0F0F0; padding:12px; border-radius:12px; width:100%; font-family:inherit;
+    resize:none; height:80px;
+  }
+
+  input[type=range] { -webkit-appearance:none; width:100%; background:transparent; }
+  input[type=range]::-webkit-slider-runnable-track { width:100%; height:6px; background:rgba(255,255,255,0.08); border-radius:4px; }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance:none; height:20px; width:20px; border-radius:50%; margin-top:-7px;
+    background:#6366F1; cursor:pointer; box-shadow:0 0 12px rgba(99,102,241,0.5);
+  }
+
+  .stepper {
+    display:flex; align-items:center; gap:16px; max-width:220px;
+    background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.07);
+    border-radius:12px; padding:10px 16px; justify-content:space-between;
+  }
+  .stepper button {
+    width:32px; height:32px; border-radius:8px; border:none;
+    background:rgba(255,255,255,0.08); color:#F0F0F0; font-size:16px; cursor:pointer;
+  }
+  .stepper .value { font-size:16px; font-weight:600; }
+</style>
+</head>
+<body>
+  <h1>Inputs</h1>
+  <div class="subtitle">Text field, textarea, slider y stepper de peso/reps</div>
+
+  <h2 class="section">Text field</h2>
+  <div class="field">
+    <label>Peso (kg)</label>
+    <input type="number" value="80">
+  </div>
+
+  <h2 class="section">Textarea</h2>
+  <div class="field">
+    <label>Notas de la sesión</label>
+    <textarea placeholder="¿Cómo te sentiste hoy?"></textarea>
+  </div>
+
+  <h2 class="section">Slider (RIR / dificultad)</h2>
+  <div class="field">
+    <label>Esfuerzo percibido</label>
+    <input type="range" min="0" max="10" value="7">
+  </div>
+
+  <h2 class="section">Stepper de reps</h2>
+  <div class="stepper">
+    <button>−</button>
+    <span class="value">8 reps</span>
+    <button>＋</button>
+  </div>
+</body>
+</html>

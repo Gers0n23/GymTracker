@@ -1,0 +1,101 @@
+<!-- @dsCard group="Foundations" -->
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Colores</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:#0D0D0D; color:#F0F0F0;
+    font-family:'Outfit','Segoe UI',system-ui,-apple-system,sans-serif;
+    padding:32px 24px 56px;
+  }
+  h1 { font-size:22px; font-weight:700; margin-bottom:4px; }
+  .subtitle { color:#888888; font-size:13px; margin-bottom:32px; }
+  section { margin-bottom:36px; }
+  section h2 {
+    font-size:12px; font-weight:600; color:#818CF8;
+    text-transform:uppercase; letter-spacing:.08em; margin-bottom:14px;
+  }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:14px; }
+  .swatch {
+    border-radius:14px; overflow:hidden; border:1px solid #262626;
+    background:#161616;
+  }
+  .fill { height:64px; }
+  .meta { padding:10px 12px; }
+  .name { font-size:12px; font-weight:600; }
+  .hex { font-size:11px; color:#888888; font-family:'SFMono-Regular',Consolas,monospace; margin-top:2px; }
+  .checker {
+    background-image:
+      linear-gradient(45deg,#2a2a2a 25%,transparent 25%),
+      linear-gradient(-45deg,#2a2a2a 25%,transparent 25%),
+      linear-gradient(45deg,transparent 75%,#2a2a2a 75%),
+      linear-gradient(-45deg,transparent 75%,#2a2a2a 75%);
+    background-size:12px 12px;
+    background-position:0 0,0 6px,6px -6px,-6px 0;
+    background-color:#161616;
+  }
+</style>
+</head>
+<body>
+  <h1>Colores</h1>
+  <div class="subtitle">Paleta actual — fuente: ui/theme/Color.kt</div>
+
+  <section>
+    <h2>Marca</h2>
+    <div class="grid">
+      <div class="swatch"><div class="fill" style="background:#6366F1"></div><div class="meta"><div class="name">Primary</div><div class="hex">#6366F1</div></div></div>
+      <div class="swatch"><div class="fill" style="background:#4338CA"></div><div class="meta"><div class="name">PrimaryVariant</div><div class="hex">#4338CA</div></div></div>
+      <div class="swatch"><div class="fill" style="background:#818CF8"></div><div class="meta"><div class="name">PrimaryLight</div><div class="hex">#818CF8</div></div></div>
+      <div class="swatch checker"><div class="fill" style="background:rgba(99,102,241,0.15)"></div><div class="meta"><div class="name">PrimaryDim</div><div class="hex">#6366F1 · 15%</div></div></div>
+      <div class="swatch"><div class="fill" style="background:#22D3EE"></div><div class="meta"><div class="name">Secondary</div><div class="hex">#22D3EE</div></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Superficies</h2>
+    <div class="grid">
+      <div class="swatch"><div class="fill" style="background:#0D0D0D"></div><div class="meta"><div class="name">Background</div><div class="hex">#0D0D0D</div></div></div>
+      <div class="swatch"><div class="fill" style="background:#161616"></div><div class="meta"><div class="name">Surface</div><div class="hex">#161616</div></div></div>
+      <div class="swatch"><div class="fill" style="background:#1E1E1E"></div><div class="meta"><div class="name">SurfaceElevated</div><div class="hex">#1E1E1E</div></div></div>
+      <div class="swatch"><div class="fill" style="background:#1A1A1A"></div><div class="meta"><div class="name">SurfaceModal</div><div class="hex">#1A1A1A</div></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Texto</h2>
+    <div class="grid">
+      <div class="swatch"><div class="fill" style="background:#F0F0F0"></div><div class="meta"><div class="name">TextPrimary</div><div class="hex">#F0F0F0</div></div></div>
+      <div class="swatch"><div class="fill" style="background:#888888"></div><div class="meta"><div class="name">TextSecondary</div><div class="hex">#888888</div></div></div>
+      <div class="swatch"><div class="fill" style="background:#4A4A4A"></div><div class="meta"><div class="name">TextMuted</div><div class="hex">#4A4A4A</div></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Semántico / recuperación muscular</h2>
+    <div class="grid">
+      <div class="swatch"><div class="fill" style="background:#F87171"></div><div class="meta"><div class="name">Error / RedAccent</div><div class="hex">#F87171 · Fatigado</div></div></div>
+      <div class="swatch"><div class="fill" style="background:#34D399"></div><div class="meta"><div class="name">GreenAccent</div><div class="hex">#34D399 · Recuperado</div></div></div>
+      <div class="swatch"><div class="fill" style="background:#FBBF24"></div><div class="meta"><div class="name">AmberAccent</div><div class="hex">#FBBF24 · Recuperándose</div></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Glass (bordes / fondos translúcidos)</h2>
+    <div class="grid">
+      <div class="swatch checker"><div class="fill" style="background:rgba(255,255,255,0.05)"></div><div class="meta"><div class="name">Glass</div><div class="hex">#FFFFFF · 5%</div></div></div>
+      <div class="swatch checker"><div class="fill" style="background:rgba(255,255,255,0.07)"></div><div class="meta"><div class="name">GlassBorder</div><div class="hex">#FFFFFF · 7%</div></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>On-colors</h2>
+    <div class="grid">
+      <div class="swatch"><div class="fill" style="background:#FFFFFF"></div><div class="meta"><div class="name">OnPrimary</div><div class="hex">#FFFFFF</div></div></div>
+      <div class="swatch"><div class="fill" style="background:#000000"></div><div class="meta"><div class="name">OnSecondary</div><div class="hex">#000000</div></div></div>
+    </div>
+  </section>
+</body>
+</html>

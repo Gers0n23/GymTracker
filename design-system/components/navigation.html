@@ -1,0 +1,70 @@
+<!-- @dsCard group="Components" -->
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Navegación</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:#0D0D0D; color:#F0F0F0;
+    font-family:'Outfit','Segoe UI',system-ui,-apple-system,sans-serif;
+    padding:32px 24px 56px;
+  }
+  h1 { font-size:22px; font-weight:700; margin-bottom:4px; }
+  .subtitle { color:#888888; font-size:13px; margin-bottom:32px; }
+  h2.section {
+    font-size:12px; font-weight:600; color:#818CF8;
+    text-transform:uppercase; letter-spacing:.08em; margin:28px 0 14px;
+  }
+
+  .phone-frame {
+    max-width:360px; border:1px solid #262626; border-radius:24px; overflow:hidden;
+    background:#0D0D0D;
+  }
+
+  header.topbar {
+    padding:18px 20px; background:rgba(255,255,255,0.05); backdrop-filter:blur(10px);
+    border-bottom:1px solid rgba(255,255,255,0.07);
+    display:flex; align-items:center; justify-content:space-between;
+  }
+  .topbar h1 {
+    font-size:18px; font-weight:700;
+    background:linear-gradient(45deg,#6366F1,#22D3EE);
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+  }
+  .topbar .icon { font-size:18px; color:#F0F0F0; opacity:.8; }
+
+  .body-fill { height:120px; display:flex; align-items:center; justify-content:center; color:#4A4A4A; font-size:12px; }
+
+  .bottom-nav {
+    display:flex; justify-content:space-around; padding:14px 0;
+    background:rgba(255,255,255,0.05); backdrop-filter:blur(15px);
+    border-top:1px solid rgba(255,255,255,0.07);
+  }
+  .nav-item { display:flex; flex-direction:column; align-items:center; gap:4px; color:rgba(255,255,255,0.5); font-size:11px; }
+  .nav-item.active { color:#6366F1; }
+  .nav-icon { font-size:20px; }
+</style>
+</head>
+<body>
+  <h1>Navegación</h1>
+  <div class="subtitle">Top app bar con blur y bottom nav de 5 ítems</div>
+
+  <h2 class="section">Top app bar + bottom nav</h2>
+  <div class="phone-frame">
+    <header class="topbar">
+      <h1>FitTracker</h1>
+      <span class="icon">⎋</span>
+    </header>
+    <div class="body-fill">contenido de la pantalla</div>
+    <nav class="bottom-nav">
+      <div class="nav-item active"><span class="nav-icon">🏠</span>Inicio</div>
+      <div class="nav-item"><span class="nav-icon">📋</span>Rutinas</div>
+      <div class="nav-item"><span class="nav-icon">📈</span>Progreso</div>
+      <div class="nav-item"><span class="nav-icon">🍎</span>Nutrición</div>
+      <div class="nav-item"><span class="nav-icon">👤</span>Perfil</div>
+    </nav>
+  </div>
+</body>
+</html>

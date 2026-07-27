@@ -1,0 +1,79 @@
+<!-- @dsCard group="Foundations" -->
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Espaciado y radios</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:#0D0D0D; color:#F0F0F0;
+    font-family:'Outfit','Segoe UI',system-ui,-apple-system,sans-serif;
+    padding:32px 24px 56px;
+  }
+  h1 { font-size:22px; font-weight:700; margin-bottom:4px; }
+  .subtitle { color:#888888; font-size:13px; margin-bottom:32px; }
+  h2.section {
+    font-size:12px; font-weight:600; color:#818CF8;
+    text-transform:uppercase; letter-spacing:.08em; margin:28px 0 14px;
+  }
+  .row { display:flex; align-items:center; gap:16px; margin-bottom:10px; }
+  .bar { background:#6366F1; border-radius:4px; height:14px; }
+  .row .label {
+    width:90px; flex-shrink:0; font-size:12px; color:#888888;
+    font-family:'SFMono-Regular',Consolas,monospace;
+  }
+  .radius-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:16px; }
+  .radius-box {
+    background:#161616; border:1px solid #262626; height:80px;
+    display:flex; align-items:flex-end; justify-content:center; padding-bottom:8px;
+  }
+  .radius-box .name { font-size:11px; color:#888888; }
+  .elev-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:16px; }
+  .elev-card {
+    border-radius:16px; padding:16px; font-size:12px; color:#888888;
+  }
+  .elev-card .name { color:#F0F0F0; font-weight:600; font-size:13px; margin-bottom:4px; }
+</style>
+</head>
+<body>
+  <h1>Espaciado, radios y elevación</h1>
+  <div class="subtitle">Escala base 4px, derivada de los espaciados usados en /mockups y los componentes actuales</div>
+
+  <h2 class="section">Espaciado</h2>
+  <div class="row"><div class="label">4 — xs</div><div class="bar" style="width:4px"></div></div>
+  <div class="row"><div class="label">8 — sm</div><div class="bar" style="width:8px"></div></div>
+  <div class="row"><div class="label">12 — md</div><div class="bar" style="width:12px"></div></div>
+  <div class="row"><div class="label">16 — lg</div><div class="bar" style="width:16px"></div></div>
+  <div class="row"><div class="label">20 — xl</div><div class="bar" style="width:20px"></div></div>
+  <div class="row"><div class="label">24 — 2xl</div><div class="bar" style="width:24px"></div></div>
+  <div class="row"><div class="label">32 — 3xl</div><div class="bar" style="width:32px"></div></div>
+  <div class="row"><div class="label">40 — 4xl</div><div class="bar" style="width:40px"></div></div>
+
+  <h2 class="section">Radio de borde</h2>
+  <div class="radius-grid">
+    <div class="radius-box" style="border-radius:4px"><span class="name">4 — chip</span></div>
+    <div class="radius-box" style="border-radius:8px"><span class="name">8 — sm</span></div>
+    <div class="radius-box" style="border-radius:12px"><span class="name">12 — botón</span></div>
+    <div class="radius-box" style="border-radius:16px"><span class="name">16 — card</span></div>
+    <div class="radius-box" style="border-radius:20px"><span class="name">20 — modal</span></div>
+    <div class="radius-box" style="border-radius:999px"><span class="name">full — pill</span></div>
+  </div>
+
+  <h2 class="section">Superficies / elevación (glass)</h2>
+  <div class="elev-grid">
+    <div class="elev-card" style="background:#0D0D0D;border:1px solid #1E1E1E">
+      <div class="name">Background</div>#0D0D0D
+    </div>
+    <div class="elev-card" style="background:#161616;border:1px solid rgba(255,255,255,0.07)">
+      <div class="name">Surface</div>Card nivel 1 · borde glass 7%
+    </div>
+    <div class="elev-card" style="background:#1E1E1E;border:1px solid rgba(255,255,255,0.1)">
+      <div class="name">SurfaceElevated</div>Card nivel 2
+    </div>
+    <div class="elev-card" style="background:#1A1A1A;border:1px solid rgba(255,255,255,0.1);backdrop-filter:blur(10px)">
+      <div class="name">SurfaceModal</div>Modales / bottom sheets, blur 10–15px
+    </div>
+  </div>
+</body>
+</html>

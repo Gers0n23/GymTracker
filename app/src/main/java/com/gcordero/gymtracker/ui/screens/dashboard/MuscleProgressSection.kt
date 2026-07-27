@@ -18,6 +18,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.HorizontalRule
+import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.PriorityHigh
+import androidx.compose.material.icons.outlined.TrendingFlat
+import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -30,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -37,8 +43,11 @@ import androidx.compose.ui.unit.sp
 import com.gcordero.gymtracker.ui.theme.AmberAccent
 import com.gcordero.gymtracker.ui.theme.GlassBorder
 import com.gcordero.gymtracker.ui.theme.GreenAccent
+import com.gcordero.gymtracker.ui.theme.Primary
 import com.gcordero.gymtracker.ui.theme.PrimaryLight
 import com.gcordero.gymtracker.ui.theme.RedAccent
+import com.gcordero.gymtracker.ui.theme.Secondary
+import com.gcordero.gymtracker.ui.theme.SpaceGrotesk
 import com.gcordero.gymtracker.ui.theme.Surface
 import com.gcordero.gymtracker.ui.theme.TextMuted
 import com.gcordero.gymtracker.ui.theme.TextPrimary
@@ -51,14 +60,22 @@ fun MuscleProgressSection(regions: List<MuscleRegionProgress>) {
     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 16.dp, height = 2.dp)
+                    .rotate(-12f)
+                    .clip(RoundedCornerShape(1.dp))
+                    .background(Brush.horizontalGradient(listOf(Primary, Secondary)))
+            )
+            Spacer(Modifier.width(8.dp))
             Text(
                 "PROGRESO POR GRUPO MUSCULAR",
                 fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                 color = TextSecondary, letterSpacing = 0.8.sp
             )
+            Spacer(Modifier.weight(1f))
             Text("Últimas 4 semanas", fontSize = 10.sp, color = TextMuted)
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -73,11 +90,11 @@ private fun MuscleRegionCard(region: MuscleRegionProgress) {
     var expanded by rememberSaveable(region.id) { mutableStateOf(false) }
     val chevronAngle by animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
 
-    val (symbol, badgeLabel, accent) = when (region.trend) {
-        RegionTrend.IMPROVING -> Triple("▲", "Mejorando", GreenAccent)
-        RegionTrend.STABLE    -> Triple("→", "Estable",   PrimaryLight)
-        RegionTrend.STAGNANT  -> Triple("!", "Estancado", AmberAccent)
-        RegionTrend.NO_DATA   -> Triple("·", "Sin datos", TextMuted)
+    val (icon, badgeLabel, accent) = when (region.trend) {
+        RegionTrend.IMPROVING -> Triple(Icons.Outlined.TrendingUp,     "Mejorando", GreenAccent)
+        RegionTrend.STABLE    -> Triple(Icons.Outlined.TrendingFlat,   "Estable",   PrimaryLight)
+        RegionTrend.STAGNANT  -> Triple(Icons.Outlined.PriorityHigh,   "Estancado", AmberAccent)
+        RegionTrend.NO_DATA   -> Triple(Icons.Outlined.HorizontalRule, "Sin datos", TextMuted)
     }
 
     Column(
@@ -99,12 +116,12 @@ private fun MuscleRegionCard(region: MuscleRegionProgress) {
                     .background(accent.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
-                Text(symbol, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = accent)
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
             }
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(region.name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                    Text(region.name, fontFamily = SpaceGrotesk, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                     Spacer(Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
@@ -167,7 +184,7 @@ private fun MuscleRegionCard(region: MuscleRegionProgress) {
                             .padding(10.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("💡", fontSize = 13.sp)
+                        Icon(Icons.Outlined.Lightbulb, contentDescription = null, tint = AmberAccent, modifier = Modifier.size(15.dp))
                         Text(suggestion, fontSize = 11.sp, color = TextSecondary, lineHeight = 16.sp)
                     }
                 }

@@ -24,14 +24,18 @@ design-system/
 │   ├── colors.html       Paleta completa (marca, superficies, texto, semántico, glass)
 │   ├── typography.html   Escala tipográfica Material3 + fuente Outfit
 │   └── spacing.html      Espaciado, radios de borde y elevación/glass
-└── components/
-    ├── buttons.html       Primary / Secondary / Ghost / Icon / FAB, estados disabled
-    ├── cards.html          Card base, elevada, glass, stat card
-    ├── chips.html          RIR chips, filter chips, plan chips
-    ├── badges.html         PR badge, badges de estado de recuperación muscular
-    ├── inputs.html         Text field, textarea, slider, stepper de peso/reps
-    ├── navigation.html     Top app bar, bottom nav
-    └── progress.html       Anillos de progreso (macros), heatmap muscular, racha semanal
+├── components/
+│   ├── buttons.html       Primary / Secondary / Ghost / Icon / FAB, estados disabled
+│   ├── cards.html          Card base, elevada, glass, stat card
+│   ├── chips.html          RIR chips, filter chips, plan chips
+│   ├── badges.html         PR badge, badges de estado de recuperación muscular
+│   ├── inputs.html         Text field, textarea, slider, stepper de peso/reps
+│   ├── navigation.html     Top app bar, bottom nav
+│   └── progress.html       Anillos de progreso (macros), heatmap muscular, racha semanal
+└── explorations/
+    └── home-redesign-icon-exploration.html   Exploración de rediseño (Home,
+        íconos de app, Mis Rutinas) creada en el canvas de Claude Design —
+        traída de vuelta con /design-sync el 2026-07-27.
 ```
 
 Cada archivo de `components/` y `foundations/` es una página HTML

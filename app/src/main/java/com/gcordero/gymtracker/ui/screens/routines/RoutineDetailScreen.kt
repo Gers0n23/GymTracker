@@ -30,8 +30,12 @@ import android.content.Intent
 import android.net.Uri
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import com.gcordero.gymtracker.domain.model.Exercise
 import com.gcordero.gymtracker.domain.model.ExerciseType
+import com.gcordero.gymtracker.domain.model.Muscle
+import com.gcordero.gymtracker.domain.model.MuscleGroups
 import com.gcordero.gymtracker.ui.components.GlassCard
 import com.gcordero.gymtracker.ui.theme.AmberAccent
 import com.gcordero.gymtracker.ui.theme.Background
@@ -652,16 +656,20 @@ private fun AddExerciseDialog(
     onConfirm: (String, String, String, Int, String) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
-    var muscle by remember { mutableStateOf("") }
+    var muscle by remember { mutableStateOf<Muscle?>(null) }
     var mediaUrl by remember { mutableStateOf("") }
     var targetSets by remember { mutableIntStateOf(3) }
     var selectedType by remember { mutableStateOf(ExerciseType.STRENGTH) }
+    val canSave = name.isNotBlank() && muscle != null
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Nuevo Ejercicio", color = TextPrimary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -669,13 +677,7 @@ private fun AddExerciseDialog(
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary, focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary)
                 )
-                OutlinedTextField(
-                    value = muscle,
-                    onValueChange = { muscle = it },
-                    label = { Text("Grupo Muscular") },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary, focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary)
-                )
+                MuscleGroupSelector(selected = muscle, onSelected = { muscle = it })
                 OutlinedTextField(
                     value = mediaUrl,
                     onValueChange = { mediaUrl = it },
@@ -717,11 +719,11 @@ private fun AddExerciseDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (name.isNotBlank()) {
-                        val sets = if (selectedType == ExerciseType.CARDIO) 1 else targetSets
-                        onConfirm(name, muscle, mediaUrl, sets, selectedType.name)
-                    }
+                    val selectedMuscle = muscle ?: return@Button
+                    val sets = if (selectedType == ExerciseType.CARDIO) 1 else targetSets
+                    onConfirm(name, selectedMuscle.label, mediaUrl, sets, selectedType.name)
                 },
+                enabled = canSave,
                 colors = ButtonDefaults.buttonColors(containerColor = Primary)
             ) {
                 Text("Añadir", color = Color.White)
@@ -732,6 +734,58 @@ private fun AddExerciseDialog(
         },
         containerColor = SurfaceModal
     )
+}
+
+/**
+ * Selector cerrado de grupo muscular. Sustituye al campo de texto libre que
+ * permitía guardar valores como "Pantorrillas" o "Piernas": el mapa de
+ * recuperación del Dashboard solo entiende los grupos de [MuscleGroups], y
+ * cualquier otro valor hacía que el ejercicio desapareciera del gráfico.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MuscleGroupSelector(
+    selected: Muscle?,
+    onSelected: (Muscle) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Grupo muscular", fontSize = 14.sp, color = TextSecondary)
+            if (selected == null) {
+                Text("Obligatorio", fontSize = 11.sp, color = AmberAccent)
+            }
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MuscleGroups.ALL.forEach { muscle ->
+                val isSelected = selected == muscle
+                Surface(
+                    modifier = Modifier.clickable { onSelected(muscle) },
+                    color = if (isSelected) Primary.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.05f),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) Primary else GlassBorder
+                    )
+                ) {
+                    Text(
+                        text = muscle.label,
+                        modifier = Modifier.padding(vertical = 7.dp, horizontal = 12.dp),
+                        fontSize = 12.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        color = if (isSelected) Primary else TextSecondary
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -834,17 +888,25 @@ private fun EditExerciseDialog(
     onConfirm: (Exercise) -> Unit
 ) {
     var name by remember { mutableStateOf(exercise.name) }
-    var muscle by remember { mutableStateOf(exercise.muscleGroup) }
+    // Se preselecciona el equivalente canónico, de modo que un ejercicio ya
+    // guardado como "Pantorrillas" aparece como "Gemelos" y queda corregido en
+    // Firestore al guardar. Si el valor no es reconocible queda sin selección y
+    // el botón se deshabilita hasta que el usuario elija uno válido.
+    var muscle by remember { mutableStateOf(MuscleGroups.normalize(exercise.muscleGroup)) }
     var notes by remember { mutableStateOf(exercise.notes) }
     var mediaUrl by remember { mutableStateOf(exercise.mediaUrl) }
     var targetSets by remember { mutableIntStateOf(exercise.targetSets.coerceAtLeast(1)) }
     var selectedType by remember { mutableStateOf(exercise.type) }
+    val canSave = name.isNotBlank() && muscle != null
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Editar Ejercicio", color = TextPrimary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -852,13 +914,7 @@ private fun EditExerciseDialog(
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary, focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary)
                 )
-                OutlinedTextField(
-                    value = muscle,
-                    onValueChange = { muscle = it },
-                    label = { Text("Grupo Muscular") },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary, focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary)
-                )
+                MuscleGroupSelector(selected = muscle, onSelected = { muscle = it })
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
@@ -904,18 +960,18 @@ private fun EditExerciseDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (name.isNotBlank()) {
-                        val sets = if (selectedType == ExerciseType.CARDIO) 1 else targetSets
-                        onConfirm(exercise.copy(
-                            name = name,
-                            muscleGroup = muscle,
-                            notes = notes,
-                            mediaUrl = mediaUrl,
-                            targetSets = sets,
-                            exerciseType = selectedType.name
-                        ))
-                    }
+                    val selectedMuscle = muscle ?: return@Button
+                    val sets = if (selectedType == ExerciseType.CARDIO) 1 else targetSets
+                    onConfirm(exercise.copy(
+                        name = name,
+                        muscleGroup = selectedMuscle.label,
+                        notes = notes,
+                        mediaUrl = mediaUrl,
+                        targetSets = sets,
+                        exerciseType = selectedType.name
+                    ))
                 },
+                enabled = canSave,
                 colors = ButtonDefaults.buttonColors(containerColor = Primary)
             ) {
                 Text("Guardar", color = Color.White)

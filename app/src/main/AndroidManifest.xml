@@ -8,6 +8,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
 
     <!-- Health Connect -->
     <uses-permission android:name="android.permission.health.READ_STEPS" />
@@ -46,6 +47,11 @@
         <receiver
             android:name=".ui.screens.session.RestTimerReceiver"
             android:exported="false" />
+
+        <service
+            android:name=".ui.screens.session.RestAlarmService"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
 
         <!-- Widget de pantalla principal: resumen de nutrición del día -->
         <receiver

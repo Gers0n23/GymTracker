@@ -9,6 +9,10 @@ data class Exercise(
     val catalogExerciseId: String = "",
     val name: String = "",
     val muscleGroup: String = "",
+    // Músculos que el ejercicio trabaja de forma indirecta. Se copian del
+    // catálogo al añadir el ejercicio y alimentan el mapa de recuperación con
+    // carga reducida (ver SECONDARY_MUSCLE_LOAD en DashboardViewModel).
+    val secondaryMuscles: List<String> = emptyList(),
     val equipment: String = "",
     val mediaUrl: String = "",
     val order: Int = 0,

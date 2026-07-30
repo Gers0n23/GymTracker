@@ -1,6 +1,7 @@
 package com.gcordero.gymtracker.data.util
 
 import com.gcordero.gymtracker.domain.model.Exercise
+import com.gcordero.gymtracker.domain.model.MuscleGroups
 import com.gcordero.gymtracker.domain.model.Routine
 import org.json.JSONArray
 import org.json.JSONObject
@@ -42,6 +43,7 @@ object RoutineExportUtil {
                 JSONObject().apply {
                     put("name", ex.name)
                     put("muscleGroup", ex.muscleGroup)
+                    put("secondaryMuscles", JSONArray(ex.secondaryMuscles))
                     put("equipment", ex.equipment)
                     put("exerciseType", ex.exerciseType)
                     put("targetSets", ex.targetSets)
@@ -105,9 +107,15 @@ object RoutineExportUtil {
             val exercisesArr = obj.optJSONArray("exercises")
             val exercises = (0 until (exercisesArr?.length() ?: 0)).map { i ->
                 val ex = exercisesArr!!.getJSONObject(i)
+                val rawMuscle = ex.optString("muscleGroup", "")
                 Exercise(
                     name = ex.optString("name", ""),
-                    muscleGroup = ex.optString("muscleGroup", ""),
+                    // Una rutina compartida puede venir de una versión antigua con
+                    // grupos escritos a mano: se canoniza al importar.
+                    muscleGroup = MuscleGroups.canonicalLabel(rawMuscle) ?: rawMuscle,
+                    secondaryMuscles = ex.optJSONArray("secondaryMuscles")
+                        ?.let { arr -> (0 until arr.length()).mapNotNull { MuscleGroups.canonicalLabel(arr.getString(it)) } }
+                        ?: emptyList(),
                     equipment = ex.optString("equipment", ""),
                     exerciseType = ex.optString("exerciseType", "STRENGTH"),
                     targetSets = ex.optInt("targetSets", 3),

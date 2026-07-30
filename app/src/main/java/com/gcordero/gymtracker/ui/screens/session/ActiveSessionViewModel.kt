@@ -16,6 +16,7 @@ import com.gcordero.gymtracker.data.repository.ExerciseRepository
 import com.gcordero.gymtracker.data.repository.RoutineRepository
 import com.gcordero.gymtracker.data.repository.WorkoutRepository
 import com.gcordero.gymtracker.domain.model.Exercise
+import com.gcordero.gymtracker.domain.model.MuscleGroups
 import com.gcordero.gymtracker.domain.model.SetRecord
 import com.gcordero.gymtracker.domain.model.WorkoutSession
 import com.google.firebase.auth.FirebaseAuth
@@ -58,6 +59,10 @@ class ActiveSessionViewModel(
 
     private val _isResting = MutableStateFlow(false)
     val isResting: StateFlow<Boolean> = _isResting.asStateFlow()
+
+    // true cuando el descanso ya llegó a 0 y se espera que el usuario confirme "Continuar"
+    private val _restCompleted = MutableStateFlow(false)
+    val restCompleted: StateFlow<Boolean> = _restCompleted.asStateFlow()
 
     private val _timerSeconds = MutableStateFlow(0)
     val timerSeconds: StateFlow<Int> = _timerSeconds.asStateFlow()
@@ -259,19 +264,43 @@ class ActiveSessionViewModel(
     fun skipRest() {
         restTimerJob?.cancel()
         cancelRestAlarm()
-        onRestComplete(skipped = true)
+        RestAlarmService.stop(getApplication())
+        _isResting.value = false
+        _restCompleted.value = false
+        _restTimerSeconds.value = 0
+        advanceAfterRest()
     }
 
+    /** El descanso llegó a 0: se dispara la alarma y se espera confirmación del usuario. */
     private fun onRestComplete(skipped: Boolean = false) {
-        if (!skipped) {
-            val app = getApplication<Application>()
-            RestTimerReceiver.vibrate(app)
-            RestTimerReceiver.showNotification(app)
-        }
         cancelRestAlarm()
-        _isResting.value = false
         _restTimerSeconds.value = 0
+        if (skipped) {
+            _isResting.value = false
+            advanceAfterRest()
+            return
+        }
+        RestAlarmService.start(getApplication())
+        _restCompleted.value = true
+        // _isResting se mantiene en true: el overlay sigue visible pero muestra el modal de confirmación
+    }
 
+    /** El usuario confirmó "Continuar" en el modal de descanso terminado. */
+    fun confirmRestComplete() {
+        RestAlarmService.stop(getApplication())
+        _restCompleted.value = false
+        _isResting.value = false
+        advanceAfterRest()
+    }
+
+    /** Detiene el sonido/vibración en loop (p. ej. al volver a la app), sin avanzar de serie. */
+    fun stopRestAlarmIfPlaying() {
+        if (_restCompleted.value) {
+            RestAlarmService.stop(getApplication())
+        }
+    }
+
+    private fun advanceAfterRest() {
         if (_restNextAction.value == "ejercicio") {
             nextExercise()
             _restNextAction.value = "serie"
@@ -416,6 +445,7 @@ class ActiveSessionViewModel(
         timerJob?.cancel()
         restTimerJob?.cancel()
         cancelRestAlarm()
+        RestAlarmService.stop(getApplication())
     }
 
     /**
@@ -456,9 +486,19 @@ class ActiveSessionViewModel(
 
     fun finishSession(routineId: String) {
         val userId = auth.currentUser?.uid ?: "test_user"
-        val muscleByExerciseId = _exercises.value.associate { it.id to it.muscleGroup }
+        val exerciseById = _exercises.value.associateBy { it.id }
         val allSets = _sets.value.values.flatten().map { set ->
-            set.copy(muscleGroup = muscleByExerciseId[set.exerciseId] ?: set.muscleGroup)
+            val exercise = exerciseById[set.exerciseId]
+            set.copy(
+                // Se guarda ya canonizado para que el mapa de recuperación no
+                // dependa de cómo se escribió el grupo muscular en la rutina.
+                muscleGroup = MuscleGroups.canonicalLabel(exercise?.muscleGroup)
+                    ?: exercise?.muscleGroup
+                    ?: set.muscleGroup,
+                secondaryMuscles = exercise?.secondaryMuscles
+                    ?.mapNotNull { MuscleGroups.canonicalLabel(it) }
+                    ?: set.secondaryMuscles
+            )
         }
         val totalWeight = allSets.sumOf { it.weight * it.reps }
         val name = _routineName.value.ifEmpty { "Entrenamiento" }

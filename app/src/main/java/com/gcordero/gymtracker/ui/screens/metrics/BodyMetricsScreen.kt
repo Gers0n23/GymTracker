@@ -1,5 +1,9 @@
 package com.gcordero.gymtracker.ui.screens.metrics
 
+import android.content.Intent
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -49,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.health.connect.client.PermissionController
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -58,6 +63,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gcordero.gymtracker.data.health.HEALTH_CONNECT_PERMISSIONS
 import com.gcordero.gymtracker.data.health.HealthConnectAvailability
 import com.gcordero.gymtracker.data.health.TodayHealthData
+import com.gcordero.gymtracker.data.util.RestAlarmPreferences
 import com.gcordero.gymtracker.domain.model.BodyMetric
 import com.gcordero.gymtracker.ui.components.GlassCard
 import com.gcordero.gymtracker.ui.components.GradientHeroCard
@@ -1310,6 +1316,10 @@ private fun ConfigTabContent(
         }
 
         item { Spacer(Modifier.height(6.dp)) }
+        item { RegionFolderHeader("ENTRENAMIENTO") }
+        item { AlarmToneRow() }
+
+        item { Spacer(Modifier.height(6.dp)) }
         item { RegionFolderHeader("CUENTA") }
         item { SignOutRow() }
 
@@ -1357,6 +1367,42 @@ private fun SignOutRow() {
             }
         )
     }
+}
+
+// ── Tono de la alarma de descanso ──────────────────────────────────────────────
+
+@Composable
+private fun AlarmToneRow() {
+    val context = LocalContext.current
+    var toneName by remember { mutableStateOf(RestAlarmPreferences.getToneName(context)) }
+
+    val pickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uri = if (Build.VERSION.SDK_INT >= 33) {
+            result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+        }
+        RestAlarmPreferences.setToneUri(context, uri)
+        toneName = RestAlarmPreferences.getToneName(context)
+    }
+
+    SettingsRow(
+        label = "Tono de alarma de descanso",
+        value = toneName,
+        onClick = {
+            val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Tono de alarma de descanso")
+                putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, RestAlarmPreferences.getToneUri(context))
+                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+            }
+            pickerLauncher.launch(intent)
+        }
+    )
 }
 
 @Composable

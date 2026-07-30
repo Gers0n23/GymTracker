@@ -27,6 +27,8 @@ data class SetRecord(
     // agrupar sets por grupo muscular con una sola query (sin join con exercises).
     // Documentos antiguos no tienen este campo → fallback por exerciseName.
     val muscleGroup: String = "",
+    // También denormalizado desde Exercise.secondaryMuscles, por la misma razón.
+    val secondaryMuscles: List<String> = emptyList(),
     val setNumber: Int = 1,
     // STRENGTH
     val weight: Double = 0.0,

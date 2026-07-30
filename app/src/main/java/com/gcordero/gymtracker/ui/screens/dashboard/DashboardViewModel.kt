@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.gcordero.gymtracker.data.repository.DashboardRepository
 import com.gcordero.gymtracker.domain.model.BodyMetric
 import com.gcordero.gymtracker.domain.model.Exercise
+import com.gcordero.gymtracker.domain.model.MuscleGroups
+import com.gcordero.gymtracker.domain.model.Routine
 import com.gcordero.gymtracker.domain.model.SetRecord
 import com.gcordero.gymtracker.domain.model.WorkoutSession
 import com.google.firebase.Timestamp
@@ -15,23 +17,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Date
-
-// ── muscleGroup Spanish name → internal ID ────────────────────────────────────
-private val MUSCLE_ID_MAP = mapOf(
-    "Espalda"        to "back",
-    "Bíceps"         to "biceps",
-    "Core"           to "core",
-    "Cuádriceps"     to "quads",
-    "Isquiotibiales" to "hamstrings",
-    "Gemelos"        to "calves",
-    "Glúteos"        to "glutes",
-    "Hombros"        to "shoulders",
-    "Pecho"          to "chest",
-    "Tríceps"        to "triceps",
-    "Lumbar"         to "back",        // merge into back
-    "Abductores"     to "glutes"       // merge into glutes
-    // "Cardio" intentionally absent → maps to null → skipped
-)
 
 private val MUSCLE_DISPLAY_NAMES = mapOf(
     "back"       to "Espalda",
@@ -75,14 +60,29 @@ private val REGION_DEFS = listOf(
     )
 )
 
-// Which muscles are targeted today based on day-of-week (Calendar constants)
-private val TODAY_MUSCLES_BY_DOW = mapOf(
-    Calendar.MONDAY    to setOf("back", "biceps", "core"),
-    Calendar.TUESDAY   to setOf("quads", "glutes", "calves"),
-    Calendar.WEDNESDAY to setOf("core"),
-    Calendar.THURSDAY  to setOf("chest", "triceps", "shoulders", "core"),
-    Calendar.FRIDAY    to setOf("hamstrings", "glutes", "calves")
-)
+// ── Ventanas de recuperación (horas) ──────────────────────────────────────────
+private const val FATIGUE_HOURS = 24L               // trabajo directo muy reciente
+private const val FULL_RECOVERY_HOURS = 48L         // trabajo directo
+private const val SECONDARY_RECOVERY_HOURS = 24L    // trabajo indirecto
+// Cuánto cuenta un músculo secundario respecto del principal, para el volumen.
+private const val SECONDARY_MUSCLE_LOAD = 0.4
+
+// Un set solo cuenta como entrenado si registró trabajo real. Al iniciar una
+// sesión cada ejercicio arranca con una serie en cero que se guarda igual, así
+// que sin este filtro un ejercicio saltado marcaría el músculo como fatigado.
+private fun SetRecord.wasPerformed(): Boolean =
+    reps > 0 || (durationSeconds ?: 0) > 0
+
+/**
+ * Regiones del mapa corporal que apunta la rutina de hoy (principales y
+ * secundarias). Antes esto era una tabla fija por día de la semana copiada del
+ * PDF original, así que cualquier usuario con otras rutinas veía "Hoy" en
+ * músculos que no iba a entrenar.
+ */
+private fun todayMuscleIds(todayExercises: List<Exercise>): Set<String> =
+    todayExercises.flatMap { ex -> listOf(ex.muscleGroup) + ex.secondaryMuscles }
+        .mapNotNull { MuscleGroups.bodyMapId(it) }
+        .toSet()
 
 // Fallback static tips per day (used when there's not enough history)
 private val FALLBACK_TIPS_BY_DOW = mapOf(
@@ -128,9 +128,15 @@ class DashboardViewModel(
         loadDashboardData()
     }
 
-    fun loadDashboardData() {
+    /**
+     * Recarga silenciosa: mantiene en pantalla los datos actuales mientras llega
+     * la respuesta, para no parpadear a spinner cada vez que se vuelve a Inicio.
+     */
+    fun refresh() = loadDashboardData(showSpinner = false)
+
+    fun loadDashboardData(showSpinner: Boolean = true) {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true)
+            if (showSpinner) _uiState.value = _uiState.value.copy(isLoading = true)
 
             val now = Calendar.getInstance()
             val calDow = now.get(Calendar.DAY_OF_WEEK)  // Calendar.MONDAY = 2
@@ -191,7 +197,7 @@ class DashboardViewModel(
                 sessions       = recentSessions,
                 setRecords     = allSetRecords,
                 exercises      = allExercises,
-                todayMuscles   = TODAY_MUSCLES_BY_DOW[calDow] ?: emptySet()
+                todayMuscles   = todayMuscleIds(todayExercises)
             )
 
             val todayWorkout = buildTodayWorkout(calDow, todayRoutine, todayExercises)
@@ -338,6 +344,32 @@ class DashboardViewModel(
             .size
     }
 
+    /**
+     * Regiones del mapa corporal que trabaja un set, con su peso de carga.
+     *
+     * El grupo principal se lee del campo denormalizado en el propio [SetRecord]
+     * (con fallback por nombre para documentos anteriores a esa denormalización),
+     * y los músculos secundarios del ejercicio suman con carga reducida: un
+     * remo trabaja bíceps, pero no los fatiga como un curl directo.
+     */
+    private fun muscleLoadOf(
+        set: SetRecord,
+        exerciseByName: Map<String, Exercise>
+    ): Map<String, Double> {
+        val exercise = exerciseByName[set.exerciseName]
+        val primaryId = MuscleGroups.bodyMapId(set.muscleGroup)
+            ?: MuscleGroups.bodyMapId(exercise?.muscleGroup)
+        val secondaryIds = (set.secondaryMuscles.ifEmpty { exercise?.secondaryMuscles.orEmpty() })
+            .mapNotNull { MuscleGroups.bodyMapId(it) }
+            .filter { it != primaryId }
+            .distinct()
+
+        val load = mutableMapOf<String, Double>()
+        primaryId?.let { load[it] = 1.0 }
+        secondaryIds.forEach { load.putIfAbsent(it, SECONDARY_MUSCLE_LOAD) }
+        return load
+    }
+
     private fun computeMuscleData(
         sessions: List<WorkoutSession>,
         setRecords: List<SetRecord>,
@@ -347,57 +379,68 @@ class DashboardViewModel(
         val nowMs = System.currentTimeMillis()
         val weekMs = 7 * 24 * 60_000L * 60
 
-        // Build exerciseName → muscleId map
-        val exerciseToMuscleId: Map<String, String> = exercises
-            .mapNotNull { ex ->
-                val muscleId = MUSCLE_ID_MAP[ex.muscleGroup] ?: return@mapNotNull null
-                ex.name to muscleId
-            }
-            .toMap()
+        // Fallback para sets antiguos sin muscleGroup denormalizado, y origen de
+        // los músculos secundarios cuando el set tampoco los trae.
+        val exerciseByName: Map<String, Exercise> = exercises.associateBy { it.name }
 
         // Build sessionId → startTime map for quick lookup
         val sessionTimeMap: Map<String, Long> = sessions.associate {
             it.id to it.startTime.toDate().time
         }
 
-        // Find last training timestamp per muscleId
-        val lastTrainedMs = mutableMapOf<String, Long>()
+        // Última vez que se entrenó cada músculo, separando trabajo directo de
+        // trabajo indirecto: los secundarios se recuperan bastante antes.
+        val lastPrimaryMs = mutableMapOf<String, Long>()
+        val lastSecondaryMs = mutableMapOf<String, Long>()
         // Compute volumes per muscle per week (4 buckets, 0=oldest, 3=this week)
         val weeklyVolumes = mutableMapOf<String, MutableList<Int>>()
 
         for (setRecord in setRecords) {
-            val muscleId = exerciseToMuscleId[setRecord.exerciseName] ?: continue
+            if (!setRecord.wasPerformed()) continue
             val sessionMs = sessionTimeMap[setRecord.sessionId] ?: continue
 
-            // Last trained
-            val prev = lastTrainedMs[muscleId] ?: 0L
-            if (sessionMs > prev) lastTrainedMs[muscleId] = sessionMs
+            for ((muscleId, load) in muscleLoadOf(setRecord, exerciseByName)) {
+                val target = if (load >= 1.0) lastPrimaryMs else lastSecondaryMs
+                if (sessionMs > (target[muscleId] ?: 0L)) target[muscleId] = sessionMs
 
-            // Weekly volume bucket
-            val weeksAgo = ((nowMs - sessionMs) / weekMs).toInt()
-            if (weeksAgo < 4) {
-                val bucketIdx = 3 - weeksAgo  // 0=3 weeks ago … 3=this week
-                val vol = weeklyVolumes.getOrPut(muscleId) { mutableListOf(0, 0, 0, 0) }
-                vol[bucketIdx] += (setRecord.weight * setRecord.reps).toInt()
+                // Weekly volume bucket
+                val weeksAgo = ((nowMs - sessionMs) / weekMs).toInt()
+                if (weeksAgo < 4) {
+                    val bucketIdx = 3 - weeksAgo  // 0=3 weeks ago … 3=this week
+                    val vol = weeklyVolumes.getOrPut(muscleId) { mutableListOf(0, 0, 0, 0) }
+                    vol[bucketIdx] += (setRecord.weight * setRecord.reps * load).toInt()
+                }
             }
         }
 
         return MUSCLE_DISPLAY_NAMES.map { (muscleId, displayName) ->
-            val lastMs = lastTrainedMs[muscleId]
-            val hoursAgo = if (lastMs != null) (nowMs - lastMs) / 3_600_000L else null
+            val primaryMs = lastPrimaryMs[muscleId]
+            val secondaryMs = lastSecondaryMs[muscleId]
+            val primaryHoursAgo = primaryMs?.let { (nowMs - it) / 3_600_000L }
+            val secondaryHoursAgo = secondaryMs?.let { (nowMs - it) / 3_600_000L }
+
+            // Horas restantes hasta la recuperación completa según el trabajo que
+            // se le dio: 48 h tras trabajo directo, 24 h tras trabajo indirecto.
+            val hoursToFullRecovery = maxOf(
+                primaryHoursAgo?.let { FULL_RECOVERY_HOURS - it } ?: 0L,
+                secondaryHoursAgo?.let { SECONDARY_RECOVERY_HOURS - it } ?: 0L
+            )
+            val hoursSinceDirectWork = primaryHoursAgo
 
             val status = when {
-                lastMs != null && hoursAgo!! < 24 -> MuscleStatus.FATIGUED
-                todayMuscles.contains(muscleId)   -> MuscleStatus.TODAY
-                hoursAgo == null || hoursAgo > 48 -> MuscleStatus.READY
-                else                               -> MuscleStatus.RECOVERING
+                hoursSinceDirectWork != null && hoursSinceDirectWork < FATIGUE_HOURS ->
+                    MuscleStatus.FATIGUED
+                todayMuscles.contains(muscleId) -> MuscleStatus.TODAY
+                hoursToFullRecovery <= 0L       -> MuscleStatus.READY
+                else                            -> MuscleStatus.RECOVERING
             }
 
             val restInfo = when (status) {
                 MuscleStatus.TODAY      -> "Objetivo de hoy — músculos frescos"
                 MuscleStatus.READY      -> "Totalmente recuperado"
-                MuscleStatus.RECOVERING -> "${48 - (hoursAgo ?: 0)}h para recuperación completa"
-                MuscleStatus.FATIGUED   -> "Entrena en ~${24 - (hoursAgo ?: 0)}h — no recomendado hoy"
+                MuscleStatus.RECOVERING -> "${hoursToFullRecovery}h para recuperación completa"
+                MuscleStatus.FATIGUED   ->
+                    "Entrena en ~${FATIGUE_HOURS - (hoursSinceDirectWork ?: 0)}h — no recomendado hoy"
             }
 
             muscleId to MuscleGroup(
@@ -412,7 +455,7 @@ class DashboardViewModel(
 
     private fun buildTodayWorkout(
         calDow: Int,
-        routine: com.gcordero.gymtracker.domain.model.Routine?,
+        routine: Routine?,
         exercises: List<Exercise>
     ): TodayWorkout? {
         if (routine == null) return null
@@ -561,16 +604,18 @@ class DashboardViewModel(
         // Fallback para sets antiguos sin muscleGroup denormalizado
         val exerciseNameToMuscleId: Map<String, String> = exercises
             .mapNotNull { ex ->
-                val mid = MUSCLE_ID_MAP[ex.muscleGroup] ?: return@mapNotNull null
+                val mid = MuscleGroups.bodyMapId(ex.muscleGroup) ?: return@mapNotNull null
                 ex.name to mid
             }
             .toMap()
 
+        // El progreso se atribuye solo al músculo principal: un remo no es un
+        // dato de progreso de bíceps aunque los trabaje de forma secundaria.
         fun muscleIdOf(set: SetRecord): String? =
-            MUSCLE_ID_MAP[set.muscleGroup] ?: exerciseNameToMuscleId[set.exerciseName]
+            MuscleGroups.bodyMapId(set.muscleGroup) ?: exerciseNameToMuscleId[set.exerciseName]
 
         // Solo sets con trabajo real (descarta placeholders en cero)
-        val performedSets = setRecords.filter { it.reps > 0 || (it.durationSeconds ?: 0) > 0 }
+        val performedSets = setRecords.filter { it.wasPerformed() }
 
         return REGION_DEFS.map { def ->
             val regionSets = performedSets.filter { muscleIdOf(it) in def.muscles }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Timer
@@ -29,11 +30,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gcordero.gymtracker.domain.model.Exercise
 import com.gcordero.gymtracker.domain.model.ExerciseType
@@ -108,10 +113,29 @@ fun ActiveSessionScreen(
     val restNextAction by viewModel.restNextAction.collectAsState()
     val restMessage by viewModel.restMessage.collectAsState()
     val isDraftRestored by viewModel.isDraftRestored.collectAsState()
+    val restCompleted by viewModel.restCompleted.collectAsState()
 
     val currentExercise = exercises.getOrNull(currentIndex)
     val currentExerciseSets = currentExercise?.let { sets[it.id] } ?: emptyList()
     val currentSet = currentExerciseSets.getOrNull(currentSetNum - 1)
+
+    // Mantiene la pantalla encendida durante el descanso para no perder la cuenta atrás
+    val view = LocalView.current
+    DisposableEffect(isResting) {
+        view.keepScreenOn = isResting
+        onDispose { view.keepScreenOn = false }
+    }
+
+    // Al volver a la app (p. ej. desde YouTube), corta la alarma en loop aunque
+    // el modal de "Continuar" siga pidiendo confirmación explícita
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) viewModel.stopRestAlarmIfPlaying()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     // Diálogo de confirmación al presionar Atrás
     var showAbandonDialog by remember { mutableStateOf(false) }
@@ -291,6 +315,8 @@ fun ActiveSessionScreen(
             val nextExercise = exercises.getOrNull(currentIndex + 1)
             RestOverlay(
                 secondsLeft = restTimer,
+                restCompleted = restCompleted,
+                onContinue = { viewModel.confirmRestComplete() },
                 onSkip = { viewModel.skipRest() },
                 onAdjustTime = { delta -> viewModel.adjustRestTime(delta) },
                 nextSetInfo = when (currentExercise?.type) {
@@ -886,6 +912,8 @@ fun RirFocusButton(value: Int, isSelected: Boolean, onClick: () -> Unit, modifie
 @Composable
 fun RestOverlay(
     secondsLeft: Int,
+    restCompleted: Boolean = false,
+    onContinue: () -> Unit = {},
     onSkip: () -> Unit,
     onAdjustTime: (Int) -> Unit = {},
     nextSetInfo: String,
@@ -910,6 +938,15 @@ fun RestOverlay(
                 .offset(y = 60.dp)
                 .background(Brush.radialGradient(listOf(Primary.copy(alpha = 0.28f), Color.Transparent)), CircleShape)
         )
+
+        if (restCompleted) {
+            RestCompletedContent(
+                nextSetInfo = nextSetInfo,
+                restNextAction = restNextAction,
+                nextExerciseName = nextExerciseName,
+                onContinue = onContinue
+            )
+        } else {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1106,6 +1143,63 @@ fun RestOverlay(
                     textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
                 )
             }
+        }
+        }
+    }
+}
+
+/**
+ * Modal grande mostrado cuando el descanso llega a 0. Requiere que el usuario
+ * confirme explícitamente "Continuar" para avanzar de serie — así no se pierde
+ * el hilo si estaba en otra app (ej. YouTube) cuando sonó la alarma.
+ */
+@Composable
+private fun RestCompletedContent(
+    nextSetInfo: String,
+    restNextAction: String,
+    nextExerciseName: String,
+    onContinue: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            Icons.Filled.CheckCircle,
+            contentDescription = null,
+            tint = GreenAccent,
+            modifier = Modifier.size(88.dp)
+        )
+        Spacer(Modifier.height(20.dp))
+        Text(
+            "¡DESCANSO TERMINADO!",
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            color = TextSecondary,
+            letterSpacing = 2.sp
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            if (restNextAction == "ejercicio") nextExerciseName else nextSetInfo,
+            fontFamily = SpaceGrotesk,
+            fontSize = 28.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = TextPrimary,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(40.dp))
+        Button(
+            onClick = onContinue,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp),
+            shape = RoundedCornerShape(28.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Primary)
+        ) {
+            Text("Continuar", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color.White)
         }
     }
 }

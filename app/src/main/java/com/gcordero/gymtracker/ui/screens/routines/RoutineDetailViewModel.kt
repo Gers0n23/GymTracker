@@ -8,6 +8,7 @@ import com.gcordero.gymtracker.data.repository.RoutineRepository
 import com.gcordero.gymtracker.data.util.RoutineExportUtil
 import com.gcordero.gymtracker.domain.model.CatalogExercise
 import com.gcordero.gymtracker.domain.model.Exercise
+import com.gcordero.gymtracker.domain.model.MuscleGroups
 import com.gcordero.gymtracker.domain.model.Routine
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
@@ -144,6 +145,7 @@ class RoutineDetailViewModel(
         routineId: String,
         name: String,
         muscleGroup: String,
+        secondaryMuscles: List<String> = emptyList(),
         mediaUrl: String = "",
         targetSets: Int = 3,
         exerciseType: String = "STRENGTH",
@@ -156,7 +158,10 @@ class RoutineDetailViewModel(
             routineId = routineId,
             catalogExerciseId = catalogExerciseId,
             name = name,
-            muscleGroup = muscleGroup,
+            // Se canoniza en la frontera de escritura: a partir de aquí el resto
+            // de la app puede confiar en que el valor es uno de MuscleGroups.LABELS.
+            muscleGroup = MuscleGroups.canonicalLabel(muscleGroup) ?: muscleGroup,
+            secondaryMuscles = secondaryMuscles.mapNotNull { MuscleGroups.canonicalLabel(it) },
             equipment = equipment,
             notes = notes,
             mediaUrl = mediaUrl,
@@ -180,6 +185,7 @@ class RoutineDetailViewModel(
             routineId = routineId,
             name = catalogExercise.name,
             muscleGroup = catalogExercise.muscleGroup,
+            secondaryMuscles = catalogExercise.secondaryMuscles,
             mediaUrl = catalogExercise.mediaUrl,
             targetSets = targetSets,
             exerciseType = catalogExercise.exerciseType,
@@ -197,8 +203,14 @@ class RoutineDetailViewModel(
     }
 
     fun updateExercise(exercise: Exercise) {
+        val canonical = exercise.copy(
+            muscleGroup = MuscleGroups.canonicalLabel(exercise.muscleGroup)
+                ?: exercise.muscleGroup,
+            secondaryMuscles = exercise.secondaryMuscles
+                .mapNotNull { MuscleGroups.canonicalLabel(it) }
+        )
         viewModelScope.launch {
-            exerciseRepository.updateExercise(exercise)
+            exerciseRepository.updateExercise(canonical)
         }
     }
 }

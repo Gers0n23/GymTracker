@@ -22,8 +22,18 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gcordero.gymtracker.domain.model.SetRecord
 import com.gcordero.gymtracker.domain.model.WorkoutSession
 import com.gcordero.gymtracker.ui.components.GlassCard
+import com.gcordero.gymtracker.ui.components.SectionHeader
+import com.gcordero.gymtracker.ui.theme.AmberAccent
+import com.gcordero.gymtracker.ui.theme.Background
+import com.gcordero.gymtracker.ui.theme.GreenAccent
 import com.gcordero.gymtracker.ui.theme.Primary
+import com.gcordero.gymtracker.ui.theme.PrimaryLight
+import com.gcordero.gymtracker.ui.theme.RedAccent
 import com.gcordero.gymtracker.ui.theme.Secondary
+import com.gcordero.gymtracker.ui.theme.SpaceGrotesk
+import com.gcordero.gymtracker.ui.theme.TextMuted
+import com.gcordero.gymtracker.ui.theme.TextPrimary
+import com.gcordero.gymtracker.ui.theme.TextSecondary
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -65,7 +75,7 @@ fun SessionDetailScreen(
                             fontWeight = FontWeight.Bold,
                             color = Primary
                         )
-                        Text(dateStr, fontSize = 12.sp, color = Color.Gray)
+                        Text(dateStr, fontSize = 12.sp, color = TextSecondary)
                     }
                 },
                 navigationIcon = {
@@ -103,7 +113,7 @@ fun SessionDetailScreen(
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = Background
     ) { padding ->
         Box(
             modifier = Modifier
@@ -120,7 +130,7 @@ fun SessionDetailScreen(
                 editableSets.isEmpty() -> {
                     Text(
                         "No hay series registradas en esta sesión.",
-                        color = Color.Gray,
+                        color = TextSecondary,
                         modifier = Modifier.align(Alignment.Center)
                     )
                 }
@@ -187,9 +197,9 @@ fun SessionComparisonCard(
     val setsCountDelta = currSetsCount - prevSetsCount
 
     val volColor = when {
-        volDelta > 0 -> Color(0xFF4CAF50)
-        volDelta < 0 -> Color(0xFFCF6679)
-        else -> Color.Gray
+        volDelta > 0 -> GreenAccent
+        volDelta < 0 -> RedAccent
+        else -> TextSecondary
     }
     val volArrow = when {
         volDelta > 0 -> "↑"
@@ -203,12 +213,7 @@ fun SessionComparisonCard(
         borderColor = volColor.copy(alpha = 0.35f)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                "Comparativa vs Sesión Anterior",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.Gray
-            )
+            SectionHeader("COMPARATIVA VS SESIÓN ANTERIOR")
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -216,16 +221,17 @@ fun SessionComparisonCard(
             ) {
                 // Volumen
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("VOLUMEN", fontSize = 10.sp, color = Color.Gray, letterSpacing = 1.sp)
+                    Text("VOLUMEN", fontSize = 10.sp, color = TextSecondary, letterSpacing = 1.sp)
                     Spacer(Modifier.height(4.dp))
                     Text(
                         "${prevVolume.toInt()} kg",
                         fontSize = 14.sp,
-                        color = Color.Gray
+                        color = TextSecondary
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             "$volArrow ${currVolume.toInt()} kg",
+                            fontFamily = SpaceGrotesk,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = volColor
@@ -240,21 +246,22 @@ fun SessionComparisonCard(
                     modifier = Modifier
                         .height(60.dp)
                         .width(1.dp)
-                        .background(Color.White.copy(alpha = 0.1f))
+                        .background(TextPrimary.copy(alpha = 0.1f))
                 )
 
                 // Series
                 val setsColor = when {
-                    setsCountDelta > 0 -> Color(0xFF4CAF50)
-                    setsCountDelta < 0 -> Color(0xFFCF6679)
-                    else -> Color.Gray
+                    setsCountDelta > 0 -> GreenAccent
+                    setsCountDelta < 0 -> RedAccent
+                    else -> TextSecondary
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("SERIES", fontSize = 10.sp, color = Color.Gray, letterSpacing = 1.sp)
+                    Text("SERIES", fontSize = 10.sp, color = TextSecondary, letterSpacing = 1.sp)
                     Spacer(Modifier.height(4.dp))
-                    Text("$prevSetsCount", fontSize = 14.sp, color = Color.Gray)
+                    Text("$prevSetsCount", fontSize = 14.sp, color = TextSecondary)
                     Text(
                         "→ $currSetsCount",
+                        fontFamily = SpaceGrotesk,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = setsColor
@@ -276,12 +283,7 @@ fun SessionSummaryCard(session: WorkoutSession) {
 
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                "Resumen de Sesión",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.Gray
-            )
+            SectionHeader("RESUMEN DE SESIÓN")
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
@@ -302,20 +304,20 @@ fun SessionSummaryCard(session: WorkoutSession) {
                     SummaryStatItem(
                         label = "RPE",
                         value = "${session.rpe}/10",
-                        color = Color(0xFFFFD600)
+                        color = AmberAccent
                     )
                 }
                 if (session.caloriesBurned > 0) {
                     SummaryStatItem(
                         label = "Calorías",
                         value = "${session.caloriesBurned} kcal",
-                        color = Color(0xFFFF7043)
+                        color = AmberAccent
                     )
                 }
             }
             // Sleep & Energy
             if (session.sleepQuality != null || session.energyLevel != null) {
-                Divider(color = Color.White.copy(alpha = 0.1f))
+                Divider(color = TextPrimary.copy(alpha = 0.1f))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -324,21 +326,21 @@ fun SessionSummaryCard(session: WorkoutSession) {
                         Text(
                             "😴 Sueño: ${session.sleepQuality}/5",
                             fontSize = 12.sp,
-                            color = Color.Gray
+                            color = TextSecondary
                         )
                     }
                     if (session.energyLevel != null) {
                         Text(
                             "⚡ Energía: ${session.energyLevel}/5",
                             fontSize = 12.sp,
-                            color = Color.Gray
+                            color = TextSecondary
                         )
                     }
                 }
             }
             if (session.comments.isNotEmpty()) {
-                Divider(color = Color.White.copy(alpha = 0.1f))
-                Text(session.comments, fontSize = 13.sp, color = Color.Gray)
+                Divider(color = TextPrimary.copy(alpha = 0.1f))
+                Text(session.comments, fontSize = 13.sp, color = TextSecondary)
             }
         }
     }
@@ -347,8 +349,8 @@ fun SessionSummaryCard(session: WorkoutSession) {
 @Composable
 fun SummaryStatItem(label: String, value: String, color: Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = color)
-        Text(label, fontSize = 11.sp, color = Color.Gray)
+        Text(value, fontFamily = SpaceGrotesk, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = color)
+        Text(label, fontSize = 11.sp, color = TextSecondary)
     }
 }
 
@@ -383,21 +385,22 @@ fun ExerciseEditCard(
             // Header: nombre del ejercicio
             Text(
                 exerciseName,
+                fontFamily = SpaceGrotesk,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = TextPrimary
             )
 
             when {
                 isCardio -> {
                     // CARDIO — mostrar tabla de velocidad/inclinación/duración
-                    Divider(color = Color.White.copy(alpha = 0.1f))
+                    Divider(color = TextPrimary.copy(alpha = 0.1f))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("#",          fontSize = 11.sp, color = Color.Gray, modifier = Modifier.width(28.dp))
-                        Text("Velocidad",  fontSize = 11.sp, color = Color.Gray, modifier = Modifier.weight(1f))
-                        Text("Incl. %",   fontSize = 11.sp, color = Color.Gray, modifier = Modifier.weight(1f))
-                        Text("Duración",  fontSize = 11.sp, color = Color.Gray, modifier = Modifier.weight(1f))
-                        Text("Dist.",     fontSize = 11.sp, color = Color.Gray, modifier = Modifier.weight(1f))
+                        Text("#",          fontSize = 11.sp, color = TextSecondary, modifier = Modifier.width(28.dp))
+                        Text("Velocidad",  fontSize = 11.sp, color = TextSecondary, modifier = Modifier.weight(1f))
+                        Text("Incl. %",   fontSize = 11.sp, color = TextSecondary, modifier = Modifier.weight(1f))
+                        Text("Duración",  fontSize = 11.sp, color = TextSecondary, modifier = Modifier.weight(1f))
+                        Text("Dist.",     fontSize = 11.sp, color = TextSecondary, modifier = Modifier.weight(1f))
                     }
                     sets.forEach { set ->
                         Row(
@@ -406,14 +409,14 @@ fun ExerciseEditCard(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Surface(
-                                color = Color(0xFF6366F1).copy(alpha = 0.2f),
-                                shape = MaterialTheme.shapes.small,
+                                color = Primary.copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.width(28.dp)
                             ) {
                                 Text(
                                     "${set.setNumber}",
                                     modifier = Modifier.padding(4.dp),
-                                    color = Color(0xFF818CF8),
+                                    color = PrimaryLight,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp
                                 )
@@ -421,19 +424,19 @@ fun ExerciseEditCard(
                             Text(
                                 "${set.speedKmh ?: "-"} km/h",
                                 fontSize = 13.sp,
-                                color = Color.White,
+                                color = TextPrimary,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
                                 "${set.inclinePercent?.toInt() ?: 0}%",
                                 fontSize = 13.sp,
-                                color = Color.White,
+                                color = TextPrimary,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
                                 set.durationSeconds?.let { formatDurationDetail(it) } ?: "-",
                                 fontSize = 13.sp,
-                                color = Color.White,
+                                color = TextPrimary,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
@@ -448,19 +451,19 @@ fun ExerciseEditCard(
 
                 isTimed -> {
                     // TIMED — mostrar solo duración por serie
-                    Divider(color = Color.White.copy(alpha = 0.1f))
+                    Divider(color = TextPrimary.copy(alpha = 0.1f))
                     // Referencia anterior
                     val prevBestDur = previousSets?.mapNotNull { it.durationSeconds }?.maxOrNull()
                     if (prevBestDur != null) {
                         Text(
                             "Anterior: ${formatDurationDetail(prevBestDur)}",
                             fontSize = 11.sp,
-                            color = Color.Gray
+                            color = TextSecondary
                         )
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Serie",    fontSize = 12.sp, color = Color.Gray, modifier = Modifier.width(40.dp))
-                        Text("Duración", fontSize = 12.sp, color = Color.Gray)
+                        Text("Serie",    fontSize = 12.sp, color = TextSecondary, modifier = Modifier.width(40.dp))
+                        Text("Duración", fontSize = 12.sp, color = TextSecondary)
                     }
                     sets.forEach { set ->
                         Row(
@@ -470,7 +473,7 @@ fun ExerciseEditCard(
                         ) {
                             Surface(
                                 color = Secondary.copy(alpha = 0.2f),
-                                shape = MaterialTheme.shapes.small,
+                                shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.width(40.dp)
                             ) {
                                 Text(
@@ -483,9 +486,10 @@ fun ExerciseEditCard(
                             }
                             Text(
                                 set.durationSeconds?.let { formatDurationDetail(it) } ?: "-",
+                                fontFamily = SpaceGrotesk,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = TextPrimary
                             )
                         }
                     }
@@ -501,9 +505,9 @@ fun ExerciseEditCard(
 
                     if (prevBestSet != null && weightDelta != null) {
                         val deltaColor = when {
-                            weightDelta > 0 -> Color(0xFF4CAF50)
-                            weightDelta < 0 -> Color(0xFFCF6679)
-                            else -> Color.Gray
+                            weightDelta > 0 -> GreenAccent
+                            weightDelta < 0 -> RedAccent
+                            else -> TextSecondary
                         }
                         val deltaText = when {
                             weightDelta > 0 -> "+${weightDelta.toInt()}kg"
@@ -515,19 +519,19 @@ fun ExerciseEditCard(
                                 "Anterior: ${prevBestSet.weight.toInt()}kg × ${prevBestSet.reps}" +
                                     if (prevBestSet.rir != null) " · RIR ${prevBestSet.rir}" else "",
                                 fontSize = 11.sp,
-                                color = Color.Gray
+                                color = TextSecondary
                             )
                             Text(deltaText, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = deltaColor)
                         }
                     }
 
-                    Divider(color = Color.White.copy(alpha = 0.1f))
+                    Divider(color = TextPrimary.copy(alpha = 0.1f))
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Serie",    fontSize = 12.sp, color = Color.Gray, modifier = Modifier.width(40.dp))
-                        Text("Peso (kg)",fontSize = 12.sp, color = Color.Gray, modifier = Modifier.width(80.dp))
-                        Text("Reps",     fontSize = 12.sp, color = Color.Gray, modifier = Modifier.width(60.dp))
-                        Text("RIR",      fontSize = 12.sp, color = Color.Gray, modifier = Modifier.width(50.dp))
+                        Text("Serie",    fontSize = 12.sp, color = TextSecondary, modifier = Modifier.width(40.dp))
+                        Text("Peso (kg)",fontSize = 12.sp, color = TextSecondary, modifier = Modifier.width(80.dp))
+                        Text("Reps",     fontSize = 12.sp, color = TextSecondary, modifier = Modifier.width(60.dp))
+                        Text("RIR",      fontSize = 12.sp, color = TextSecondary, modifier = Modifier.width(50.dp))
                     }
 
                     sets.forEachIndexed { index, set ->
@@ -569,7 +573,7 @@ fun EditableSetRow(
         // Set number badge
         Surface(
             color = Primary.copy(alpha = 0.2f),
-            shape = MaterialTheme.shapes.small,
+            shape = RoundedCornerShape(8.dp),
             modifier = Modifier.width(40.dp)
         ) {
             Text(
@@ -593,9 +597,9 @@ fun EditableSetRow(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = Primary,
-                unfocusedBorderColor = Color.Gray.copy(alpha = 0.4f),
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White
+                unfocusedBorderColor = TextMuted.copy(alpha = 0.6f),
+                focusedTextColor = TextPrimary,
+                unfocusedTextColor = TextPrimary
             ),
             textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp)
         )
@@ -612,9 +616,9 @@ fun EditableSetRow(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = Secondary,
-                unfocusedBorderColor = Color.Gray.copy(alpha = 0.4f),
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White
+                unfocusedBorderColor = TextMuted.copy(alpha = 0.6f),
+                focusedTextColor = TextPrimary,
+                unfocusedTextColor = TextPrimary
             ),
             textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp)
         )
@@ -630,13 +634,13 @@ fun EditableSetRow(
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Color(0xFFFFD600),
-                unfocusedBorderColor = Color.Gray.copy(alpha = 0.4f),
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White
+                focusedBorderColor = AmberAccent,
+                unfocusedBorderColor = TextMuted.copy(alpha = 0.6f),
+                focusedTextColor = TextPrimary,
+                unfocusedTextColor = TextPrimary
             ),
             textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp),
-            placeholder = { Text("-", color = Color.Gray, fontSize = 14.sp) }
+            placeholder = { Text("-", color = TextMuted, fontSize = 14.sp) }
         )
     }
 }

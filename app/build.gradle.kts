@@ -73,6 +73,11 @@ dependencies {
     // Health Connect
     implementation("androidx.health.connect:connect-client:1.1.0-rc01")
 
+    // Widget de pantalla principal (Glance) + su puente de datos
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.datastore.preferences)
+
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.Calendar
 import java.util.Date
 
 class WorkoutHistoryViewModel(
@@ -56,6 +57,50 @@ class WorkoutHistoryViewModel(
     ) { routines, from, to ->
         routines.isNotEmpty() || from != null || to != null
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    // ── Summary card (derived from the currently filtered `sessions`) ────────
+
+    /** Número de sesiones (dentro del filtro actual) que caen en el mes en curso. */
+    val sessionsThisMonth: StateFlow<Int> = sessions
+        .map { list ->
+            val now = Calendar.getInstance()
+            val firstOfMonth = Calendar.getInstance().apply {
+                set(now.get(Calendar.YEAR), now.get(Calendar.MONTH), 1, 0, 0, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.time
+            list.count { it.startTime.toDate() >= firstOfMonth }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    /** Duración media de sesión en minutos (ignora sesiones sin endTime). */
+    val avgDurationMinutes: StateFlow<Int?> = sessions
+        .map { list ->
+            val durations = list.mapNotNull { s ->
+                s.endTime?.let { end -> (end.toDate().time - s.startTime.toDate().time) / 60000 }
+            }.filter { it > 0 }
+            if (durations.isEmpty()) null else durations.average().toInt()
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** RPE medio (ignora sesiones sin RPE registrado). */
+    val avgRpe: StateFlow<Double?> = sessions
+        .map { list ->
+            val rpes = list.mapNotNull { it.rpe }
+            if (rpes.isEmpty()) null else rpes.average()
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /**
+     * Volumen normalizado (0-1) de las últimas 7 sesiones para el mini-gráfico de barras,
+     * en orden cronológico (más antigua a la izquierda, más reciente a la derecha).
+     * Si hay menos de 7 sesiones, se rellena con 0f al inicio para mantener siempre 7 barras.
+     */
+    val volumeBarHeights: StateFlow<List<Float>> = sessions
+        .map { list ->
+            val recentChronological = list.take(7).reversed()
+            val volumes = recentChronological.map { it.totalWeightLifted }
+            val max = volumes.maxOrNull()?.takeIf { it > 0.0 } ?: 1.0
+            val bars = volumes.map { (it / max).toFloat() }
+            val padCount = (7 - bars.size).coerceAtLeast(0)
+            List(padCount) { 0f } + bars
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), List(7) { 0f })
 
     init {
         loadSessions()

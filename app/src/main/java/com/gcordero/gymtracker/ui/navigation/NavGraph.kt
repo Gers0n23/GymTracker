@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,6 +57,7 @@ import com.gcordero.gymtracker.ui.screens.history.WorkoutHistoryScreen
 import com.gcordero.gymtracker.ui.screens.history.SessionDetailScreen
 import com.gcordero.gymtracker.ui.screens.onboarding.OnboardingScreen
 import com.gcordero.gymtracker.ui.screens.nutrition.NutritionScreen
+import com.gcordero.gymtracker.ui.screens.splash.SplashScreen
 
 // Simple in-memory holder to pass WorkoutSession object between screens without serialization
 object SessionHolder {
@@ -69,7 +71,8 @@ private fun isProfileSet(context: android.content.Context, userId: String): Bool
 @Composable
 fun NavGraph(
     navController: NavHostController,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    openNutritionAddSignal: MutableState<Boolean> = remember { mutableStateOf(false) }
 ) {
     val context = LocalContext.current
 
@@ -88,7 +91,7 @@ fun NavGraph(
     // React to auth state changes after initial composition
     LaunchedEffect(currentUserId) {
         val route = navController.currentDestination?.route ?: return@LaunchedEffect
-        val authRoutes = setOf(Screen.Login.route, Screen.Register.route, Screen.Onboarding.route)
+        val authRoutes = setOf(Screen.Splash.route, Screen.Login.route, Screen.Register.route, Screen.Onboarding.route)
 
         if (currentUserId == null && route !in authRoutes) {
             navController.navigate(Screen.Login.route) {
@@ -105,12 +108,19 @@ fun NavGraph(
         }
     }
 
-    val startDestination = remember {
-        val uid = FirebaseAuth.getInstance().currentUser?.uid
-        when {
-            uid == null                     -> Screen.Login.route
-            isProfileSet(context, uid)      -> Screen.Dashboard.route
-            else                            -> Screen.Onboarding.route
+    // La app siempre arranca en Splash; desde ahi se decide el destino real
+    // (Login/Onboarding/Dashboard) una vez que termina su animacion minima.
+    val startDestination = Screen.Splash.route
+
+    // Deep link del widget de Nutrición: espera a que haya sesión y navega directo
+    // a la hoja de "Agregar comida", sin pasar por el dashboard.
+    val openNutritionAdd by openNutritionAddSignal
+    LaunchedEffect(openNutritionAdd, currentUserId) {
+        if (openNutritionAdd && currentUserId != null) {
+            navController.navigate(Screen.Nutrition.createRoute(openAdd = true)) {
+                launchSingleTop = true
+            }
+            openNutritionAddSignal.value = false
         }
     }
 
@@ -119,6 +129,24 @@ fun NavGraph(
         startDestination = startDestination,
         modifier         = modifier
     ) {
+        // ── Splash ──────────────────────────────────────────────────────────
+        composable(Screen.Splash.route) {
+            SplashScreen(
+                onFinished = {
+                    val uid = FirebaseAuth.getInstance().currentUser?.uid
+                    val dest = when {
+                        uid == null                -> Screen.Login.route
+                        isProfileSet(context, uid)  -> Screen.Dashboard.route
+                        else                         -> Screen.Onboarding.route
+                    }
+                    navController.navigate(dest) {
+                        popUpTo(Screen.Splash.route) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            )
+        }
+
         // ── Auth ────────────────────────────────────────────────────────────
         composable(Screen.Login.route) {
             LoginScreen(
@@ -213,8 +241,12 @@ fun NavGraph(
                 bottomBar = { AppBottomBar(navController = navController, current = AppTab.PROFILE) }
             )
         }
-        composable(Screen.Nutrition.route) {
+        composable(
+            route     = "nutrition?openAdd={openAdd}",
+            arguments = listOf(navArgument("openAdd") { type = NavType.BoolType; defaultValue = false })
+        ) { backStackEntry ->
             NutritionScreen(
+                openAddOnStart = backStackEntry.arguments?.getBoolean("openAdd") ?: false,
                 bottomBar = { AppBottomBar(navController = navController, current = AppTab.NUTRITION) }
             )
         }
@@ -222,7 +254,6 @@ fun NavGraph(
         // ── Historial ───────────────────────────────────────────────────────
         composable(Screen.WorkoutHistory.route) { backStackEntry ->
             WorkoutHistoryScreen(
-                onBackClick    = { navController.popBackStack() },
                 onSessionClick = { sessionId ->
                     if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                         navController.navigate(Screen.SessionDetail.createRoute(sessionId))

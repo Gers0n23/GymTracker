@@ -9,11 +9,28 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.Accessibility
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Balance
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.DirectionsWalk
+import androidx.compose.material.icons.outlined.Grain
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.MonitorWeight
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.SetMeal
+import androidx.compose.material.icons.outlined.Straighten
+import androidx.compose.material.icons.outlined.TrackChanges
+import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -41,16 +58,26 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gcordero.gymtracker.data.health.HEALTH_CONNECT_PERMISSIONS
 import com.gcordero.gymtracker.data.health.HealthConnectAvailability
 import com.gcordero.gymtracker.data.health.TodayHealthData
-import com.gcordero.gymtracker.data.repository.ExerciseCatalogRepository
-import com.gcordero.gymtracker.data.util.ExerciseCatalogSeeder
-import kotlinx.coroutines.launch
 import com.gcordero.gymtracker.domain.model.BodyMetric
 import com.gcordero.gymtracker.ui.components.GlassCard
+import com.gcordero.gymtracker.ui.components.GradientHeroCard
+import com.gcordero.gymtracker.ui.components.SectionHeader
 import com.gcordero.gymtracker.ui.theme.AmberAccent
+import com.gcordero.gymtracker.ui.theme.Background
+import com.gcordero.gymtracker.ui.theme.GlassBorder
 import com.gcordero.gymtracker.ui.theme.GreenAccent
 import com.gcordero.gymtracker.ui.theme.Primary
 import com.gcordero.gymtracker.ui.theme.PrimaryDim
+import com.gcordero.gymtracker.ui.theme.PrimaryLight
 import com.gcordero.gymtracker.ui.theme.RedAccent
+import com.gcordero.gymtracker.ui.theme.Secondary
+import com.gcordero.gymtracker.ui.theme.SpaceGrotesk
+import com.gcordero.gymtracker.ui.theme.Surface
+import com.gcordero.gymtracker.ui.theme.SurfaceElevated
+import com.gcordero.gymtracker.ui.theme.SurfaceModal
+import com.gcordero.gymtracker.ui.theme.TextMuted
+import com.gcordero.gymtracker.ui.theme.TextPrimary
+import com.gcordero.gymtracker.ui.theme.TextSecondary
 import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlin.math.abs
@@ -58,7 +85,7 @@ import kotlin.math.abs
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 private fun imcCategory(imc: Double): Pair<String, Color> = when {
-    imc < 18.5 -> "Bajo peso"  to Color(0xFF42A5F5)
+    imc < 18.5 -> "Bajo peso"  to Secondary
     imc < 25.0 -> "Normal"     to GreenAccent
     imc < 30.0 -> "Sobrepeso"  to AmberAccent
     else       -> "Obesidad"   to RedAccent
@@ -67,6 +94,12 @@ private fun imcCategory(imc: Double): Pair<String, Color> = when {
 private val dateFmt = SimpleDateFormat("d MMM", Locale("es"))
 private fun fmtDate(metric: BodyMetric) =
     runCatching { dateFmt.format(metric.timestamp.toDate()) }.getOrElse { "—" }
+
+// ── Tabs ──────────────────────────────────────────────────────────────────────
+
+private enum class MetricsTab(val label: String) {
+    RESUMEN("Resumen"), MEDIDAS("Medidas"), PESO("Peso"), CONFIG("Config.")
+}
 
 // ── Screen ────────────────────────────────────────────────────────────────────
 
@@ -84,6 +117,10 @@ fun BodyMetricsScreen(
     val isMale       by viewModel.isMale.collectAsState()
     val isProfileSet by viewModel.isProfileSet.collectAsState()
     val goal         by viewModel.goal.collectAsState()
+    val activityLevel by viewModel.activityLevel.collectAsState()
+    val manualMacros by viewModel.manualMacros.collectAsState()
+    val macroAnalysisState by viewModel.macroAnalysisState.collectAsState()
+    val compositionProgress by viewModel.compositionProgress.collectAsState()
 
     val insightState   by insightVm.insightState.collectAsState()
     val selectedWindow by insightVm.selectedWindow.collectAsState()
@@ -104,20 +141,18 @@ fun BodyMetricsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    var selectedTab       by remember { mutableStateOf(MetricsTab.RESUMEN) }
+    var showAnalysis       by remember { mutableStateOf(false) }
     var showAddDialog     by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
     var metricToEdit      by remember { mutableStateOf<BodyMetric?>(null) }
     var metricToDelete    by remember { mutableStateOf<BodyMetric?>(null) }
+    var showMacroEditDialog     by remember { mutableStateOf(false) }
+    var showMacroInfoDialog     by remember { mutableStateOf(false) }
+    var showMacroAnalysisSheet  by remember { mutableStateOf(false) }
 
     val latestMetric   = metrics.firstOrNull()
     val previousMetric = metrics.getOrNull(1)
-
-    val macros = remember(latestMetric?.weightKg, heightCm, age, isMale, goal) {
-        BodyMetricsViewModel.calculateMacros(
-            latestMetric?.weightKg ?: 75.0,
-            heightCm, age, isMale, goal
-        )
-    }
 
     val bodyAnalysis = remember(latestMetric, heightCm, isMale) {
         latestMetric?.let { BodyMetricsViewModel.calculateBodyAnalysis(it, heightCm, isMale) }
@@ -128,142 +163,137 @@ fun BodyMetricsScreen(
         bodyAnalysis.chestToWaist != null || bodyAnalysis.bodyShape != null
     )
 
+    // Katch-McArdle + proteína por masa magra cuando hay % de grasa medido; nivel de actividad
+    // inferido de la frecuencia real de entrenamiento en vez de un factor fijo para todos.
+    val calculatedMacros = remember(latestMetric?.weightKg, heightCm, age, isMale, goal, bodyAnalysis?.leanMassKg, activityLevel) {
+        BodyMetricsViewModel.calculateMacros(
+            latestMetric?.weightKg ?: 75.0,
+            heightCm, age, isMale, goal,
+            bodyAnalysis?.leanMassKg,
+            activityLevel.multiplier
+        )
+    }
+    // Si el usuario editó sus macros a mano (ej. plan de un nutricionista), esas son las que rigen.
+    val effectiveMacros = manualMacros ?: calculatedMacros
+
     LaunchedEffect(isProfileSet) {
         if (!isProfileSet) showProfileDialog = true
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        "Composición Corporal",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Primary
-                    )
-                },
-                actions = {
-                    IconButton(onClick = { showProfileDialog = true }) {
-                        Icon(
-                            Icons.Default.Settings,
-                            contentDescription = "Perfil",
-                            tint = Color(0xFF555555)
+    if (showAnalysis) {
+        AnalysisScreen(
+            bodyAnalysis    = bodyAnalysis,
+            hasBodyAnalysis = hasBodyAnalysis,
+            isMale          = isMale,
+            insightState    = insightState,
+            selectedWindow  = selectedWindow,
+            onWindowSelect  = { insightVm.selectWindow(it) },
+            onAnalyze       = { insightVm.analyze() },
+            onBack          = { showAnalysis = false }
+        )
+    } else {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            "Composición Corporal",
+                            fontFamily = SpaceGrotesk,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary
                         )
-                    }
-                    FilledTonalButton(
-                        onClick = { showAddDialog = true },
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = PrimaryDim,
-                            contentColor = Primary
-                        ),
-                        modifier = Modifier.padding(end = 12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Nueva", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-            )
-        },
-        bottomBar = bottomBar,
-        containerColor = MaterialTheme.colorScheme.background
-    ) { padding ->
-        if (isLoading) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Primary)
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-
-                // ── Hero card ─────────────────────────────────────────────
-                item {
-                    if (latestMetric != null) {
-                        HeroMetricCard(latest = latestMetric, previous = previousMetric)
-                    } else {
-                        EmptyStateCard(onAddClick = { showAddDialog = true })
-                    }
-                }
-
-                // ── Profile banner ────────────────────────────────────────
-                if (!isProfileSet) {
-                    item { ProfileMissingBanner(onClick = { showProfileDialog = true }) }
-                }
-
-                // ── Macros recomendados ───────────────────────────────────
-                item { SectionHeader("MACROS RECOMENDADOS") }
-                item { GoalSelector(selected = goal, onSelect = { viewModel.setGoal(it) }) }
-                item { MacrosRow(macros = macros) }
-
-                // ── Weight chart ──────────────────────────────────────────
-                if (metrics.size >= 2) {
-                    item { SectionHeader("EVOLUCIÓN DE PESO") }
-                    item { WeightChartCard(metrics = metrics) }
-                }
-
-                // ── Medidas corporales ─────────────────────────────────────
-                if (latestMetric != null && latestMetric.hasAnyMeasurement()) {
-                    item { SectionHeader("MEDIDAS ACTUALES") }
-                    item { MeasurementsCard(latest = latestMetric, previous = metrics.getOrNull(1)) }
-                }
-
-                // ── Análisis derivado ──────────────────────────────────────
-                if (hasBodyAnalysis && bodyAnalysis != null) {
-                    item { SectionHeader("ANÁLISIS DE MEDIDAS") }
-                    item { BodyAnalysisSection(analysis = bodyAnalysis, isMale = isMale) }
-                }
-
-                // ── Actividad diaria (Health Connect) ─────────────────────
-                if (healthState !is HealthUiState.NotSupported) {
-                    item { SectionHeader("ACTIVIDAD DIARIA") }
-                    item {
-                        DailyActivityCard(
-                            state = healthState,
-                            onRequestPermission = {
-                                permissionLauncher.launch(HEALTH_CONNECT_PERMISSIONS)
+                    },
+                    actions = {
+                        if (selectedTab == MetricsTab.MEDIDAS) {
+                            FilledTonalButton(
+                                onClick = { showAddDialog = true },
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = PrimaryDim,
+                                    contentColor = Primary
+                                ),
+                                modifier = Modifier.padding(end = 12.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Nueva", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             }
-                        )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+                )
+            },
+            bottomBar = bottomBar,
+            containerColor = Background
+        ) { padding ->
+            if (isLoading) {
+                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Primary)
+                }
+            } else {
+                Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+                    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 4.dp)) {
+                        MetricsTabRow(selected = selectedTab, onSelect = { selectedTab = it })
+                    }
+                    Box(modifier = Modifier.weight(1f)) {
+                        when (selectedTab) {
+                            MetricsTab.RESUMEN -> ResumenTabContent(
+                                latestMetric         = latestMetric,
+                                previousMetric       = previousMetric,
+                                isProfileSet         = isProfileSet,
+                                onProfileClick       = { showProfileDialog = true },
+                                onAddClick           = { showAddDialog = true },
+                                compositionProgress  = compositionProgress,
+                                goal                 = goal,
+                                macros               = effectiveMacros,
+                                onGoalLinkClick      = { selectedTab = MetricsTab.CONFIG }
+                            )
+                            MetricsTab.MEDIDAS -> MedidasTabContent(
+                                latestMetric   = latestMetric,
+                                previousMetric = previousMetric,
+                                onAnalysisClick = { showAnalysis = true },
+                                onAddClick     = { showAddDialog = true }
+                            )
+                            MetricsTab.PESO -> PesoTabContent(
+                                metrics  = metrics,
+                                onEdit   = { metricToEdit = it },
+                                onDelete = { metricToDelete = it }
+                            )
+                            MetricsTab.CONFIG -> ConfigTabContent(
+                                heightCm    = heightCm,
+                                age         = age,
+                                isMale      = isMale,
+                                goal        = goal,
+                                calculatedMacros = calculatedMacros,
+                                manualMacros     = manualMacros,
+                                onProfileClick = { showProfileDialog = true },
+                                onGoalSelect   = { viewModel.setGoal(it) },
+                                onEditMacros   = { showMacroEditDialog = true },
+                                onClearManualMacros = { viewModel.clearManualMacros() },
+                                onShowMacroInfo = { showMacroInfoDialog = true },
+                                onAnalyzeConsistency = {
+                                    showMacroAnalysisSheet = true
+                                    viewModel.analyzeMacroConsistency(
+                                        effectiveMacros = effectiveMacros,
+                                        calculatedMacros = calculatedMacros,
+                                        isManualOverride = manualMacros != null,
+                                        goal = goal
+                                    )
+                                },
+                                healthState    = healthState,
+                                onRequestHealthPermission = {
+                                    permissionLauncher.launch(HEALTH_CONNECT_PERMISSIONS)
+                                }
+                            )
+                        }
                     }
                 }
-
-                // ── AI Analysis ───────────────────────────────────────────
-                item { SectionHeader("ANÁLISIS CON IA") }
-                item {
-                    AiAnalysisSection(
-                        insightState   = insightState,
-                        selectedWindow = selectedWindow,
-                        onWindowSelect = { insightVm.selectWindow(it) },
-                        onAnalyze      = { insightVm.analyze() }
-                    )
-                }
-
-                // ── History ───────────────────────────────────────────────
-                if (metrics.isNotEmpty()) {
-                    item { SectionHeader("HISTORIAL") }
-                    items(metrics.take(7)) { metric ->
-                        val idx  = metrics.indexOf(metric)
-                        val prev = metrics.getOrNull(idx + 1)
-                        MetricHistoryItem(
-                            metric         = metric,
-                            previousMetric = prev,
-                            onEdit         = { metricToEdit = it },
-                            onDelete       = { metricToDelete = it }
-                        )
-                    }
-                }
-
-                item { Spacer(Modifier.height(8.dp)) }
             }
         }
     }
 
-    // ── Standard dialogs ──────────────────────────────────────────────────────
+    // ── Standard dialogs (shared across tabs) ─────────────────────────────────
     if (showProfileDialog) {
         ProfileSetupDialog(
             currentHeightCm = heightCm,
@@ -310,11 +340,13 @@ fun BodyMetricsScreen(
     if (metricToDelete != null) {
         AlertDialog(
             onDismissRequest = { metricToDelete = null },
-            title = { Text("¿Eliminar medición?") },
+            containerColor = SurfaceModal,
+            title = { Text("¿Eliminar medición?", color = TextPrimary, fontWeight = FontWeight.Bold) },
             text  = {
                 Text(
                     "Se eliminará la medición del ${fmtDate(metricToDelete!!)}. Esta acción no se puede deshacer.",
-                    fontSize = 13.sp
+                    fontSize = 13.sp,
+                    color = TextSecondary
                 )
             },
             confirmButton = {
@@ -323,27 +355,415 @@ fun BodyMetricsScreen(
                         viewModel.deleteMetric(metricToDelete!!.id)
                         metricToDelete = null
                     }
-                ) { Text("Eliminar", color = Color.Red) }
+                ) { Text("Eliminar", color = RedAccent) }
             },
             dismissButton = {
-                TextButton(onClick = { metricToDelete = null }) { Text("Cancelar") }
+                TextButton(onClick = { metricToDelete = null }) { Text("Cancelar", color = TextSecondary) }
+            }
+        )
+    }
+
+    if (showMacroEditDialog) {
+        MacroEditDialog(
+            current = effectiveMacros,
+            onDismiss = { showMacroEditDialog = false },
+            onSave = { edited ->
+                viewModel.setManualMacros(edited)
+                showMacroEditDialog = false
+            }
+        )
+    }
+
+    if (showMacroInfoDialog) {
+        MacroInfoDialog(
+            goal = goal,
+            activityLevel = activityLevel,
+            usesLeanMass = bodyAnalysis?.leanMassKg != null,
+            isManual = manualMacros != null,
+            isSafetyFloorApplied = calculatedMacros.isSafetyFloorApplied,
+            isCarbsFloorApplied = calculatedMacros.isCarbsFloorApplied,
+            onDismiss = { showMacroInfoDialog = false }
+        )
+    }
+
+    if (showMacroAnalysisSheet) {
+        MacroAnalysisSheet(
+            state = macroAnalysisState,
+            onDismiss = {
+                showMacroAnalysisSheet = false
+                viewModel.dismissMacroAnalysis()
             }
         )
     }
 }
 
-// ── Section header ────────────────────────────────────────────────────────────
+// ── Segmented tab row (Resumen | Medidas | Peso | Config.) ────────────────────
 
 @Composable
-private fun SectionHeader(title: String) {
-    Text(
-        text = title,
-        fontSize = 10.sp,
-        fontWeight = FontWeight.Bold,
-        color = Color(0xFF555555),
-        letterSpacing = 1.5.sp,
-        modifier = Modifier.padding(top = 4.dp)
-    )
+private fun MetricsTabRow(selected: MetricsTab, onSelect: (MetricsTab) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .padding(3.dp)
+    ) {
+        MetricsTab.entries.forEach { tab ->
+            val isSelected = tab == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (isSelected) PrimaryDim else Color.Transparent)
+                    .clickable { onSelect(tab) }
+                    .padding(vertical = 9.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    tab.label,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isSelected) Primary else TextSecondary
+                )
+            }
+        }
+    }
+}
+
+// ── Region folder header (shared: MEDIDAS regions + CONFIG sections) ─────────
+// Delega en SectionHeader para no tener dos tratamientos visuales de "línea de
+// sección" compitiendo en la misma pantalla (antes esta usaba una línea recta
+// de un solo color mientras SectionHeader usa el motivo rotado con degradado).
+
+@Composable
+private fun RegionFolderHeader(name: String) {
+    SectionHeader(name)
+}
+
+// ── RESUMEN tab ────────────────────────────────────────────────────────────────
+
+@Composable
+private fun ResumenTabContent(
+    latestMetric: BodyMetric?,
+    previousMetric: BodyMetric?,
+    isProfileSet: Boolean,
+    onProfileClick: () -> Unit,
+    onAddClick: () -> Unit,
+    compositionProgress: CompositionProgress?,
+    goal: String,
+    macros: MacroRecommendation,
+    onGoalLinkClick: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            if (latestMetric != null) {
+                HeroMetricCard(latest = latestMetric, previous = previousMetric)
+            } else {
+                EmptyStateCard(onAddClick = onAddClick)
+            }
+        }
+
+        if (!isProfileSet) {
+            item { ProfileMissingBanner(onClick = onProfileClick) }
+        }
+
+        if (latestMetric != null) {
+            item { CompositionStatRow(latest = latestMetric) }
+        }
+
+        if (compositionProgress != null) {
+            item { CompositionProgressCard(progress = compositionProgress) }
+        }
+
+        if (latestMetric != null) {
+            item { GoalMacroLinkRow(goal = goal, macros = macros, onClick = onGoalLinkClick) }
+        }
+
+        item { Spacer(Modifier.height(8.dp)) }
+    }
+}
+
+// ── Hero metric card ──────────────────────────────────────────────────────────
+
+@Composable
+private fun HeroMetricCard(latest: BodyMetric, previous: BodyMetric?) {
+    val delta   = if (previous != null) latest.weightKg - previous.weightKg else null
+    val deltaUp = (delta ?: 0.0) > 0
+
+    GradientHeroCard(
+        modifier     = Modifier.fillMaxWidth(),
+        cornerRadius = 20.dp,
+        padding      = 20.dp
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "ÚLTIMA MEDICIÓN · ${fmtDate(latest)}".uppercase(),
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextSecondary,
+                letterSpacing = 1.sp
+            )
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = "%.1f".format(latest.weightKg),
+                        fontFamily = SpaceGrotesk,
+                        fontSize = 40.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary,
+                        lineHeight = 40.sp
+                    )
+                    Text(
+                        text = " kg",
+                        fontSize = 16.sp,
+                        color = TextSecondary,
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
+                }
+                if (delta != null) {
+                    val deltaColor = if (deltaUp) RedAccent else GreenAccent
+                    Surface(
+                        color = deltaColor.copy(alpha = 0.15f),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.padding(bottom = 5.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                if (deltaUp) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = deltaColor,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text("%.1f kg".format(abs(delta)), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = deltaColor)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ── Composition stat row (IMC / Músculo / Grasa) ──────────────────────────────
+
+@Composable
+private fun CompositionStatRow(latest: BodyMetric) {
+    val imcValue = latest.imc ?: 0.0
+    val (imcLabel, imcColor) =
+        if (imcValue > 0) imcCategory(imcValue) else ("Sin datos" to TextMuted)
+    val musclePct = latest.musclePercentage
+    val fatPct    = latest.fatPercentage
+
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        StatMiniCard(
+            modifier = Modifier.weight(1f),
+            icon = Icons.Outlined.MonitorWeight,
+            value = if (imcValue > 0) "%.1f".format(imcValue) else "—",
+            label = imcLabel,
+            color = imcColor
+        )
+        StatMiniCard(
+            modifier = Modifier.weight(1f),
+            icon = Icons.Filled.FitnessCenter,
+            value = if (musclePct != null) "%.1f kg".format(latest.weightKg * musclePct / 100) else "—",
+            label = "Músculo",
+            color = if (musclePct != null) Primary else TextMuted
+        )
+        StatMiniCard(
+            modifier = Modifier.weight(1f),
+            icon = Icons.Outlined.WaterDrop,
+            value = if (fatPct != null) "%.1f kg".format(latest.weightKg * fatPct / 100) else "—",
+            label = "Grasa",
+            color = if (fatPct != null) AmberAccent else TextMuted
+        )
+    }
+}
+
+@Composable
+private fun StatMiniCard(modifier: Modifier = Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector, value: String, label: String, color: Color) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = color.copy(alpha = 0.08f),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.15f))
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(vertical = 14.dp, horizontal = 4.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+            Text(value, fontFamily = SpaceGrotesk, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Text(label, fontSize = 10.sp, color = color.copy(alpha = 0.9f), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+// ── Composition progress card (30 días · músculo vs. grasa) ───────────────────
+
+@Composable
+private fun CompositionProgressCard(progress: CompositionProgress) {
+    GlassCard(
+        modifier       = Modifier.fillMaxWidth(),
+        padding        = 16.dp,
+        cornerRadius   = 18.dp,
+        containerColor = SurfaceElevated,
+        borderColor    = GlassBorder
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Progreso de composición",
+                    fontFamily = SpaceGrotesk,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+                Text("30 días", fontSize = 10.sp, color = TextSecondary)
+            }
+            Text("Más útil que el peso solo", fontSize = 10.sp, color = TextMuted)
+
+            CompositionDualLineChart(points = progress.points)
+
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                CompositionLegendDot(color = Primary, label = "Músculo", deltaKg = progress.muscleDeltaKg)
+                CompositionLegendDot(color = Secondary, label = "Grasa", deltaKg = progress.fatDeltaKg)
+            }
+
+            if (progress.verdict == CompositionVerdict.RECOMPOSITION) {
+                RecompositionBanner()
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompositionLegendDot(color: Color, label: String, deltaKg: Double) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(color))
+        Text(label, fontSize = 10.5.sp, color = TextSecondary)
+        val sign = if (deltaKg >= 0) "+" else ""
+        Text("$sign${"%.1f".format(deltaKg)} kg", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = color)
+    }
+}
+
+@Composable
+private fun RecompositionBanner() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(GreenAccent.copy(alpha = 0.08f))
+            .border(1.dp, GreenAccent.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(GreenAccent.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.Check, contentDescription = null, tint = GreenAccent, modifier = Modifier.size(14.dp))
+        }
+        Column {
+            Text("Recomposición corporal", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = GreenAccent)
+            Text(
+                "Estás ganando músculo y perdiendo grasa a la vez — el peso puede subir, pero es una señal buena.",
+                fontSize = 10.5.sp,
+                color = TextSecondary,
+                lineHeight = 14.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompositionDualLineChart(points: List<CompositionPoint>) {
+    if (points.size < 2) return
+
+    val muscleVals = points.map { it.muscleKg.toFloat() }
+    val fatVals    = points.map { it.fatKg.toFloat() }
+    val allVals    = muscleVals + fatVals
+    val minV       = allVals.minOrNull() ?: 0f
+    val maxV       = allVals.maxOrNull() ?: 1f
+    val range      = (maxV - minV).coerceAtLeast(0.5f)
+
+    Canvas(modifier = Modifier.fillMaxWidth().height(56.dp)) {
+        val w    = size.width
+        val h    = size.height
+        val padV = h * 0.14f
+        val n    = points.size
+
+        fun toOffsets(vals: List<Float>) = vals.mapIndexed { i, v ->
+            Offset(
+                x = i * w / (n - 1).toFloat(),
+                y = h - padV - ((v - minV) / range * (h - 2 * padV))
+            )
+        }
+
+        fun drawSeries(pts: List<Offset>, color: Color) {
+            val path = Path().apply {
+                moveTo(pts.first().x, pts.first().y)
+                pts.drop(1).forEach { lineTo(it.x, it.y) }
+            }
+            drawPath(
+                path = path,
+                color = color,
+                style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+            drawCircle(color = color, radius = 3.5.dp.toPx(), center = pts.last())
+        }
+
+        drawSeries(toOffsets(muscleVals), Primary)
+        drawSeries(toOffsets(fatVals), Secondary)
+    }
+}
+
+// ── Goal / macro link row (Resumen → Config) ──────────────────────────────────
+
+@Composable
+private fun GoalMacroLinkRow(goal: String, macros: MacroRecommendation, onClick: () -> Unit) {
+    val goalLabel = when (goal) {
+        "muscle" -> "Ganar músculo"
+        "cut"    -> "Perder grasa"
+        else     -> "Mantenimiento"
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(SurfaceElevated)
+            .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
+            .clickable { onClick() }
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(PrimaryDim),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Outlined.TrackChanges, contentDescription = null, tint = Primary, modifier = Modifier.size(15.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text("Objetivo: $goalLabel", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Text(
+                "${macros.proteinG}p · ${macros.carbsG}c · ${macros.fatG}g · ${macros.calories} kcal",
+                fontSize = 10.5.sp, color = TextSecondary
+            )
+        }
+        Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
+    }
 }
 
 // ── Empty state ───────────────────────────────────────────────────────────────
@@ -353,18 +773,19 @@ private fun EmptyStateCard(onAddClick: () -> Unit) {
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         padding = 28.dp,
-        containerColor = Color(0xFF16162A),
+        cornerRadius = 18.dp,
+        containerColor = SurfaceElevated,
         borderColor = Primary.copy(alpha = 0.2f)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("⚖️", fontSize = 36.sp)
-            Text("Sin mediciones aún", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Icon(Icons.Outlined.MonitorWeight, contentDescription = null, tint = Primary, modifier = Modifier.size(36.dp))
+            Text("Sin mediciones aún", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Text(
                 "Registra tu primera medición para ver tu\nevolución y recomendaciones personalizadas",
-                color = Color(0xFF888888),
+                color = TextSecondary,
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center,
                 lineHeight = 17.sp
@@ -381,128 +802,6 @@ private fun EmptyStateCard(onAddClick: () -> Unit) {
                 Spacer(Modifier.width(6.dp))
                 Text("Primera medición", fontWeight = FontWeight.SemiBold)
             }
-        }
-    }
-}
-
-// ── Hero metric card ──────────────────────────────────────────────────────────
-
-@Composable
-private fun HeroMetricCard(latest: BodyMetric, previous: BodyMetric?) {
-    val delta       = if (previous != null) latest.weightKg - previous.weightKg else null
-    val deltaUp     = (delta ?: 0.0) > 0
-    val imcValue    = latest.imc ?: 0.0
-    val (imcLabel, imcColor) =
-        if (imcValue > 0) imcCategory(imcValue) else ("Sin datos" to Color(0xFF666666))
-    val musclePct = latest.musclePercentage
-    val fatPct    = latest.fatPercentage
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Color(0xFF23234A), Color(0xFF16162A))
-                )
-            )
-            .border(1.dp, Primary.copy(alpha = 0.32f), RoundedCornerShape(24.dp))
-            .padding(24.dp)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(24.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(color = PrimaryDim, shape = RoundedCornerShape(8.dp)) {
-                    Text(
-                        text = "ÚLTIMA MEDICIÓN · ${fmtDate(latest)}".uppercase(),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Primary,
-                        letterSpacing = 1.sp,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
-                }
-                if (delta != null) {
-                    val deltaColor = if (deltaUp) RedAccent else GreenAccent
-                    Surface(color = deltaColor.copy(alpha = 0.15f), shape = RoundedCornerShape(8.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                        ) {
-                            Icon(
-                                if (deltaUp) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = deltaColor,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(2.dp))
-                            Text("%.1f kg".format(abs(delta)), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = deltaColor)
-                        }
-                    }
-                }
-            }
-
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "%.1f kg".format(latest.weightKg),
-                    fontSize = 58.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color.White,
-                    lineHeight = 58.sp,
-                    textAlign = TextAlign.Center
-                )
-            }
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MetricMiniCard(
-                    modifier = Modifier.weight(1f),
-                    emoji = if (imcValue > 0) "📉" else "➖",
-                    value = if (imcValue > 0) "%.1f".format(imcValue) else "—",
-                    label = imcLabel,
-                    color = imcColor
-                )
-                MetricMiniCard(
-                    modifier = Modifier.weight(1f),
-                    emoji = "💪",
-                    value = if (musclePct != null) "%.1f kg".format(latest.weightKg * musclePct / 100) else "—",
-                    label = "Músculo",
-                    color = if (musclePct != null) Primary else Color.Gray
-                )
-                MetricMiniCard(
-                    modifier = Modifier.weight(1f),
-                    emoji = "📊",
-                    value = if (fatPct != null) "%.1f kg".format(latest.weightKg * fatPct / 100) else "—",
-                    label = "Grasa",
-                    color = if (fatPct != null) AmberAccent else Color.Gray
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MetricMiniCard(modifier: Modifier = Modifier, emoji: String, value: String, label: String, color: Color) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = color.copy(alpha = 0.08f),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.15f))
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.padding(vertical = 14.dp, horizontal = 4.dp)
-        ) {
-            Text(emoji, fontSize = 20.sp)
-            Text(value, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-            Text(label, fontSize = 11.sp, color = color.copy(alpha = 0.9f), fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -525,82 +824,210 @@ private fun ProfileMissingBanner(onClick: () -> Unit) {
             Icon(Icons.Default.Info, contentDescription = null, tint = AmberAccent, modifier = Modifier.size(18.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Configura tu perfil", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = AmberAccent)
-                Text("Agrega estatura, edad y sexo para macros exactos", fontSize = 11.sp, color = Color(0xFF888888))
+                Text("Agrega estatura, edad y sexo para macros exactos", fontSize = 11.sp, color = TextSecondary)
             }
-            Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = Color(0xFF555555))
+            Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = TextMuted)
         }
     }
 }
 
-// ── Goal selector ─────────────────────────────────────────────────────────────
+// ── MEDIDAS tab ────────────────────────────────────────────────────────────────
 
 @Composable
-private fun GoalSelector(selected: String, onSelect: (String) -> Unit) {
-    val goals = listOf(
-        Triple("muscle",   "💪", "Ganar\nMúsculo"),
-        Triple("maintain", "⚖️", "Mante-\nnimiento"),
-        Triple("cut",      "🔥", "Perder\nGrasa")
-    )
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        goals.forEach { (id, emoji, label) ->
-            val isSelected = selected == id
-            Surface(
-                modifier = Modifier.weight(1f).clickable { onSelect(id) },
-                color  = if (isSelected) PrimaryDim else Color.White.copy(alpha = 0.04f),
-                shape  = RoundedCornerShape(10.dp),
-                border = BorderStroke(
-                    width = if (isSelected) 1.5.dp else 1.dp,
-                    color = if (isSelected) Primary else Color.White.copy(alpha = 0.1f)
+private fun MedidasTabContent(
+    latestMetric: BodyMetric?,
+    previousMetric: BodyMetric?,
+    onAnalysisClick: () -> Unit,
+    onAddClick: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        when {
+            latestMetric == null -> item { EmptyStateCard(onAddClick = onAddClick) }
+            !latestMetric.hasAnyMeasurement() -> item {
+                Text(
+                    "Aún no registraste medidas con cinta. Edita tu última medición o crea una nueva para agregarlas.",
+                    fontSize = 12.sp,
+                    color = TextSecondary,
+                    lineHeight = 17.sp
                 )
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp)
-                ) {
-                    Text(emoji, fontSize = 18.sp)
-                    Text(
-                        text = label,
-                        fontSize = 10.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                        color = if (isSelected) Primary else Color(0xFF888888),
-                        textAlign = TextAlign.Center,
-                        lineHeight = 13.sp
-                    )
+            }
+            else -> item { MeasurementRegionGroups(latest = latestMetric, previous = previousMetric) }
+        }
+
+        item { AnalysisLinkRow(onClick = onAnalysisClick) }
+        item { Spacer(Modifier.height(8.dp)) }
+    }
+}
+
+@Composable
+private fun AnalysisLinkRow(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(SurfaceElevated)
+            .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
+            .clickable { onClick() }
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(PrimaryDim),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Outlined.Straighten, contentDescription = null, tint = Primary, modifier = Modifier.size(15.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text("Análisis de medidas", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Text("Ratios, FFMI y proporciones, con una lectura de tus últimas semanas", fontSize = 10.5.sp, color = TextSecondary)
+        }
+        Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
+    }
+}
+
+// ── Measurements grouped by region ─────────────────────────────────────────────
+
+private fun BodyMetric.hasAnyMeasurement() =
+    neckCm != null || chestCm != null || waistCm != null || hipCm != null ||
+    bicepCm != null || forearmCm != null || thighCm != null || calfCm != null
+
+private data class MeasureRegion(val name: String, val items: List<Triple<String, Double?, Double?>>)
+
+@Composable
+private fun MeasurementRegionGroups(latest: BodyMetric, previous: BodyMetric?) {
+    val regions = remember(latest, previous) {
+        listOf(
+            MeasureRegion(
+                "TORSO", listOf(
+                    Triple("Cuello", latest.neckCm, previous?.neckCm),
+                    Triple("Pecho", latest.chestCm, previous?.chestCm),
+                    Triple("Cintura", latest.waistCm, previous?.waistCm),
+                    Triple("Cadera", latest.hipCm, previous?.hipCm)
+                )
+            ),
+            MeasureRegion(
+                "BRAZOS", listOf(
+                    Triple("Bíceps", latest.bicepCm, previous?.bicepCm),
+                    Triple("Antebrazo", latest.forearmCm, previous?.forearmCm)
+                )
+            ),
+            MeasureRegion(
+                "PIERNAS", listOf(
+                    Triple("Muslo", latest.thighCm, previous?.thighCm),
+                    Triple("Pantorrilla", latest.calfCm, previous?.calfCm)
+                )
+            )
+        ).map { region -> region.copy(items = region.items.filter { it.second != null }) }
+            .filter { it.items.isNotEmpty() }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        regions.forEach { region ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                RegionFolderHeader(region.name)
+                region.items.chunked(2).forEach { pair ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        pair.forEach { (label, value, prev) ->
+                            MeasurementChip(modifier = Modifier.weight(1f), label = label, valueCm = value!!, prevCm = prev)
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         }
     }
 }
 
-// ── Macros row ────────────────────────────────────────────────────────────────
-
 @Composable
-private fun MacrosRow(macros: MacroRecommendation) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MacroCard(Modifier.weight(1f), "🥩", "${macros.proteinG}g",  "Proteína", Color(0xFFFF7043))
-        MacroCard(Modifier.weight(1f), "🌾", "${macros.carbsG}g",   "Carbos",   AmberAccent)
-        MacroCard(Modifier.weight(1f), "🥑", "${macros.fatG}g",     "Grasas",   GreenAccent)
-        MacroCard(Modifier.weight(1f), "🔥", "${macros.calories}",  "kcal/día", Primary)
+private fun MeasurementChip(
+    modifier: Modifier,
+    label: String,
+    valueCm: Double,
+    prevCm: Double?
+) {
+    val delta   = if (prevCm != null) valueCm - prevCm else null
+    val dColor  = when {
+        delta == null || delta == 0.0 -> TextMuted
+        // For waist smaller is better; for everything else bigger is better
+        label == "Cintura" -> if (delta < 0) GreenAccent else RedAccent
+        else               -> if (delta > 0) GreenAccent else RedAccent
+    }
+
+    Surface(
+        modifier = modifier,
+        color    = Color.White.copy(alpha = 0.04f),
+        shape    = RoundedCornerShape(10.dp),
+        border   = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+    ) {
+        Column(
+            modifier              = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement   = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(label, fontSize = 10.sp, color = TextSecondary, fontWeight = FontWeight.Medium)
+            Row(
+                verticalAlignment     = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text("%.1f cm".format(valueCm), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                if (delta != null && abs(delta) >= 0.1) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            if (delta > 0) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint     = dColor,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text("%.1f".format(abs(delta)), fontSize = 10.sp, color = dColor, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
     }
 }
 
+// ── PESO tab ───────────────────────────────────────────────────────────────────
+
 @Composable
-private fun MacroCard(modifier: Modifier, emoji: String, value: String, label: String, color: Color) {
-    GlassCard(
-        modifier = modifier,
-        padding = 10.dp,
-        containerColor = Color(0xFF16162A),
-        borderColor = color.copy(alpha = 0.22f)
+private fun PesoTabContent(
+    metrics: List<BodyMetric>,
+    onEdit: (BodyMetric) -> Unit,
+    onDelete: (BodyMetric) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(emoji, fontSize = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            Text(value, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = color, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            Text(label, fontSize = 9.sp, color = Color(0xFF888888), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        when {
+            metrics.size >= 2 -> item { WeightChartCard(metrics = metrics) }
+            metrics.isEmpty()  -> item {
+                Text("Sin datos de peso todavía.", fontSize = 12.sp, color = TextSecondary)
+            }
+            else -> item {
+                Text("Registra al menos 2 mediciones para ver la evolución.", fontSize = 12.sp, color = TextSecondary)
+            }
         }
+
+        if (metrics.isNotEmpty()) {
+            item { SectionHeader("HISTORIAL") }
+            items(metrics) { metric ->
+                val idx  = metrics.indexOf(metric)
+                val prev = metrics.getOrNull(idx + 1)
+                MetricHistoryItem(
+                    metric         = metric,
+                    previousMetric = prev,
+                    onEdit         = onEdit,
+                    onDelete       = onDelete
+                )
+            }
+        }
+
+        item { Spacer(Modifier.height(8.dp)) }
     }
 }
 
@@ -616,7 +1043,8 @@ private fun WeightChartCard(metrics: List<BodyMetric>) {
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         padding = 16.dp,
-        containerColor = Color(0xFF16162A),
+        cornerRadius = 18.dp,
+        containerColor = SurfaceElevated,
         borderColor = Primary.copy(alpha = 0.18f)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -630,7 +1058,7 @@ private fun WeightChartCard(metrics: List<BodyMetric>) {
                 chartPoints.forEachIndexed { i, metric ->
                     val showLabel = i == 0 || i == n - 1 || (n > 4 && i == n / 2)
                     if (showLabel) {
-                        Text(fmtDate(metric), fontSize = 9.sp, color = Color(0xFF555555))
+                        Text(fmtDate(metric), fontSize = 9.sp, color = TextMuted)
                     }
                 }
             }
@@ -686,103 +1114,7 @@ private fun WeightLineChart(chartPoints: List<BodyMetric>) {
 
         points.forEach { pt ->
             drawCircle(color = Primary, radius = 3.5.dp.toPx(), center = pt)
-            drawCircle(color = Color(0xFF16162A), radius = 1.8.dp.toPx(), center = pt)
-        }
-    }
-}
-
-// ── Measurements helpers ───────────────────────────────────────────────────────
-
-private fun BodyMetric.hasAnyMeasurement() =
-    neckCm != null || chestCm != null || waistCm != null || hipCm != null ||
-    bicepCm != null || forearmCm != null || thighCm != null || calfCm != null
-
-@Composable
-private fun MeasurementsCard(latest: BodyMetric, previous: BodyMetric?) {
-    val items = listOf(
-        Triple("Cuello",      latest.neckCm,    previous?.neckCm),
-        Triple("Pecho",       latest.chestCm,   previous?.chestCm),
-        Triple("Cintura",     latest.waistCm,   previous?.waistCm),
-        Triple("Cadera",      latest.hipCm,     previous?.hipCm),
-        Triple("Bíceps",      latest.bicepCm,   previous?.bicepCm),
-        Triple("Antebrazo",   latest.forearmCm, previous?.forearmCm),
-        Triple("Muslo",       latest.thighCm,   previous?.thighCm),
-        Triple("Pantorrilla", latest.calfCm,    previous?.calfCm)
-    ).filter { it.second != null }
-
-    if (items.isEmpty()) return
-
-    GlassCard(
-        modifier       = Modifier.fillMaxWidth(),
-        padding        = 16.dp,
-        containerColor = Color(0xFF16162A),
-        borderColor    = Primary.copy(alpha = 0.18f)
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items.chunked(2).forEach { pair ->
-                Row(
-                    modifier              = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    pair.forEach { (label, value, prev) ->
-                        MeasurementChip(
-                            modifier = Modifier.weight(1f),
-                            label    = label,
-                            valueCm  = value!!,
-                            prevCm   = prev
-                        )
-                    }
-                    // fill remaining space if odd number
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MeasurementChip(
-    modifier: Modifier,
-    label: String,
-    valueCm: Double,
-    prevCm: Double?
-) {
-    val delta   = if (prevCm != null) valueCm - prevCm else null
-    val dColor  = when {
-        delta == null || delta == 0.0 -> Color(0xFF555555)
-        // For waist smaller is better; for everything else bigger is better
-        label == "Cintura" -> if (delta < 0) GreenAccent else RedAccent
-        else               -> if (delta > 0) GreenAccent else RedAccent
-    }
-
-    Surface(
-        modifier = modifier,
-        color    = Color.White.copy(alpha = 0.04f),
-        shape    = RoundedCornerShape(10.dp),
-        border   = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
-    ) {
-        Column(
-            modifier              = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement   = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(label, fontSize = 10.sp, color = Color(0xFF888888), fontWeight = FontWeight.Medium)
-            Row(
-                verticalAlignment     = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text("%.1f cm".format(valueCm), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                if (delta != null && abs(delta) >= 0.1) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            if (delta > 0) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint     = dColor,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text("%.1f".format(abs(delta)), fontSize = 10.sp, color = dColor, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
+            drawCircle(color = SurfaceElevated, radius = 1.8.dp.toPx(), center = pt)
         }
     }
 }
@@ -810,8 +1142,9 @@ private fun MetricHistoryItem(
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         padding = 12.dp,
-        containerColor = Color(0xFF13131F),
-        borderColor = Color.White.copy(alpha = 0.07f)
+        cornerRadius = 14.dp,
+        containerColor = Surface,
+        borderColor = GlassBorder
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
@@ -833,9 +1166,9 @@ private fun MetricHistoryItem(
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
                         )
                     }
-                    Text("%.1f kg".format(metric.weightKg), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("%.1f kg".format(metric.weightKg), fontFamily = SpaceGrotesk, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                     if (metric.fatPercentage != null) {
-                        Text("%.0f%% grasa".format(metric.fatPercentage), fontSize = 11.sp, color = Color(0xFF888888))
+                        Text("%.0f%% grasa".format(metric.fatPercentage), fontSize = 11.sp, color = TextSecondary)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -860,7 +1193,7 @@ private fun MetricHistoryItem(
                             Icon(
                                 Icons.Default.MoreVert,
                                 contentDescription = "Opciones",
-                                tint = Color(0xFF555555),
+                                tint = TextMuted,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -874,8 +1207,8 @@ private fun MetricHistoryItem(
                                 onClick = { showMenu = false; onEdit(metric) }
                             )
                             DropdownMenuItem(
-                                text = { Text("Eliminar", color = Color.Red) },
-                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = Color.Red) },
+                                text = { Text("Eliminar", color = RedAccent) },
+                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = RedAccent) },
                                 onClick = { showMenu = false; onDelete(metric) }
                             )
                         }
@@ -902,6 +1235,651 @@ private fun MetricHistoryItem(
                     }
                 }
             }
+        }
+    }
+}
+
+// ── CONFIG tab ─────────────────────────────────────────────────────────────────
+
+@Composable
+private fun ConfigTabContent(
+    heightCm: Int,
+    age: Int,
+    isMale: Boolean,
+    goal: String,
+    calculatedMacros: MacroRecommendation,
+    manualMacros: MacroRecommendation?,
+    onProfileClick: () -> Unit,
+    onGoalSelect: (String) -> Unit,
+    onEditMacros: () -> Unit,
+    onClearManualMacros: () -> Unit,
+    onShowMacroInfo: () -> Unit,
+    onAnalyzeConsistency: () -> Unit,
+    healthState: HealthUiState,
+    onRequestHealthPermission: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item { RegionFolderHeader("PERFIL") }
+        item {
+            SettingsRow(
+                label = "Estatura",
+                value = if (heightCm > 0) "$heightCm cm" else "No configurado",
+                onClick = onProfileClick
+            )
+        }
+        item {
+            SettingsRow(
+                label = "Edad",
+                value = if (age > 0) "$age años" else "No configurado",
+                onClick = onProfileClick
+            )
+        }
+        item {
+            SettingsRow(
+                label = "Sexo",
+                value = if (isMale) "Masculino" else "Femenino",
+                onClick = onProfileClick
+            )
+        }
+
+        item { Spacer(Modifier.height(6.dp)) }
+        item { RegionFolderHeader("OBJETIVO Y MACROS") }
+        item {
+            GoalAndMacrosSection(
+                goal = goal,
+                onGoalSelect = onGoalSelect,
+                calculatedMacros = calculatedMacros,
+                manualMacros = manualMacros,
+                onEditMacros = onEditMacros,
+                onClearManualMacros = onClearManualMacros,
+                onInfoClick = onShowMacroInfo,
+                onAnalyzeClick = onAnalyzeConsistency
+            )
+        }
+
+        if (healthState !is HealthUiState.NotSupported) {
+            item { Spacer(Modifier.height(6.dp)) }
+            item { RegionFolderHeader("INTEGRACIONES") }
+            item {
+                DailyActivityCard(state = healthState, onRequestPermission = onRequestHealthPermission)
+            }
+        }
+
+        item { Spacer(Modifier.height(6.dp)) }
+        item { RegionFolderHeader("CUENTA") }
+        item { SignOutRow() }
+
+        item { Spacer(Modifier.height(8.dp)) }
+    }
+}
+
+// ── Cuenta / cerrar sesión ─────────────────────────────────────────────────────
+
+@Composable
+private fun SignOutRow() {
+    var showDialog by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(SurfaceElevated)
+            .border(1.dp, RedAccent.copy(alpha = 0.18f), RoundedCornerShape(14.dp))
+            .clickable { showDialog = true }
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(Icons.Default.Logout, contentDescription = null, tint = RedAccent, modifier = Modifier.size(18.dp))
+        Text("Cerrar sesión", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = RedAccent, modifier = Modifier.weight(1f))
+    }
+
+    if (showDialog) {
+        AlertDialog(
+            onDismissRequest = { showDialog = false },
+            containerColor = SurfaceModal,
+            title = { Text("Cerrar sesión", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            text  = { Text("¿Estás seguro de que quieres cerrar sesión?", color = TextSecondary) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDialog = false
+                    com.google.firebase.auth.FirebaseAuth.getInstance().signOut()
+                }) {
+                    Text("Cerrar sesión", color = RedAccent, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDialog = false }) { Text("Cancelar", color = TextSecondary) }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SettingsRow(label: String, value: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(SurfaceElevated)
+            .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, fontSize = 10.5.sp, color = TextSecondary)
+            Text(value, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+        }
+        Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
+    }
+}
+
+// ── Goal selector ─────────────────────────────────────────────────────────────
+
+@Composable
+private fun GoalSelector(selected: String, onSelect: (String) -> Unit) {
+    val goals = listOf(
+        Triple("muscle",   Icons.Filled.FitnessCenter, "Ganar\nMúsculo"),
+        Triple("maintain", Icons.Outlined.Balance,       "Mante-\nnimiento"),
+        Triple("cut",      Icons.Outlined.LocalFireDepartment, "Perder\nGrasa")
+    )
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        goals.forEach { (id, icon, label) ->
+            val isSelected = selected == id
+            Surface(
+                modifier = Modifier.weight(1f).clickable { onSelect(id) },
+                color  = if (isSelected) PrimaryDim else Color.White.copy(alpha = 0.04f),
+                shape  = RoundedCornerShape(10.dp),
+                border = BorderStroke(
+                    width = if (isSelected) 1.5.dp else 1.dp,
+                    color = if (isSelected) Primary else Color.White.copy(alpha = 0.1f)
+                )
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp)
+                ) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = if (isSelected) Primary else TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = label,
+                        fontSize = 10.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        color = if (isSelected) Primary else TextSecondary,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 13.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ── Macros row ────────────────────────────────────────────────────────────────
+// Un solo contenedor plano con separadores finos en vez de 4 tarjetas con borde
+// de color — son datos de solo lectura, no botones, y no deben leerse como tal.
+
+@Composable
+private fun MacrosRow(macros: MacroRecommendation) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = SurfaceElevated,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, GlassBorder)
+    ) {
+        Row(modifier = Modifier.padding(vertical = 12.dp)) {
+            MacroStat(Modifier.weight(1f), Icons.Outlined.SetMeal,           "${macros.proteinG}g", "Proteína", PrimaryLight)
+            MacroDivider()
+            MacroStat(Modifier.weight(1f), Icons.Outlined.Grain,             "${macros.carbsG}g",   "Carbos",   AmberAccent)
+            MacroDivider()
+            MacroStat(Modifier.weight(1f), Icons.Outlined.WaterDrop,         "${macros.fatG}g",     "Grasas",   GreenAccent)
+            MacroDivider()
+            MacroStat(Modifier.weight(1f), Icons.Outlined.LocalFireDepartment, "${macros.calories}", "kcal/día", Primary)
+        }
+    }
+}
+
+@Composable
+private fun MacroDivider() {
+    Box(
+        modifier = Modifier
+            .width(1.dp)
+            .fillMaxHeight()
+            .background(GlassBorder)
+    )
+}
+
+@Composable
+private fun MacroStat(modifier: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector, value: String, label: String, color: Color) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
+        Text(value, fontFamily = SpaceGrotesk, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = TextPrimary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Text(label, fontSize = 9.sp, color = TextSecondary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+// ── Objetivo + Macros (sección fusionada: van unidas, un objetivo define las macros) ──
+
+@Composable
+private fun GoalAndMacrosSection(
+    goal: String,
+    onGoalSelect: (String) -> Unit,
+    calculatedMacros: MacroRecommendation,
+    manualMacros: MacroRecommendation?,
+    onEditMacros: () -> Unit,
+    onClearManualMacros: () -> Unit,
+    onInfoClick: () -> Unit,
+    onAnalyzeClick: () -> Unit
+) {
+    val isManual = manualMacros != null
+    val effectiveMacros = manualMacros ?: calculatedMacros
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        GoalSelector(selected = goal, onSelect = onGoalSelect)
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                if (isManual) "MACROS PERSONALIZADAS" else "MACROS RECOMENDADAS",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextMuted,
+                letterSpacing = 1.sp,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = onInfoClick, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Outlined.Info, contentDescription = "Cómo se calculan las macros", tint = TextSecondary, modifier = Modifier.size(16.dp))
+            }
+            IconButton(onClick = onEditMacros, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Filled.Edit, contentDescription = "Editar macros", tint = TextSecondary, modifier = Modifier.size(15.dp))
+            }
+        }
+
+        MacrosRow(macros = effectiveMacros)
+
+        if (isManual) {
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { onClearManualMacros() },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Icons.Filled.Warning, contentDescription = null, tint = AmberAccent, modifier = Modifier.size(13.dp))
+                Text(
+                    "Editado manualmente · Restablecer al cálculo automático",
+                    fontSize = 10.5.sp,
+                    color = AmberAccent,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        } else {
+            if (calculatedMacros.isSafetyFloorApplied) {
+                MacroInlineNote("Se aplicó un piso de seguridad calórica mínimo para tu perfil — el déficit teórico resultaba demasiado agresivo.")
+            }
+            if (calculatedMacros.isCarbsFloorApplied) {
+                MacroInlineNote("Los carbohidratos se ajustaron a un mínimo funcional; proteína y grasa ya ocupaban casi todo el objetivo calórico.")
+            }
+        }
+
+        OutlinedButton(
+            onClick = onAnalyzeClick,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Primary),
+            border = BorderStroke(1.dp, Primary.copy(alpha = 0.4f)),
+            shape = RoundedCornerShape(10.dp)
+        ) {
+            Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("¿Qué tan parejos fueron mis datos?", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun MacroInlineNote(text: String) {
+    Text(text, fontSize = 10.sp, color = TextMuted, lineHeight = 13.sp, modifier = Modifier.padding(horizontal = 2.dp))
+}
+
+// ── Editar macros manualmente ──────────────────────────────────────────────────
+
+@Composable
+private fun MacroEditDialog(
+    current: MacroRecommendation,
+    onDismiss: () -> Unit,
+    onSave: (MacroRecommendation) -> Unit
+) {
+    var calories by remember { mutableStateOf(current.calories.toString()) }
+    var protein  by remember { mutableStateOf(current.proteinG.toString()) }
+    var carbs    by remember { mutableStateOf(current.carbsG.toString()) }
+    var fat      by remember { mutableStateOf(current.fatG.toString()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceModal,
+        title = { Text("Editar macros manualmente", color = TextPrimary, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(AmberAccent.copy(alpha = 0.12f))
+                        .padding(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Filled.Warning, contentDescription = null, tint = AmberAccent, modifier = Modifier.size(16.dp))
+                    Text(
+                        "Solo cambia esto si tienes una recomendación real de un profesional (nutricionista o médico) más ajustada que la calculada por la app. Un valor mal ajustado puede ser menos seguro que el cálculo automático.",
+                        fontSize = 11.sp,
+                        color = TextSecondary,
+                        lineHeight = 15.sp
+                    )
+                }
+                OutlinedTextField(
+                    value = calories,
+                    onValueChange = { calories = it },
+                    label = { Text("Calorías (kcal)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    colors = dialogFieldColors()
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = protein,
+                        onValueChange = { protein = it },
+                        label = { Text("Proteína (g)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        colors = dialogFieldColors()
+                    )
+                    OutlinedTextField(
+                        value = carbs,
+                        onValueChange = { carbs = it },
+                        label = { Text("Carbos (g)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        colors = dialogFieldColors()
+                    )
+                }
+                OutlinedTextField(
+                    value = fat,
+                    onValueChange = { fat = it },
+                    label = { Text("Grasas (g)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    colors = dialogFieldColors()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val cal = calories.toIntOrNull()
+                    val p = protein.toIntOrNull()
+                    val c = carbs.toIntOrNull()
+                    val f = fat.toIntOrNull()
+                    if (cal != null && cal > 0 && p != null && c != null && f != null) {
+                        onSave(MacroRecommendation(proteinG = p, carbsG = c, fatG = f, calories = cal))
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Primary)
+            ) { Text("Guardar", color = Color.White, fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar", color = TextSecondary) }
+        }
+    )
+}
+
+// ── "¿Cómo se calculan tus macros?" ────────────────────────────────────────────
+
+@Composable
+private fun MacroInfoDialog(
+    goal: String,
+    activityLevel: ActivityLevel,
+    usesLeanMass: Boolean,
+    isManual: Boolean,
+    isSafetyFloorApplied: Boolean,
+    isCarbsFloorApplied: Boolean,
+    onDismiss: () -> Unit
+) {
+    val goalLabel = when (goal) {
+        "muscle" -> "ganar músculo"
+        "cut"    -> "perder grasa"
+        else     -> "mantenimiento"
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceModal,
+        title = { Text("¿Cómo se calculan tus macros?", color = TextPrimary, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (isManual) {
+                    Text(
+                        "Ahora mismo estás usando macros que editaste tú manualmente. Esto es lo que la app habría calculado automáticamente en tu caso:",
+                        fontSize = 12.sp,
+                        color = TextSecondary,
+                        lineHeight = 16.sp
+                    )
+                }
+                MacroInfoBullet(
+                    "Metabolismo basal (BMR)",
+                    if (usesLeanMass)
+                        "Fórmula Katch-McArdle, usando tu masa magra estimada (más precisa que fórmulas genéricas en personas que entrenan fuerza)."
+                    else
+                        "Fórmula Mifflin-St Jeor (peso, estatura, edad, sexo). Se usará Katch-McArdle automáticamente en cuanto registres cuello, cintura (y cadera) para estimar tu % de grasa."
+                )
+                MacroInfoBullet(
+                    "Nivel de actividad",
+                    "${activityLevel.label}, inferido de tu frecuencia real de entrenamiento en las últimas 4 semanas — no un valor fijo para todos."
+                )
+                MacroInfoBullet(
+                    "Objetivo: $goalLabel",
+                    when (goal) {
+                        "cut" -> "Déficit calculado como ~0.6% de tu peso corporal por semana (no un número fijo de calorías), para minimizar la pérdida de masa magra."
+                        "muscle" -> "Superávit calculado como ~0.35% de tu peso corporal por semana, para minimizar la ganancia de grasa."
+                        else -> "Calorías de mantenimiento, sin déficit ni superávit."
+                    }
+                )
+                MacroInfoBullet(
+                    "Proteína",
+                    if (usesLeanMass) "Calculada sobre tu masa magra estimada, no tu peso total — más precisa si tienes un % de grasa alto."
+                    else "Calculada sobre tu peso corporal total."
+                )
+                MacroInfoBullet("Grasas", "Mínimo de 0.8 g por kg de peso corporal (salud hormonal), usando 25% de las calorías totales como referencia central.")
+                MacroInfoBullet("Carbohidratos", "El resto de las calorías, con un piso mínimo de 100 g/día para sostener rendimiento y recuperación.")
+                if (isSafetyFloorApplied) {
+                    MacroInfoBullet(
+                        "Piso de seguridad activado",
+                        "Tu objetivo teórico era muy bajo, así que se ajustó a un mínimo seguro (1200 kcal en mujeres / 1500 kcal en hombres, nunca por debajo del 80% de tu BMR)."
+                    )
+                }
+                if (isCarbsFloorApplied) {
+                    MacroInfoBullet(
+                        "Piso de carbohidratos activado",
+                        "Proteína y grasa ya ocupaban casi todo tu objetivo calórico, así que los carbohidratos se ajustaron a un mínimo funcional."
+                    )
+                }
+                Text(
+                    "Esto es una estimación inicial, no una indicación médica. Ajústala según cómo evolucione tu peso real en 2-3 semanas, y consulta a un/a nutricionista si tienes una condición médica, estás embarazada, en lactancia, o eres menor de edad.",
+                    fontSize = 10.5.sp,
+                    color = TextMuted,
+                    lineHeight = 14.sp
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Entendido", color = Primary, fontWeight = FontWeight.SemiBold) }
+        }
+    )
+}
+
+@Composable
+private fun MacroInfoBullet(title: String, body: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+        Text(body, fontSize = 11.5.sp, color = TextSecondary, lineHeight = 15.sp)
+    }
+}
+
+// ── Análisis de consistencia de macros (bottom sheet) ─────────────────────────
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MacroAnalysisSheet(
+    state: MacroAnalysisState,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceModal
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text("Análisis de consistencia", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            when (state) {
+                is MacroAnalysisState.Loading, MacroAnalysisState.Idle -> {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CircularProgressIndicator(color = Primary, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Text(
+                            "Revisando tu historial de entrenamiento, peso y registro nutricional…",
+                            fontSize = 12.5.sp,
+                            color = TextSecondary
+                        )
+                    }
+                }
+                is MacroAnalysisState.Error -> {
+                    Text(state.message, fontSize = 13.sp, color = RedAccent)
+                }
+                is MacroAnalysisState.Success -> {
+                    val (bgColor, dotColor, label) = when (state.result.severity) {
+                        "rojo"     -> Triple(RedAccent.copy(alpha = 0.12f), RedAccent, "Vale la pena revisarlo pronto")
+                        "naranja"  -> Triple(AmberAccent.copy(alpha = 0.14f), AmberAccent, "Algo que vale la pena mirar")
+                        "amarillo" -> Triple(AmberAccent.copy(alpha = 0.10f), AmberAccent, "Pequeño detalle a considerar")
+                        else       -> Triple(GreenAccent.copy(alpha = 0.12f), GreenAccent, "Todo coherente")
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(bgColor)
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(dotColor))
+                        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = dotColor)
+                    }
+                    Text(state.result.message, fontSize = 13.sp, color = TextPrimary, lineHeight = 19.sp)
+                    if (state.result.lowConfidence) {
+                        Text(
+                            "Con pocos días de registro, esta evaluación tiene menos certeza de la habitual.",
+                            fontSize = 10.5.sp,
+                            color = TextMuted
+                        )
+                    }
+                }
+            }
+            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
+                Text("Cerrar", color = TextSecondary)
+            }
+        }
+    }
+}
+
+// ── Análisis full screen (opened from Medidas tab) ─────────────────────────────
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AnalysisScreen(
+    bodyAnalysis: BodyAnalysis?,
+    hasBodyAnalysis: Boolean,
+    isMale: Boolean,
+    insightState: InsightState,
+    selectedWindow: AnalysisWindow,
+    onWindowSelect: (AnalysisWindow) -> Unit,
+    onAnalyze: () -> Unit,
+    onBack: () -> Unit
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        "Análisis de medidas",
+                        fontFamily = SpaceGrotesk,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = Primary)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+            )
+        },
+        containerColor = Background
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (hasBodyAnalysis && bodyAnalysis != null) {
+                item { BodyAnalysisSection(analysis = bodyAnalysis, isMale = isMale) }
+            } else {
+                item {
+                    Text(
+                        "Registra medidas con cinta (cuello, cintura, etc.) en una medición para desbloquear el análisis corporal.",
+                        fontSize = 12.sp,
+                        color = TextSecondary,
+                        lineHeight = 17.sp
+                    )
+                }
+            }
+
+            item { SectionHeader("LECTURA DE TUS DATOS") }
+            item {
+                AiAnalysisSection(
+                    insightState   = insightState,
+                    selectedWindow = selectedWindow,
+                    onWindowSelect = onWindowSelect,
+                    onAnalyze      = onAnalyze
+                )
+            }
+
+            item { Spacer(Modifier.height(8.dp)) }
         }
     }
 }
@@ -947,7 +1925,7 @@ private fun BodyAnalysisSection(analysis: BodyAnalysis, isMale: Boolean) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             analysis.rce?.let { rce ->
                 val (label, color) = when {
-                    rce < 0.43  -> "Muy delgado" to Color(0xFF42A5F5)
+                    rce < 0.43  -> "Muy delgado" to Secondary
                     rce < 0.50  -> "Saludable"   to GreenAccent
                     rce < 0.60  -> "Sobrepeso"   to AmberAccent
                     else        -> "Obesidad"     to RedAccent
@@ -963,8 +1941,8 @@ private fun BodyAnalysisSection(analysis: BodyAnalysis, isMale: Boolean) {
             }
             analysis.ffmi?.let { ffmi ->
                 val (label, color) = when {
-                    ffmi < 18.0 -> "Bajo"     to Color(0xFF42A5F5)
-                    ffmi < 20.0 -> "Promedio" to Color(0xFF888888)
+                    ffmi < 18.0 -> "Bajo"     to Secondary
+                    ffmi < 20.0 -> "Promedio" to TextSecondary
                     ffmi < 22.0 -> "Bueno"    to GreenAccent
                     ffmi < 25.0 -> "Atlético" to Primary
                     else        -> "Elite"    to AmberAccent
@@ -984,7 +1962,8 @@ private fun BodyAnalysisSection(analysis: BodyAnalysis, isMale: Boolean) {
         analysis.leanMassKg?.let { lean ->
             GlassCard(
                 modifier       = Modifier.fillMaxWidth(),
-                containerColor = Color(0xFF16162A),
+                cornerRadius   = 16.dp,
+                containerColor = SurfaceElevated,
                 borderColor    = Primary.copy(alpha = 0.15f)
             ) {
                 Row(
@@ -993,11 +1972,11 @@ private fun BodyAnalysisSection(analysis: BodyAnalysis, isMale: Boolean) {
                     verticalAlignment     = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("Masa magra estimada", fontSize = 11.sp, color = Color(0xFF888888))
-                        Text("%.1f kg".format(lean), fontSize = 22.sp,
+                        Text("Masa magra estimada", fontSize = 11.sp, color = TextSecondary)
+                        Text("%.1f kg".format(lean), fontFamily = SpaceGrotesk, fontSize = 22.sp,
                             fontWeight = FontWeight.ExtraBold, color = Primary)
                     }
-                    Text("💪", fontSize = 28.sp)
+                    Icon(Icons.Filled.FitnessCenter, contentDescription = null, tint = Primary, modifier = Modifier.size(26.dp))
                 }
             }
         }
@@ -1028,12 +2007,13 @@ private fun AnalysisCard(
     GlassCard(
         modifier       = modifier,
         padding        = 14.dp,
-        containerColor = Color(0xFF13131F),
+        cornerRadius   = 16.dp,
+        containerColor = Surface,
         borderColor    = accentColor.copy(alpha = 0.25f)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, fontSize = 10.sp, color = Color(0xFF888888), fontWeight = FontWeight.Medium)
-            Text(value, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            Text(title, fontSize = 10.sp, color = TextSecondary, fontWeight = FontWeight.Medium)
+            Text(value, fontFamily = SpaceGrotesk, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = TextPrimary)
             Surface(
                 color = accentColor.copy(alpha = 0.12f),
                 shape = RoundedCornerShape(5.dp)
@@ -1044,7 +2024,7 @@ private fun AnalysisCard(
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                 )
             }
-            Text(tooltip, fontSize = 9.sp, color = Color(0xFF555555), lineHeight = 13.sp)
+            Text(tooltip, fontSize = 9.sp, color = TextMuted, lineHeight = 13.sp)
         }
     }
 }
@@ -1054,15 +2034,16 @@ private fun AestheticProportionsCard(analysis: BodyAnalysis) {
     GlassCard(
         modifier       = Modifier.fillMaxWidth(),
         padding        = 16.dp,
-        containerColor = Color(0xFF16162A),
+        cornerRadius   = 18.dp,
+        containerColor = SurfaceElevated,
         borderColor    = AmberAccent.copy(alpha = 0.2f)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("✨", fontSize = 14.sp)
+                Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = AmberAccent, modifier = Modifier.size(15.dp))
                 Text("Proporciones Estéticas", fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold, color = Color.White)
+                    fontWeight = FontWeight.Bold, color = TextPrimary)
             }
 
             analysis.chestToWaist?.let { ratio ->
@@ -1132,7 +2113,7 @@ private fun ProportionBar(
     val color = when {
         ratio >= ideal * 0.95 -> GreenAccent
         ratio >= ideal * 0.80 -> AmberAccent
-        else                  -> Color(0xFF555555)
+        else                  -> TextMuted
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1141,7 +2122,7 @@ private fun ProportionBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment     = Alignment.Bottom
         ) {
-            Text(label, fontSize = 11.sp, color = Color(0xFF888888))
+            Text(label, fontSize = 11.sp, color = TextSecondary)
             Text(display, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = color)
         }
         Box(
@@ -1161,7 +2142,7 @@ private fun ProportionBar(
                     )
             )
         }
-        Text(hint, fontSize = 10.sp, color = Color(0xFF666666), lineHeight = 14.sp)
+        Text(hint, fontSize = 10.sp, color = TextMuted, lineHeight = 14.sp)
     }
 }
 
@@ -1180,20 +2161,26 @@ private fun BodyShapeCard(shape: BodyShape, isMale: Boolean) {
     GlassCard(
         modifier       = Modifier.fillMaxWidth(),
         padding        = 16.dp,
-        containerColor = Color(0xFF13131F),
+        cornerRadius   = 16.dp,
+        containerColor = Surface,
         borderColor    = Primary.copy(alpha = 0.15f)
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment     = Alignment.CenterVertically
         ) {
-            Text(shape.emoji, fontSize = 32.sp)
+            Box(
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(PrimaryDim),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Outlined.Accessibility, contentDescription = null, tint = Primary, modifier = Modifier.size(22.dp))
+            }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Silueta actual", fontSize = 10.sp, color = Color(0xFF888888))
+                Text("Silueta actual", fontSize = 10.sp, color = TextSecondary)
                 Text(shape.labelEs, fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold, color = Color.White)
+                    fontWeight = FontWeight.Bold, color = TextPrimary)
                 Text(description, fontSize = 11.sp,
-                    color = Color(0xFF999999), lineHeight = 16.sp)
+                    color = TextSecondary, lineHeight = 16.sp)
             }
         }
     }
@@ -1201,7 +2188,7 @@ private fun BodyShapeCard(shape: BodyShape, isMale: Boolean) {
 
 private fun fatCategory(fat: Double, isMale: Boolean): Pair<String, Color> = if (isMale) {
     when {
-        fat < 6  -> "Esencial"   to Color(0xFF42A5F5)
+        fat < 6  -> "Esencial"   to Secondary
         fat < 14 -> "Atlético"   to GreenAccent
         fat < 18 -> "Fitness"    to Primary
         fat < 25 -> "Promedio"   to AmberAccent
@@ -1209,7 +2196,7 @@ private fun fatCategory(fat: Double, isMale: Boolean): Pair<String, Color> = if 
     }
 } else {
     when {
-        fat < 14 -> "Esencial"   to Color(0xFF42A5F5)
+        fat < 14 -> "Esencial"   to Secondary
         fat < 21 -> "Atlético"   to GreenAccent
         fat < 25 -> "Fitness"    to Primary
         fat < 32 -> "Promedio"   to AmberAccent
@@ -1262,25 +2249,26 @@ private fun AiAnalysisSection(
             shape    = RoundedCornerShape(12.dp)
         ) {
             Icon(
-                Icons.Default.Psychology,
+                Icons.Outlined.AutoAwesome,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
-                tint = Color.Black
+                tint = Color.White
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                "Analizar mi progreso",
+                "Ver mi lectura del periodo",
                 fontWeight = FontWeight.Bold,
-                color = Color.Black
+                color = Color.White
             )
         }
 
         // State-driven result
         when (insightState) {
-            is InsightState.Idle    -> { /* nothing */ }
-            is InsightState.Loading -> InsightLoadingCard()
-            is InsightState.Error   -> InsightErrorCard(insightState.message)
-            is InsightState.Success -> InsightResultCards(insightState.insight)
+            is InsightState.Idle          -> { /* nothing */ }
+            is InsightState.Loading       -> InsightLoadingCard()
+            is InsightState.Error         -> InsightErrorCard(insightState.message)
+            is InsightState.NotEnoughData -> InsightNotEnoughDataCard(insightState.message)
+            is InsightState.Success       -> InsightResultCards(insightState.insight)
         }
     }
 }
@@ -1289,7 +2277,8 @@ private fun AiAnalysisSection(
 private fun InsightLoadingCard() {
     GlassCard(
         modifier       = Modifier.fillMaxWidth(),
-        containerColor = Color(0xFF16162A),
+        cornerRadius   = 16.dp,
+        containerColor = SurfaceElevated,
         borderColor    = Primary.copy(alpha = 0.2f)
     ) {
         Row(
@@ -1303,9 +2292,33 @@ private fun InsightLoadingCard() {
             )
             Text(
                 "Analizando tu progreso...",
-                color    = Color(0xFF888888),
+                color    = TextSecondary,
                 fontSize = 13.sp
             )
+        }
+    }
+}
+
+// Falta de datos no es un fallo: se muestra en tono neutro/positivo, nunca en rojo.
+@Composable
+private fun InsightNotEnoughDataCard(message: String) {
+    GlassCard(
+        modifier       = Modifier.fillMaxWidth(),
+        cornerRadius   = 16.dp,
+        containerColor = SurfaceElevated,
+        borderColor    = Primary.copy(alpha = 0.25f)
+    ) {
+        Row(
+            verticalAlignment     = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                Icons.Outlined.AutoAwesome,
+                contentDescription = null,
+                tint     = Primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(message, color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
         }
     }
 }
@@ -1314,6 +2327,7 @@ private fun InsightLoadingCard() {
 private fun InsightErrorCard(message: String) {
     GlassCard(
         modifier       = Modifier.fillMaxWidth(),
+        cornerRadius   = 16.dp,
         containerColor = Color(0xFF1A1010),
         borderColor    = RedAccent.copy(alpha = 0.3f)
     ) {
@@ -1341,10 +2355,10 @@ private fun DailyActivityCard(
 ) {
     val context = LocalContext.current
 
-    GlassCard(modifier = Modifier.fillMaxWidth()) {
+    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, containerColor = SurfaceElevated) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("⌚", fontSize = 18.sp)
+                Icon(Icons.Outlined.Watch, contentDescription = null, tint = Primary, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     "Health Connect",
@@ -1370,7 +2384,7 @@ private fun DailyActivityCard(
                     Text(
                         "Permite el acceso para ver pasos, calorías quemadas, distancia y sueño.",
                         fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = TextSecondary
                     )
                     Spacer(Modifier.height(10.dp))
                     FilledTonalButton(
@@ -1410,7 +2424,7 @@ private fun DailyActivityCard(
                     Text(
                         "Si el botón de arriba no abre ninguna pantalla, usa este segundo botón para ir directamente a los ajustes de Health Connect y conceder los permisos manualmente.",
                         fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                        color = TextMuted
                     )
                 }
 
@@ -1418,7 +2432,7 @@ private fun DailyActivityCard(
                     Text(
                         "La app Health Connect no está instalada. Es necesaria para leer pasos, calorías y sueño.",
                         fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = TextSecondary
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -1434,16 +2448,16 @@ private fun DailyActivityCard(
                         Text(
                             "Sin datos disponibles. Asegúrate de que una app compatible (Samsung Health, Fitbit, Garmin, etc.) esté conectada a Health Connect y tenga datos registrados.",
                             fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = TextSecondary
                         )
                     } else {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            ActivityMetricChip(Modifier.weight(1f), "👟", "Pasos",
+                            ActivityMetricChip(Modifier.weight(1f), Icons.Outlined.DirectionsWalk, "Pasos",
                                 data.stepsToday?.let { "%,d".format(it) } ?: "—")
-                            ActivityMetricChip(Modifier.weight(1f), "🔥", "Kcal activas",
+                            ActivityMetricChip(Modifier.weight(1f), Icons.Outlined.LocalFireDepartment, "Kcal activas",
                                 data.activeKcalToday?.let { "%.0f".format(it) } ?: "—")
                         }
                         Spacer(Modifier.height(8.dp))
@@ -1451,9 +2465,9 @@ private fun DailyActivityCard(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            ActivityMetricChip(Modifier.weight(1f), "📏", "Distancia",
+                            ActivityMetricChip(Modifier.weight(1f), Icons.Outlined.Straighten, "Distancia",
                                 data.distanceKmToday?.let { "${"%.1f".format(it)} km" } ?: "—")
-                            ActivityMetricChip(Modifier.weight(1f), "😴", "Sueño anoche",
+                            ActivityMetricChip(Modifier.weight(1f), Icons.Outlined.Bedtime, "Sueño anoche",
                                 data.sleepLastNightMinutes?.let {
                                     val h = it / 60; val m = it % 60
                                     if (m == 0) "${h}h" else "${h}h ${m}min"
@@ -1469,21 +2483,21 @@ private fun DailyActivityCard(
 }
 
 @Composable
-private fun ActivityMetricChip(modifier: Modifier, emoji: String, label: String, value: String) {
+private fun ActivityMetricChip(modifier: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, value: String) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        color = Surface.copy(alpha = 0.5f)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(emoji, fontSize = 20.sp)
+            Icon(icon, contentDescription = null, tint = Primary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.height(4.dp))
             Text(value, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface)
-            Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                color = TextPrimary)
+            Text(label, fontSize = 11.sp, color = TextSecondary)
         }
     }
 }
@@ -1494,17 +2508,18 @@ private fun InsightResultCards(insight: com.gcordero.gymtracker.domain.model.Pro
         // General summary banner
         GlassCard(
             modifier       = Modifier.fillMaxWidth(),
-            containerColor = Color(0xFF1A1A2E),
+            cornerRadius   = 16.dp,
+            containerColor = SurfaceElevated,
             borderColor    = Primary.copy(alpha = 0.25f)
         ) {
             Row(
                 verticalAlignment     = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("✨", fontSize = 16.sp)
+                Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = Primary, modifier = Modifier.size(16.dp))
                 Text(
                     insight.resumenGeneral,
-                    color      = Color(0xFFCCCCCC),
+                    color      = TextSecondary,
                     fontSize   = 13.sp,
                     lineHeight = 19.sp
                 )
@@ -1520,17 +2535,18 @@ private fun InsightResultCards(insight: com.gcordero.gymtracker.domain.model.Pro
 
 @Composable
 private fun InsightCategoryCard(category: com.gcordero.gymtracker.domain.model.InsightCategory) {
-    val (emoji, accentColor) = when (category.titulo) {
-        "Cuerpo"        -> "🏋️" to Primary
-        "Alimentación"  -> "🥗" to GreenAccent
-        "Entrenamiento" -> "💪" to AmberAccent
-        else            -> "📊" to Color(0xFF888888)
+    val (icon, accentColor) = when (category.titulo) {
+        "Cuerpo"        -> Icons.Outlined.MonitorWeight to Primary
+        "Alimentación"  -> Icons.Outlined.Restaurant to GreenAccent
+        "Entrenamiento" -> Icons.Filled.FitnessCenter to AmberAccent
+        else            -> Icons.Outlined.BarChart to TextSecondary
     }
 
     GlassCard(
         modifier       = Modifier.fillMaxWidth(),
         padding        = 16.dp,
-        containerColor = Color(0xFF13131F),
+        cornerRadius   = 16.dp,
+        containerColor = Surface,
         borderColor    = accentColor.copy(alpha = 0.2f)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1545,19 +2561,19 @@ private fun InsightCategoryCard(category: com.gcordero.gymtracker.domain.model.I
                         .height(20.dp)
                         .background(accentColor, RoundedCornerShape(2.dp))
                 )
-                Text(emoji, fontSize = 16.sp)
+                Icon(icon, contentDescription = null, tint = accentColor, modifier = Modifier.size(16.dp))
                 Text(
                     category.titulo,
                     fontWeight = FontWeight.Bold,
                     fontSize   = 14.sp,
-                    color      = Color.White
+                    color      = TextPrimary
                 )
             }
 
             // Summary paragraph
             Text(
                 category.resumen,
-                color      = Color(0xFFAAAAAA),
+                color      = TextSecondary,
                 fontSize   = 12.sp,
                 lineHeight = 18.sp
             )
@@ -1583,7 +2599,7 @@ private fun InsightCategoryCard(category: com.gcordero.gymtracker.domain.model.I
                             )
                             Text(
                                 action.texto,
-                                color      = Color(0xFF999999),
+                                color      = TextSecondary,
                                 fontSize   = 11.sp,
                                 lineHeight = 16.sp
                             )
@@ -1610,18 +2626,16 @@ private fun ProfileSetupDialog(
     var ageText    by remember { mutableStateOf(if (currentAge > 0)      "$currentAge"      else "") }
     var isMale     by remember { mutableStateOf(currentIsMale) }
 
-    var seedStatus by remember { mutableStateOf("idle") }
-    val scope = rememberCoroutineScope()
-
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Tu Perfil") },
+        containerColor = SurfaceModal,
+        title = { Text("Tu Perfil", color = TextPrimary, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(
                     "Necesitamos estos datos para calcular tu BMR y recomendaciones de macros.",
                     fontSize = 12.sp,
-                    color = Color(0xFF888888),
+                    color = TextSecondary,
                     lineHeight = 16.sp
                 )
                 OutlinedTextField(
@@ -1631,7 +2645,7 @@ private fun ProfileSetupDialog(
                     placeholder = { Text("Ej: 175") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary)
+                    colors = dialogFieldColors()
                 )
                 OutlinedTextField(
                     value = ageText,
@@ -1640,7 +2654,7 @@ private fun ProfileSetupDialog(
                     placeholder = { Text("Ej: 28") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary)
+                    colors = dialogFieldColors()
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(true to "♂  Hombre", false to "♀  Mujer").forEach { (male, label) ->
@@ -1656,48 +2670,11 @@ private fun ProfileSetupDialog(
                                 textAlign = TextAlign.Center,
                                 fontSize = 13.sp,
                                 fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
-                                color = if (sel) Primary else Color(0xFF888888),
+                                color = if (sel) Primary else TextSecondary,
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
                             )
                         }
                     }
-                }
-
-                HorizontalDivider(color = Color.White.copy(alpha = 0.07f))
-                Text(
-                    "HERRAMIENTAS",
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF555555),
-                    letterSpacing = 1.5.sp
-                )
-
-                val (seedLabel, seedColor, seedEnabled) = when (seedStatus) {
-                    "loading" -> Triple("Poblando catálogo...", Color(0xFF888888), false)
-                    "ok"      -> Triple("✓ Catálogo listo", GreenAccent, false)
-                    "error"   -> Triple("⚠️ Error — reintentar", RedAccent, true)
-                    else      -> Triple("🏋️  Poblar catálogo de ejercicios", Primary, true)
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        scope.launch {
-                            seedStatus = "loading"
-                            val result = ExerciseCatalogSeeder.seedIfEmpty(ExerciseCatalogRepository())
-                            seedStatus = if (result.isSuccess) "ok" else "error"
-                        }
-                    },
-                    enabled = seedEnabled,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, seedColor.copy(alpha = 0.4f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = seedColor)
-                ) {
-                    if (seedStatus == "loading") {
-                        CircularProgressIndicator(modifier = Modifier.size(14.dp), color = seedColor, strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(seedLabel, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 }
             }
         },
@@ -1711,10 +2688,10 @@ private fun ProfileSetupDialog(
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Primary)
-            ) { Text("Guardar", color = Color.Black) }
+            ) { Text("Guardar", color = Color.White, fontWeight = FontWeight.Bold) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Omitir") }
+            TextButton(onClick = onDismiss) { Text("Omitir", color = TextSecondary) }
         }
     )
 }
@@ -1761,14 +2738,15 @@ private fun MetricFormDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        containerColor = SurfaceModal,
+        title = { Text(title, color = TextPrimary, fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(scrollState),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (subtitle != null) {
-                    Text(subtitle, fontSize = 12.sp, color = Color(0xFF888888))
+                    Text(subtitle, fontSize = 12.sp, color = TextSecondary)
                 }
 
                 // ── Composición corporal ──────────────────────────────────
@@ -1822,10 +2800,10 @@ private fun MetricFormDialog(
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Primary)
-            ) { Text("Guardar", color = Color.Black) }
+            ) { Text("Guardar", color = Color.White, fontWeight = FontWeight.Bold) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
+            TextButton(onClick = onDismiss) { Text("Cancelar", color = TextSecondary) }
         }
     )
 }
@@ -1836,7 +2814,7 @@ private fun FormSectionLabel(text: String) {
         text = text,
         fontSize = 9.sp,
         fontWeight = FontWeight.Bold,
-        color = Color(0xFF555555),
+        color = TextMuted,
         letterSpacing = 1.5.sp,
         modifier = Modifier.padding(top = 4.dp)
     )
@@ -1858,9 +2836,15 @@ private fun MetricField(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier       = modifier,
         singleLine     = true,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = Primary,
-            focusedLabelColor  = Primary
-        )
+        colors = dialogFieldColors()
     )
 }
+
+@Composable
+private fun dialogFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = Primary,
+    focusedLabelColor  = Primary,
+    unfocusedBorderColor = TextMuted,
+    unfocusedTextColor = TextPrimary,
+    focusedTextColor = TextPrimary
+)

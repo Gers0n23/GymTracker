@@ -11,9 +11,16 @@ import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.content
 import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 sealed class ImportState {
@@ -48,6 +55,22 @@ class RoutinesViewModel(
         Firebase.ai(backend = GenerativeBackend.googleAI())
             .generativeModel("gemini-2.5-flash-lite")
     }
+
+    /** Número de ejercicios por rutina, para la línea de stats de cada tarjeta en RoutinesScreen. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val exerciseCounts: StateFlow<Map<String, Int>> = _routines
+        .flatMapLatest { list ->
+            if (list.isEmpty()) {
+                flowOf(emptyMap())
+            } else {
+                combine(
+                    list.map { routine ->
+                        exerciseRepository.getExercisesByRoutine(routine.id).map { routine.id to it.size }
+                    }
+                ) { pairs -> pairs.toMap() }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     init {
         loadRoutines()
@@ -155,9 +178,11 @@ class RoutinesViewModel(
                     $json
                 """.trimIndent()
                 val response = geminiModel.generateContent(content { text(prompt) })
-                response.text?.trim() ?: throw Exception("Respuesta vacía de Gemini")
+                response.text?.trim() ?: throw Exception("Respuesta vacía")
             }.onSuccess { _planAnalysisState.value = RoutineAnalysisState.Result(it) }
-             .onFailure { _planAnalysisState.value = RoutineAnalysisState.Error(it.message ?: "Error desconocido") }
+             // El mensaje crudo del SDK no se muestra: filtra detalles del proveedor
+             // y no le dice nada accionable al usuario.
+             .onFailure { _planAnalysisState.value = RoutineAnalysisState.Error("No pudimos revisar tu plan ahora. Intenta de nuevo en un momento.") }
         }
     }
 

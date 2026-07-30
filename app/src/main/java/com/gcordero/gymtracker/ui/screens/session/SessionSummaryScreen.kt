@@ -9,11 +9,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -22,15 +27,24 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gcordero.gymtracker.domain.model.SetRecord
 import com.gcordero.gymtracker.domain.model.WorkoutSession
 import com.gcordero.gymtracker.ui.components.GlassCard
+import com.gcordero.gymtracker.ui.components.GradientHeroCard
 import android.content.Context
 import androidx.compose.ui.platform.LocalContext
 import com.google.firebase.auth.FirebaseAuth
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.gcordero.gymtracker.ui.theme.AmberAccent
 import com.gcordero.gymtracker.ui.theme.GlassBorder
 import com.gcordero.gymtracker.ui.theme.Primary
+import com.gcordero.gymtracker.ui.theme.PrimaryLight
+import com.gcordero.gymtracker.ui.theme.RedAccent
 import com.gcordero.gymtracker.ui.theme.Secondary
+import com.gcordero.gymtracker.ui.theme.SpaceGrotesk
+import com.gcordero.gymtracker.ui.theme.Surface
+import com.gcordero.gymtracker.ui.theme.TextMuted
+import com.gcordero.gymtracker.ui.theme.TextPrimary
+import com.gcordero.gymtracker.ui.theme.TextSecondary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,11 +80,18 @@ fun SessionSummaryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (showResults) "Detalle de Sesión" else "Resumen de Sesión", fontWeight = FontWeight.Bold) },
+                title = {
+                    Text(
+                        if (showResults) "Detalle de Sesión" else "Resumen de Sesión",
+                        fontFamily = SpaceGrotesk,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+                },
                 navigationIcon = {
                     if (showResults) {
                         IconButton(onClick = { showResults = false }) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = null, tint = Primary)
+                            Icon(Icons.Default.ArrowBack, contentDescription = null, tint = PrimaryLight)
                         }
                     }
                 },
@@ -89,32 +110,46 @@ fun SessionSummaryScreen(
         ) {
             if (!showResults) {
                 item {
-                    Text(
-                        text = "¡Buen Trabajo! 🏆",
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                    Text(
-                        text = "Has completado tu sesión de hoy.",
-                        fontSize = 14.sp,
-                        color = Color.Gray
-                    )
+                    GradientHeroCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                            Icon(
+                                Icons.Outlined.EmojiEvents,
+                                contentDescription = null,
+                                tint = AmberAccent,
+                                modifier = Modifier.size(34.dp)
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "¡Buen Trabajo!",
+                                fontFamily = SpaceGrotesk,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "Has completado tu sesión de hoy.",
+                                fontSize = 13.sp,
+                                color = TextSecondary
+                            )
+                        }
+                    }
                 }
 
                 item {
                     GlassCard(
                         modifier = Modifier.fillMaxWidth(),
-                        containerColor = MaterialTheme.colorScheme.surface
+                        containerColor = Surface
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceEvenly
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("VOLUMEN TOTAL", fontSize = 11.sp, color = Color.Gray)
+                                Text("VOLUMEN TOTAL", fontSize = 11.sp, color = TextSecondary)
                                 Text(
                                     "${session.totalWeightLifted.toInt()} kg",
+                                    fontFamily = SpaceGrotesk,
                                     fontSize = 30.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Primary
@@ -125,15 +160,16 @@ fun SessionSummaryScreen(
                                     modifier = Modifier
                                         .height(56.dp)
                                         .width(1.dp)
-                                        .background(Color.White.copy(alpha = 0.1f))
+                                        .background(GlassBorder)
                                 )
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("CALORÍAS", fontSize = 11.sp, color = Color.Gray)
+                                    Text("CALORÍAS", fontSize = 11.sp, color = TextSecondary)
                                     Text(
                                         "${session.caloriesBurned} kcal",
+                                        fontFamily = SpaceGrotesk,
                                         fontSize = 30.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFFFF7043)
+                                        color = AmberAccent
                                     )
                                 }
                             }
@@ -144,7 +180,7 @@ fun SessionSummaryScreen(
                 item {
                     GlassCard(modifier = Modifier.fillMaxWidth()) {
                         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                            Text("Estado de la Sesión", fontWeight = FontWeight.Bold, color = Color.White)
+                            Text("Estado de la Sesión", fontWeight = FontWeight.Bold, color = TextPrimary)
 
                             // RPE
                             Column {
@@ -152,8 +188,8 @@ fun SessionSummaryScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text("Esfuerzo Percibido (RPE)", fontSize = 13.sp, color = Color.Gray)
-                                    Text("${rpe.toInt()}", color = Primary, fontWeight = FontWeight.Bold)
+                                    Text("Esfuerzo Percibido (RPE)", fontSize = 13.sp, color = TextSecondary)
+                                    Text("${rpe.toInt()}", fontFamily = SpaceGrotesk, color = Primary, fontWeight = FontWeight.Bold)
                                 }
                                 Slider(
                                     value = rpe,
@@ -166,8 +202,8 @@ fun SessionSummaryScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text("Muy fácil", fontSize = 9.sp, color = Color.Gray)
-                                    Text("Al límite", fontSize = 9.sp, color = Color.Gray)
+                                    Text("Muy fácil", fontSize = 9.sp, color = TextMuted)
+                                    Text("Al límite", fontSize = 9.sp, color = TextMuted)
                                 }
                             }
 
@@ -177,29 +213,16 @@ fun SessionSummaryScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text("Calidad de Sueño", fontSize = 13.sp, color = Color.Gray)
-                                    Text("$sleepQuality / 5", color = Secondary, fontWeight = FontWeight.Bold)
+                                    Text("Calidad de Sueño", fontSize = 13.sp, color = TextSecondary)
+                                    Text("$sleepQuality / 5", fontFamily = SpaceGrotesk, color = Secondary, fontWeight = FontWeight.Bold)
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     (1..5).forEach { i ->
-                                        Text(
-                                            "😴",
-                                            modifier = Modifier
-                                                .size(40.dp)
-                                                .background(
-                                                    if (sleepQuality >= i) Secondary.copy(alpha = 0.2f)
-                                                    else Color.Transparent,
-                                                    RoundedCornerShape(8.dp)
-                                                )
-                                                .border(
-                                                    1.dp,
-                                                    if (sleepQuality >= i) Secondary else GlassBorder,
-                                                    RoundedCornerShape(8.dp)
-                                                )
-                                                .clickable { sleepQuality = i }
-                                                .wrapContentSize(Alignment.Center),
-                                            fontSize = 22.sp,
-                                            textAlign = TextAlign.Center
+                                        RatingPill(
+                                            icon = Icons.Outlined.Bedtime,
+                                            isFilled = sleepQuality >= i,
+                                            color = Secondary,
+                                            onClick = { sleepQuality = i }
                                         )
                                     }
                                 }
@@ -211,29 +234,16 @@ fun SessionSummaryScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text("Nivel de Energía", fontSize = 13.sp, color = Color.Gray)
-                                    Text("$energyLevel / 5", color = Color(0xFFFFD600), fontWeight = FontWeight.Bold)
+                                    Text("Nivel de Energía", fontSize = 13.sp, color = TextSecondary)
+                                    Text("$energyLevel / 5", fontFamily = SpaceGrotesk, color = AmberAccent, fontWeight = FontWeight.Bold)
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     (1..5).forEach { i ->
-                                        Text(
-                                            "⚡",
-                                            modifier = Modifier
-                                                .size(40.dp)
-                                                .background(
-                                                    if (energyLevel >= i) Color(0xFFFFD600).copy(alpha = 0.15f)
-                                                    else Color.Transparent,
-                                                    RoundedCornerShape(8.dp)
-                                                )
-                                                .border(
-                                                    1.dp,
-                                                    if (energyLevel >= i) Color(0xFFFFD600) else GlassBorder,
-                                                    RoundedCornerShape(8.dp)
-                                                )
-                                                .clickable { energyLevel = i }
-                                                .wrapContentSize(Alignment.Center),
-                                            fontSize = 22.sp,
-                                            textAlign = TextAlign.Center
+                                        RatingPill(
+                                            icon = Icons.Outlined.Bolt,
+                                            isFilled = energyLevel >= i,
+                                            color = AmberAccent,
+                                            onClick = { energyLevel = i }
                                         )
                                     }
                                 }
@@ -251,7 +261,7 @@ fun SessionSummaryScreen(
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Primary)
                     ) {
-                        Text("VER DETALLES Y GUARDAR", fontWeight = FontWeight.Bold, color = Color.Black)
+                        Text("VER DETALLES Y GUARDAR", fontWeight = FontWeight.Bold, color = Color.White)
                     }
                 }
             } else {
@@ -263,9 +273,10 @@ fun SessionSummaryScreen(
                 item {
                     Text(
                         "Detalle de Ejercicios",
+                        fontFamily = SpaceGrotesk,
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp,
-                        color = Color.White,
+                        color = TextPrimary,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -274,13 +285,13 @@ fun SessionSummaryScreen(
                 items(grouped.entries.toList()) { entry ->
                     GlassCard(modifier = Modifier.fillMaxWidth()) {
                         Column {
-                            Text(entry.key, fontWeight = FontWeight.Bold, color = Primary)
+                            Text(entry.key, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, color = Primary)
                             entry.value.forEach { set ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text("Serie ${set.setNumber}", fontSize = 12.sp, color = Color.Gray)
+                                    Text("Serie ${set.setNumber}", fontSize = 12.sp, color = TextSecondary)
                                     when {
                                         // CARDIO: velocidad + inclinación + distancia
                                         set.speedKmh != null -> {
@@ -292,8 +303,9 @@ fun SessionSummaryScreen(
                                             else ""
                                             Text(
                                                 "${set.speedKmh} km/h$inclineText$distText",
+                                                fontFamily = SpaceGrotesk,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color.White
+                                                color = TextPrimary
                                             )
                                             set.durationSeconds?.let { dur ->
                                                 Text(
@@ -307,19 +319,21 @@ fun SessionSummaryScreen(
                                         set.durationSeconds != null -> {
                                             Text(
                                                 formatDuration(set.durationSeconds),
+                                                fontFamily = SpaceGrotesk,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color.White
+                                                color = TextPrimary
                                             )
                                         }
                                         // STRENGTH: peso × reps
                                         else -> {
                                             Text(
                                                 "${set.weight.toInt()} kg × ${set.reps}",
+                                                fontFamily = SpaceGrotesk,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color.White
+                                                color = TextPrimary
                                             )
                                             if (set.rir != null) {
-                                                Text("RIR ${set.rir}", fontSize = 12.sp, color = Secondary)
+                                                Text("RIR ${set.rir}", fontSize = 12.sp, color = AmberAccent)
                                             }
                                         }
                                     }
@@ -342,9 +356,9 @@ fun SessionSummaryScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = Primary)
                     ) {
                         if (isSaving) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.Black)
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.White)
                         } else {
-                            Text("GUARDAR Y FINALIZAR", fontWeight = FontWeight.Bold, color = Color.Black)
+                            Text("GUARDAR Y FINALIZAR", fontWeight = FontWeight.Bold, color = Color.White)
                         }
                     }
                 }
@@ -368,10 +382,10 @@ private fun formatDuration(seconds: Int): String {
 @Composable
 fun PerformanceCard(rpe: Int) {
     val (note, color) = when {
-        rpe >= 9 -> "¡Sesión Intensa! Has dado el máximo hoy. 🔥" to Color(0xFFCF6679)
+        rpe >= 9 -> "¡Sesión Intensa! Has dado el máximo hoy. 🔥" to RedAccent
         rpe >= 7 -> "¡Gran rendimiento! Un entrenamiento muy sólido. 💪" to Primary
         rpe >= 4 -> "Buen trabajo. Mantuviste la constancia. 👍" to Secondary
-        else -> "Sesión de recuperación. Lo importante es no faltar. 🧘" to Color.Gray
+        else -> "Sesión de recuperación. Lo importante es no faltar. 🧘" to TextSecondary
     }
 
     GlassCard(
@@ -384,11 +398,42 @@ fun PerformanceCard(rpe: Int) {
             Spacer(Modifier.height(8.dp))
             Text(
                 text = note,
+                fontFamily = SpaceGrotesk,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
-                color = Color.White,
+                color = TextPrimary,
                 textAlign = TextAlign.Center
             )
         }
+    }
+}
+
+/**
+ * Pill icono+color para calificaciones de 1-5 (sueño, energía), reemplazando
+ * los selectores basados en emoji por el mismo lenguaje icon+color que usa
+ * MuscleRecoveryCard en el Dashboard.
+ */
+@Composable
+private fun RatingPill(
+    icon: ImageVector,
+    isFilled: Boolean,
+    color: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (isFilled) color.copy(alpha = 0.18f) else Color.Transparent)
+            .border(1.dp, if (isFilled) color else GlassBorder, RoundedCornerShape(10.dp))
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (isFilled) color else TextMuted,
+            modifier = Modifier.size(18.dp)
+        )
     }
 }

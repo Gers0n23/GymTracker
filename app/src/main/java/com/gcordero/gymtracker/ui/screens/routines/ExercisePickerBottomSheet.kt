@@ -25,9 +25,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gcordero.gymtracker.domain.model.CatalogExercise
 import com.gcordero.gymtracker.domain.model.ExerciseType
+import com.gcordero.gymtracker.ui.theme.AmberAccent
 import com.gcordero.gymtracker.ui.theme.Glass
 import com.gcordero.gymtracker.ui.theme.GlassBorder
 import com.gcordero.gymtracker.ui.theme.Primary
+import com.gcordero.gymtracker.ui.theme.Secondary
+import com.gcordero.gymtracker.ui.theme.SpaceGrotesk
+import com.gcordero.gymtracker.ui.theme.SurfaceModal
+import com.gcordero.gymtracker.ui.theme.TextMuted
+import com.gcordero.gymtracker.ui.theme.TextPrimary
+import com.gcordero.gymtracker.ui.theme.TextSecondary
 
 /**
  * BottomSheet modal para seleccionar un ejercicio del catálogo global.
@@ -66,7 +73,7 @@ fun ExercisePickerBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF1E1E2E),
+        containerColor = SurfaceModal,
         tonalElevation = 0.dp
     ) {
         if (selectedExercise != null) {
@@ -111,9 +118,10 @@ private fun ExerciseListPanel(
         // Título
         Text(
             "Seleccionar Ejercicio",
+            fontFamily = SpaceGrotesk,
             fontWeight = FontWeight.Bold,
             fontSize = 18.sp,
-            color = Color.White,
+            color = TextPrimary,
             modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp)
         )
 
@@ -121,8 +129,8 @@ private fun ExerciseListPanel(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = onSearchChange,
-            placeholder = { Text("Buscar por nombre, músculo o máquina…", color = Color.Gray, fontSize = 14.sp) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color.Gray) },
+            placeholder = { Text("Buscar por nombre, músculo o máquina…", color = TextMuted, fontSize = 14.sp) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = TextSecondary) },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
@@ -132,8 +140,8 @@ private fun ExerciseListPanel(
                 unfocusedBorderColor = GlassBorder,
                 focusedContainerColor = Glass,
                 unfocusedContainerColor = Glass,
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White
+                focusedTextColor = TextPrimary,
+                unfocusedTextColor = TextPrimary
             ),
             singleLine = true
         )
@@ -159,7 +167,7 @@ private fun ExerciseListPanel(
                 ) {
                     Text(
                         muscle,
-                        color = if (isSelected) Color.Black else Color.White.copy(alpha = 0.8f),
+                        color = if (isSelected) Color.White else TextSecondary,
                         fontSize = 13.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                     )
@@ -175,12 +183,12 @@ private fun ExerciseListPanel(
             }
         } else if (exercises.isEmpty()) {
             Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                Text("No se encontraron ejercicios", color = Color.Gray)
+                Text("No se encontraron ejercicios", color = TextSecondary)
             }
         } else {
             Text(
                 "${exercises.size} ejercicio${if (exercises.size != 1) "s" else ""}",
-                color = Color.Gray,
+                color = TextSecondary,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
             )
@@ -208,9 +216,9 @@ private fun ExerciseCatalogItem(
     onClick: () -> Unit
 ) {
     val typeColor = when (exercise.type) {
-        ExerciseType.CARDIO -> Color(0xFF1565C0)
-        ExerciseType.TIMED -> Color(0xFFF57C00)
-        else -> Primary.copy(alpha = 0.8f)
+        ExerciseType.CARDIO -> Secondary
+        ExerciseType.TIMED -> AmberAccent
+        else -> Primary
     }
     val typeLabel = when (exercise.type) {
         ExerciseType.CARDIO -> "Cardio"
@@ -231,9 +239,10 @@ private fun ExerciseCatalogItem(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 exercise.name,
+                fontFamily = SpaceGrotesk,
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp,
-                color = Color.White,
+                color = TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -244,7 +253,7 @@ private fun ExerciseCatalogItem(
                     if (exercise.equipment.isNotEmpty()) append(" • ${exercise.equipment}")
                 },
                 fontSize = 12.sp,
-                color = Color.Gray,
+                color = TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -279,16 +288,16 @@ private fun ExerciseConfigPanel(
     ) {
         // Header
         Column {
-            Text("Configurar ejercicio", fontSize = 13.sp, color = Color.Gray, letterSpacing = 1.sp)
+            Text("Configurar ejercicio", fontSize = 13.sp, color = TextSecondary, letterSpacing = 1.sp)
             Spacer(Modifier.height(4.dp))
-            Text(exercise.name, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Color.White)
+            Text(exercise.name, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = TextPrimary)
             Text(
                 buildString {
                     append(exercise.muscleGroup)
                     if (exercise.equipment.isNotEmpty()) append(" • ${exercise.equipment}")
                 },
                 fontSize = 13.sp,
-                color = Color.Gray
+                color = TextSecondary
             )
         }
 
@@ -301,8 +310,8 @@ private fun ExerciseConfigPanel(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column {
-                Text("Series objetivo", fontSize = 14.sp, color = Color.White, fontWeight = FontWeight.Medium)
-                Text("Cuántas veces repetirás el ejercicio", fontSize = 12.sp, color = Color.Gray)
+                Text("Series objetivo", fontSize = 14.sp, color = TextPrimary, fontWeight = FontWeight.Medium)
+                Text("Cuántas veces repetirás el ejercicio", fontSize = 12.sp, color = TextSecondary)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 IconButton(onClick = { if (targetSets > 1) targetSets-- }, modifier = Modifier.size(40.dp)) {
@@ -312,7 +321,7 @@ private fun ExerciseConfigPanel(
                     "$targetSets",
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = TextPrimary,
                     modifier = Modifier.width(36.dp),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
@@ -325,14 +334,14 @@ private fun ExerciseConfigPanel(
         // Peso inicial (solo para ejercicios de fuerza)
         if (exercise.type == ExerciseType.STRENGTH) {
             Column {
-                Text("Peso inicial (kg)", fontSize = 14.sp, color = Color.White, fontWeight = FontWeight.Medium)
-                Text("Opcional. Se usará en tu primera sesión con este ejercicio", fontSize = 12.sp, color = Color.Gray)
+                Text("Peso inicial (kg)", fontSize = 14.sp, color = TextPrimary, fontWeight = FontWeight.Medium)
+                Text("Opcional. Se usará en tu primera sesión con este ejercicio", fontSize = 12.sp, color = TextSecondary)
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = initialWeightText,
                     onValueChange = { initialWeightText = it },
-                    placeholder = { Text("0.0", color = Color.Gray) },
-                    suffix = { Text("kg", color = Color.Gray) },
+                    placeholder = { Text("0.0", color = TextMuted) },
+                    suffix = { Text("kg", color = TextSecondary) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -340,8 +349,8 @@ private fun ExerciseConfigPanel(
                         unfocusedBorderColor = GlassBorder,
                         focusedContainerColor = Glass,
                         unfocusedContainerColor = Glass,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
                     ),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true
@@ -357,7 +366,7 @@ private fun ExerciseConfigPanel(
                 onClick = onBack,
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
                 border = androidx.compose.foundation.BorderStroke(1.dp, GlassBorder)
             ) {
                 Text("← Volver")
@@ -370,7 +379,7 @@ private fun ExerciseConfigPanel(
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Primary)
             ) {
-                Text("Añadir a rutina", color = Color.Black, fontWeight = FontWeight.Bold)
+                Text("Añadir a rutina", color = Color.White, fontWeight = FontWeight.Bold)
             }
         }
 

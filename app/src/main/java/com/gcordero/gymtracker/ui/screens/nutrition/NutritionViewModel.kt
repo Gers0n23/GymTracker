@@ -2,14 +2,17 @@ package com.gcordero.gymtracker.ui.screens.nutrition
 
 import android.app.Application
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.gcordero.gymtracker.data.remote.OpenFoodFactsApi
 import com.gcordero.gymtracker.data.repository.NutritionRepository
 import com.gcordero.gymtracker.data.repository.WorkoutRepository
+import com.gcordero.gymtracker.data.widget.NutritionWidgetSync
 import com.gcordero.gymtracker.domain.model.MealType
 import com.gcordero.gymtracker.domain.model.NutritionLog
+import com.gcordero.gymtracker.ui.screens.metrics.ActivityLevel
 import com.gcordero.gymtracker.ui.screens.metrics.BodyMetricsViewModel
 import com.gcordero.gymtracker.ui.screens.metrics.MacroRecommendation
 import com.gcordero.gymtracker.ui.screens.metrics.ScannedMacros
@@ -66,6 +69,11 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
     private val _pendingMealType = MutableStateFlow(MealType.SNACK)
     val pendingMealType: StateFlow<MealType> = _pendingMealType.asStateFlow()
 
+    // Calorías totales por día de los últimos 7 días, para el gráfico "Últimos 7 días".
+    // Índice 0 = hace 6 días … índice 6 = hoy.
+    private val _weeklyCalories = MutableStateFlow(List(7) { 0 })
+    val weeklyCalories: StateFlow<List<Int>> = _weeklyCalories.asStateFlow()
+
     companion object {
         // Visión: gemini-3-flash usa "Agentic Vision" (investigación multi-paso de la
         // imagen) y da mejor estimación de porción a bajo coste ($0.25/$1.50 por M tokens).
@@ -80,6 +88,12 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
             temperature = 0f
             responseMimeType = "application/json"
         }
+
+        private val MACRO_RELEVANT_PREF_KEYS = setOf(
+            "goal", "height_cm", "age", "is_male", "latest_weight_kg", "latest_lean_mass_kg",
+            "activity_level", "macros_is_manual", "macros_override_protein",
+            "macros_override_carbs", "macros_override_fat", "macros_override_calories"
+        )
     }
 
     private val visionModel by lazy {
@@ -92,18 +106,51 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
             .generativeModel(TEXT_MODEL, generationConfig = deterministicJson)
     }
 
+    // El bottom nav navega con saveState/restoreState (ver AppBottomBar), así que este
+    // ViewModel sobrevive al cambiar de pestaña — sin este listener, cambiar el objetivo o
+    // editar macros en Composición Corporal no se reflejaba aquí hasta recrear la pantalla.
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key in MACRO_RELEVANT_PREF_KEYS) recalcGoals()
+    }
+
     init {
+        prefs.registerOnSharedPreferenceChangeListener(prefsListener)
         loadLogs()
         recalcGoals()
         loadCaloriesBurned()
+        loadWeeklyCalories()
         // Pre-warm both models to avoid cold start on first use
         viewModelScope.launch { runCatching { textModel } }
         viewModelScope.launch { runCatching { visionModel } }
     }
 
+    override fun onCleared() {
+        super.onCleared()
+        prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+    }
+
     private fun loadCaloriesBurned() {
         viewModelScope.launch {
             runCatching { _caloriesBurnedToday.value = workoutRepo.getTodayCaloriesBurned(userId) }
+        }
+    }
+
+    /** Suma las calorías registradas cada uno de los últimos 7 días (hoy incluido). */
+    private fun loadWeeklyCalories() {
+        viewModelScope.launch {
+            runCatching {
+                val today = java.util.Calendar.getInstance()
+                val keys = (6 downTo 0).map { daysAgo ->
+                    val c = today.clone() as java.util.Calendar
+                    c.add(java.util.Calendar.DAY_OF_YEAR, -daysAgo)
+                    dateFormatter.format(c.time)
+                }
+                val logsInRange = repo.getLogsForPeriod(userId, keys.first(), keys.last())
+                val caloriesByDate = logsInRange
+                    .groupBy { it.dateKey }
+                    .mapValues { (_, logsOfDay) -> logsOfDay.sumOf { it.calories } }
+                keys.map { caloriesByDate[it] ?: 0 }
+            }.onSuccess { _weeklyCalories.value = it }
         }
     }
 
@@ -116,12 +163,28 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun recalcGoals() {
-        val weightKg = prefs.getFloat("latest_weight_kg", 75f).toDouble()
-        val heightCm = prefs.getInt("height_cm", 175)
-        val age = prefs.getInt("age", 25)
-        val isMale = prefs.getBoolean("is_male", true)
-        val goal = prefs.getString("goal", "muscle") ?: "muscle"
-        val macros = BodyMetricsViewModel.calculateMacros(weightKg, heightCm, age, isMale, goal)
+        // Si el usuario editó sus macros a mano (ej. plan de un nutricionista), esas son las
+        // que rigen los objetivos diarios de esta pantalla — deben ir siempre unidas al cálculo
+        // que se ve en Composición Corporal, nunca desincronizadas.
+        val macros = if (prefs.getBoolean("macros_is_manual", false)) {
+            MacroRecommendation(
+                proteinG = prefs.getInt("macros_override_protein", 0),
+                carbsG   = prefs.getInt("macros_override_carbs", 0),
+                fatG     = prefs.getInt("macros_override_fat", 0),
+                calories = prefs.getInt("macros_override_calories", 0)
+            )
+        } else {
+            val weightKg = prefs.getFloat("latest_weight_kg", 75f).toDouble()
+            val heightCm = prefs.getInt("height_cm", 175)
+            val age = prefs.getInt("age", 25)
+            val isMale = prefs.getBoolean("is_male", true)
+            val goal = prefs.getString("goal", "muscle") ?: "muscle"
+            val leanMassKg = prefs.getFloat("latest_lean_mass_kg", -1f).toDouble().takeIf { it > 0 }
+            val activityMultiplier = ActivityLevel.entries
+                .firstOrNull { it.name == prefs.getString("activity_level", null) }
+                ?.multiplier ?: ActivityLevel.MODERATE.multiplier
+            BodyMetricsViewModel.calculateMacros(weightKg, heightCm, age, isMale, goal, leanMassKg, activityMultiplier)
+        }
         _goals.value = macros
         _fiberGoal.value = (macros.calories / 1000.0 * 14).roundToInt().coerceIn(25, 38)
     }
@@ -256,6 +319,7 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
                 ),
                 dateKey = _selectedDate.value
             )
+            refreshWidget()
         }
     }
 
@@ -276,11 +340,20 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
                     timestamp   = Timestamp.now()
                 )
             )
+            refreshWidget()
         }
     }
 
     fun deleteLog(logId: String) {
-        viewModelScope.launch { repo.deleteLog(logId) }
+        viewModelScope.launch {
+            repo.deleteLog(logId)
+            refreshWidget()
+        }
+    }
+
+    /** Refresca el widget de pantalla principal justo después de un cambio en el día. */
+    private fun refreshWidget() {
+        NutritionWidgetSync.requestImmediate(getApplication())
     }
 
     fun dismissScan() { _scanState.value = ScanState.Idle }

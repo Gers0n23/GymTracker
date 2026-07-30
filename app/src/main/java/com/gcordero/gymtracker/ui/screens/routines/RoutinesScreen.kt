@@ -1,6 +1,8 @@
 package com.gcordero.gymtracker.ui.screens.routines
 
 import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,10 +13,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -23,8 +28,22 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gcordero.gymtracker.domain.model.Routine
 import com.gcordero.gymtracker.ui.components.GlassCard
+import com.gcordero.gymtracker.ui.theme.Background
+import com.gcordero.gymtracker.ui.theme.GlassBorder
 import com.gcordero.gymtracker.ui.theme.Primary
 import com.gcordero.gymtracker.ui.theme.PrimaryDim
+import com.gcordero.gymtracker.ui.theme.PrimaryLight
+import com.gcordero.gymtracker.ui.theme.RedAccent
+import com.gcordero.gymtracker.ui.theme.Secondary
+import com.gcordero.gymtracker.ui.theme.SpaceGrotesk
+import com.gcordero.gymtracker.ui.theme.Surface
+import com.gcordero.gymtracker.ui.theme.SurfaceElevated
+import com.gcordero.gymtracker.ui.theme.SurfaceModal
+import com.gcordero.gymtracker.ui.theme.TextMuted
+import com.gcordero.gymtracker.ui.theme.TextPrimary
+import com.gcordero.gymtracker.ui.theme.TextSecondary
+import java.time.DayOfWeek
+import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -39,6 +58,7 @@ fun RoutinesScreen(
     val importState by viewModel.importState.collectAsState()
     val planAnalysisState by viewModel.planAnalysisState.collectAsState()
     val exportAllText by viewModel.exportAllText.collectAsState()
+    val exerciseCounts by viewModel.exerciseCounts.collectAsState()
 
     var showAddDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
@@ -101,72 +121,24 @@ fun RoutinesScreen(
         }
     }
 
+    val categoryCount = allPlans.count { it.isNotEmpty() }
+
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        "Mis Rutinas",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Primary
-                    )
-                },
-                actions = {
-                    if (sortedRoutines.isNotEmpty()) {
-                        IconButton(
-                            onClick = { viewModel.analyzeWeeklyPlan(effectivePlan) },
-                            enabled = canRunPlanAction
-                        ) {
-                            Icon(
-                                Icons.Default.AutoAwesome,
-                                contentDescription = "Analizar plan semanal con IA",
-                                tint = Primary.copy(alpha = if (canRunPlanAction) 0.9f else 0.3f)
-                            )
-                        }
-                        IconButton(
-                            onClick = { viewModel.prepareExportAll(effectivePlan) },
-                            enabled = canRunPlanAction
-                        ) {
-                            Icon(
-                                Icons.Default.Upload,
-                                contentDescription = "Exportar plan semanal",
-                                tint = Primary.copy(alpha = if (canRunPlanAction) 0.8f else 0.3f)
-                            )
-                        }
-                    }
-                    IconButton(onClick = { showImportDialog = true }) {
-                        Icon(
-                            Icons.Default.Download,
-                            contentDescription = "Importar rutina",
-                            tint = Primary.copy(alpha = 0.8f)
-                        )
-                    }
-                    FilledTonalButton(
-                        onClick = { showAddDialog = true },
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = PrimaryDim,
-                            contentColor = Primary
-                        ),
-                        modifier = Modifier.padding(end = 12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.Add,
-                            contentDescription = "Añadir rutina",
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("Nueva", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-            )
-        },
         bottomBar = bottomBar,
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = Background
     ) { padding ->
-        Box(modifier = Modifier.padding(padding).fillMaxSize()) {
+        Column(modifier = Modifier.padding(padding).fillMaxSize()) {
+            RoutinesHeader(
+                routineCount = sortedRoutines.size,
+                categoryCount = categoryCount,
+                hasRoutines = sortedRoutines.isNotEmpty(),
+                canRunPlanAction = canRunPlanAction,
+                onAnalyze = { viewModel.analyzeWeeklyPlan(effectivePlan) },
+                onExport = { viewModel.prepareExportAll(effectivePlan) },
+                onImport = { showImportDialog = true },
+                onAdd = { showAddDialog = true }
+            )
+            Box(modifier = Modifier.fillMaxSize()) {
             if (isLoading) {
                 CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center),
@@ -178,8 +150,8 @@ fun RoutinesScreen(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text("No tienes rutinas aún", color = Color.Gray)
-                    Text("¡Crea tu primera rutina para empezar!", color = Color.Gray, fontSize = 14.sp)
+                    Text("No tienes rutinas aún", color = TextSecondary)
+                    Text("¡Crea tu primera rutina para empezar!", color = TextMuted, fontSize = 14.sp)
                 }
             } else {
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -214,6 +186,7 @@ fun RoutinesScreen(
                                     items(routinesInPlan, key = { it.id }) { routine ->
                                         RoutineItem(
                                             routine = routine,
+                                            exerciseCount = exerciseCounts[routine.id],
                                             onClick = { onRoutineClick(routine.id) },
                                             onEdit = { routineToEdit = it },
                                             onDelete = { routineToDelete = it }
@@ -225,6 +198,7 @@ fun RoutinesScreen(
                             items(visibleRoutines, key = { it.id }) { routine ->
                                 RoutineItem(
                                     routine = routine,
+                                    exerciseCount = exerciseCounts[routine.id],
                                     onClick = { onRoutineClick(routine.id) },
                                     onEdit = { routineToEdit = it },
                                     onDelete = { routineToDelete = it }
@@ -233,6 +207,7 @@ fun RoutinesScreen(
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -277,8 +252,8 @@ fun RoutinesScreen(
     if (routineToDelete != null) {
         AlertDialog(
             onDismissRequest = { routineToDelete = null },
-            title = { Text("¿Eliminar Rutina?") },
-            text = { Text("¿Estás seguro de que quieres eliminar '${routineToDelete?.name}'? Esta acción no se puede deshacer.") },
+            title = { Text("¿Eliminar Rutina?", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text("¿Estás seguro de que quieres eliminar '${routineToDelete?.name}'? Esta acción no se puede deshacer.", color = TextSecondary) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -286,18 +261,19 @@ fun RoutinesScreen(
                         routineToDelete = null
                     }
                 ) {
-                    Text("Eliminar", color = Color.Red)
+                    Text("Eliminar", color = RedAccent, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { routineToDelete = null }) {
-                    Text("Cancelar")
+                    Text("Cancelar", color = PrimaryLight)
                 }
-            }
+            },
+            containerColor = SurfaceModal
         )
     }
 
-    // Plan analysis dialog
+    // Diálogo de revisión del plan semanal
     if (planAnalysisState !is RoutineAnalysisState.Idle) {
         AlertDialog(
             onDismissRequest = { if (planAnalysisState !is RoutineAnalysisState.Loading) viewModel.dismissPlanAnalysis() },
@@ -307,7 +283,7 @@ fun RoutinesScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Primary, modifier = Modifier.size(20.dp))
-                    Text("Análisis del Plan Semanal")
+                    Text("Revisión de tu plan semanal", color = TextPrimary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
             },
             text = {
@@ -318,7 +294,7 @@ fun RoutinesScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Primary, strokeWidth = 2.dp)
-                            Text("Gemini está analizando tu plan semanal...", fontSize = 14.sp, color = Color.Gray)
+                            Text("Revisando tu plan semanal…", fontSize = 14.sp, color = TextSecondary)
                         }
                     }
                     is RoutineAnalysisState.Result -> {
@@ -326,11 +302,12 @@ fun RoutinesScreen(
                             text = state.text,
                             fontSize = 13.sp,
                             lineHeight = 20.sp,
+                            color = TextSecondary,
                             modifier = Modifier.verticalScroll(rememberScrollState())
                         )
                     }
                     is RoutineAnalysisState.Error -> {
-                        Text(state.message, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                        Text(state.message, color = RedAccent, fontSize = 13.sp)
                     }
                     else -> {}
                 }
@@ -338,11 +315,118 @@ fun RoutinesScreen(
             confirmButton = {
                 if (planAnalysisState !is RoutineAnalysisState.Loading) {
                     TextButton(onClick = { viewModel.dismissPlanAnalysis() }) {
-                        Text("Cerrar")
+                        Text("Cerrar", color = PrimaryLight)
                     }
                 }
-            }
+            },
+            containerColor = SurfaceModal
         )
+    }
+}
+
+// Título grande + fila de acciones, replicando .rt-title/.rt-sub + .icon-group/.btn-new
+// del mockup — vive en el contenido scrolleable (no en un TopAppBar comprimido) para
+// tener el mismo espacio de respiro que en la exploración.
+@Composable
+private fun RoutinesHeader(
+    routineCount: Int,
+    categoryCount: Int,
+    hasRoutines: Boolean,
+    canRunPlanAction: Boolean,
+    onAnalyze: () -> Unit,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
+    onAdd: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(top = 18.dp, bottom = 6.dp)
+    ) {
+        Text(
+            "Mis Rutinas",
+            fontFamily = SpaceGrotesk,
+            fontSize = 23.sp,
+            fontWeight = FontWeight.Bold,
+            color = TextPrimary
+        )
+        if (hasRoutines) {
+            val plansLabel = if (categoryCount > 0) " · $categoryCount categoría${if (categoryCount != 1) "s" else ""}" else ""
+            Text(
+                "$routineCount rutina${if (routineCount != 1) "s" else ""}$plansLabel",
+                fontSize = 12.sp,
+                color = TextSecondary,
+                modifier = Modifier.padding(top = 3.dp)
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (hasRoutines) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0x0DFFFFFF))
+                        .padding(3.dp)
+                ) {
+                    HeaderIconTile(
+                        icon = Icons.Outlined.AutoAwesome,
+                        contentDescription = "Revisar plan semanal",
+                        tint = PrimaryLight.copy(alpha = if (canRunPlanAction) 0.9f else 0.3f),
+                        onClick = onAnalyze,
+                        enabled = canRunPlanAction
+                    )
+                    HeaderIconTile(
+                        icon = Icons.Outlined.Upload,
+                        contentDescription = "Exportar plan semanal",
+                        tint = TextSecondary.copy(alpha = if (canRunPlanAction) 1f else 0.4f),
+                        onClick = onExport,
+                        enabled = canRunPlanAction
+                    )
+                    HeaderIconTile(
+                        icon = Icons.Outlined.Download,
+                        contentDescription = "Importar rutina",
+                        tint = TextSecondary,
+                        onClick = onImport
+                    )
+                }
+                Spacer(Modifier.width(9.dp))
+            }
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF7276F3), Color(0xFF5457E0))))
+                    .clickable(onClick = onAdd)
+                    .padding(horizontal = 15.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Añadir rutina", tint = Color.White, modifier = Modifier.size(15.dp))
+                Text("Nueva", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeaderIconTile(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    tint: Color,
+    onClick: () -> Unit,
+    enabled: Boolean = true
+) {
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(14.dp))
     }
 }
 
@@ -357,31 +441,35 @@ private fun ImportRoutineDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Importar Rutina") },
+        title = { Text("Importar Rutina", color = TextPrimary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     "Pega aquí el mensaje de rutina que alguien te compartió:",
                     fontSize = 13.sp,
-                    color = Color.Gray
+                    color = TextSecondary
                 )
                 OutlinedTextField(
                     value = pastedText,
                     onValueChange = { pastedText = it },
-                    placeholder = { Text("Pega el texto aquí…", fontSize = 13.sp) },
+                    placeholder = { Text("Pega el texto aquí…", fontSize = 13.sp, color = TextMuted) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(140.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Primary,
-                        focusedLabelColor = Primary
+                        focusedLabelColor = Primary,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary,
+                        unfocusedBorderColor = GlassBorder
                     ),
                     maxLines = 8
                 )
                 if (importState is ImportState.Error) {
                     Text(
                         text = importState.message,
-                        color = MaterialTheme.colorScheme.error,
+                        color = RedAccent,
                         fontSize = 12.sp
                     )
                 }
@@ -401,14 +489,15 @@ private fun ImportRoutineDialog(
                 enabled = pastedText.isNotBlank() && importState !is ImportState.Success,
                 colors = ButtonDefaults.buttonColors(containerColor = Primary)
             ) {
-                Text("Importar", color = Color.Black)
+                Text("Importar", color = Color.White)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancelar")
+                Text("Cancelar", color = PrimaryLight)
             }
-        }
+        },
+        containerColor = SurfaceModal
     )
 }
 
@@ -422,8 +511,10 @@ private fun PlanFilterRow(
     onSelect: (String?) -> Unit
 ) {
     val chipColors = FilterChipDefaults.filterChipColors(
+        containerColor = Surface,
+        labelColor = TextSecondary,
         selectedContainerColor = PrimaryDim,
-        selectedLabelColor = Primary
+        selectedLabelColor = PrimaryLight
     )
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
@@ -434,7 +525,13 @@ private fun PlanFilterRow(
                 selected = selectedPlan == null,
                 onClick = { onSelect(null) },
                 label = { Text("Todas", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) },
-                colors = chipColors
+                colors = chipColors,
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = selectedPlan == null,
+                    borderColor = GlassBorder,
+                    selectedBorderColor = Color.Transparent
+                )
             )
         }
         items(plans, key = { "chip_$it" }) { plan ->
@@ -444,7 +541,13 @@ private fun PlanFilterRow(
                 label = {
                     Text(planLabel(plan), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 },
-                colors = chipColors
+                colors = chipColors,
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = selectedPlan == plan,
+                    borderColor = GlassBorder,
+                    selectedBorderColor = Color.Transparent
+                )
             )
         }
     }
@@ -457,40 +560,52 @@ private fun PlanSectionHeader(
     collapsed: Boolean,
     onToggle: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onToggle)
-            .padding(vertical = 6.dp, horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Icon(
-            imageVector = Icons.Default.Folder,
-            contentDescription = null,
-            tint = Primary.copy(alpha = 0.8f),
-            modifier = Modifier.size(16.dp)
-        )
-        Text(
-            text = planLabel(plan).uppercase(),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = Primary,
-            letterSpacing = 1.sp
-        )
-        Text(
-            text = "($count)",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            color = Color(0xFF888888)
-        )
-        Spacer(Modifier.weight(1f))
-        Icon(
-            imageVector = if (collapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
-            contentDescription = if (collapsed) "Expandir" else "Colapsar",
-            tint = Color(0xFF888888),
-            modifier = Modifier.size(20.dp)
-        )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .padding(vertical = 8.dp, horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(PrimaryDim),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Folder,
+                    contentDescription = null,
+                    tint = PrimaryLight,
+                    modifier = Modifier.size(12.dp)
+                )
+            }
+            Text(
+                text = planLabel(plan).uppercase(),
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = PrimaryLight,
+                letterSpacing = 1.sp
+            )
+            Text(
+                text = "($count)",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = TextSecondary
+            )
+            Spacer(Modifier.weight(1f))
+            Icon(
+                imageVector = if (collapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+                contentDescription = if (collapsed) "Expandir" else "Colapsar",
+                tint = TextSecondary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        HorizontalDivider(color = GlassBorder, thickness = 1.dp)
+        Spacer(Modifier.height(4.dp))
     }
 }
 
@@ -508,125 +623,150 @@ private fun dayOfWeekLabel(day: Int): String = when (day) {
 @Composable
 fun RoutineItem(
     routine: Routine,
+    exerciseCount: Int?,
     onClick: () -> Unit,
     onEdit: (Routine) -> Unit,
     onDelete: (Routine) -> Unit
 ) {
     var showMenu by remember { mutableStateOf(false) }
     val dayLabel = routine.daysOfWeek.firstOrNull()?.let { dayOfWeekLabel(it) } ?: ""
+    val isToday = remember(routine.daysOfWeek) {
+        val todayIso = LocalDate.now().dayOfWeek.let { if (it == DayOfWeek.SUNDAY) 7 else it.value }
+        routine.daysOfWeek.contains(todayIso)
+    }
 
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        padding = 12.dp,
-        containerColor = Color(0xFF16162A),
-        borderColor = Primary.copy(alpha = 0.22f),
+        padding = 16.dp,
+        cornerRadius = 18.dp,
+        containerColor = if (isToday) SurfaceElevated else Surface,
+        borderColor = if (isToday) Primary.copy(alpha = 0.35f) else GlassBorder,
         onClick = onClick
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+        Column {
+            // Fila superior: día · hoy + menú
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Chip de día de la semana
                 if (dayLabel.isNotEmpty()) {
-                    Surface(
-                        color = PrimaryDim,
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = dayLabel.uppercase(),
-                            fontSize = 9.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Primary,
-                            letterSpacing = 1.sp,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            color = PrimaryLight,
+                            letterSpacing = 1.2.sp
+                        )
+                        if (isToday) {
+                            Text(
+                                text = " · HOY",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Secondary,
+                                letterSpacing = 1.2.sp
+                            )
+                        }
+                    }
+                } else {
+                    Spacer(Modifier.width(1.dp))
+                }
+                Box {
+                    IconButton(
+                        onClick = { showMenu = true },
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "Opciones",
+                            tint = TextMuted,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
-                }
-
-                // Nombre de la rutina
-                Text(
-                    text = routine.name,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 2,
-                    lineHeight = 20.sp
-                )
-
-                // Descripción
-                if (routine.description.isNotEmpty()) {
-                    Text(
-                        text = routine.description,
-                        fontSize = 12.sp,
-                        color = Color(0xFFAAAAAA),
-                        maxLines = 1
-                    )
-                }
-
-                // Chips de grupos musculares
-                if (routine.muscleGroups.isNotEmpty()) {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(top = 2.dp)
+                    DropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false },
+                        containerColor = SurfaceModal
                     ) {
-                        items(routine.muscleGroups) { group ->
-                            Surface(
-                                color = Color.White.copy(alpha = 0.07f),
-                                shape = RoundedCornerShape(5.dp)
-                            ) {
-                                Text(
-                                    text = group,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color(0xFFCCCCCC),
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                                )
+                        DropdownMenuItem(
+                            text = { Text("Editar", color = TextPrimary) },
+                            leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null, tint = TextSecondary) },
+                            onClick = {
+                                showMenu = false
+                                onEdit(routine)
                             }
-                        }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Eliminar", color = RedAccent) },
+                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = RedAccent) },
+                            onClick = {
+                                showMenu = false
+                                onDelete(routine)
+                            }
+                        )
                     }
                 }
             }
 
-            Box {
-                IconButton(
-                    onClick = { showMenu = true },
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = "Opciones",
-                        tint = Color(0xFF666666),
-                        modifier = Modifier.size(18.dp)
+            Spacer(Modifier.height(7.dp))
+
+            // Nombre de la rutina
+            Text(
+                text = routine.name,
+                fontFamily = SpaceGrotesk,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextPrimary,
+                maxLines = 2,
+                lineHeight = 20.sp
+            )
+
+            // Subtítulo: una sola línea con los grupos musculares (o descripción si no hay grupos)
+            val subtitle = if (routine.muscleGroups.isNotEmpty()) {
+                routine.muscleGroups.joinToString(" · ")
+            } else {
+                routine.description
+            }
+            if (subtitle.isNotEmpty()) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = subtitle,
+                    fontSize = 12.sp,
+                    color = TextSecondary,
+                    maxLines = 1
+                )
+            }
+
+            // Línea de stats con ícono, como .rstats/.rstat del mockup
+            if (exerciseCount != null && exerciseCount > 0) {
+                Spacer(Modifier.height(11.dp))
+                val estimatedMin = (exerciseCount * 7).coerceAtLeast(30)
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    RoutineStat(
+                        icon = Icons.Outlined.FitnessCenter,
+                        text = "$exerciseCount ejercicio${if (exerciseCount != 1) "s" else ""}",
+                        tint = PrimaryLight
                     )
-                }
-                DropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Editar") },
-                        leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
-                        onClick = {
-                            showMenu = false
-                            onEdit(routine)
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Eliminar", color = Color.Red) },
-                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = Color.Red) },
-                        onClick = {
-                            showMenu = false
-                            onDelete(routine)
-                        }
+                    RoutineStat(
+                        icon = Icons.Outlined.Schedule,
+                        text = "~$estimatedMin min",
+                        tint = Secondary
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RoutineStat(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, tint: Color) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(13.dp))
+        Text(text, fontSize = 11.5.sp, color = TextSecondary, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -658,8 +798,10 @@ private fun PlanInputField(
                         onClick = { onPlanChange(suggestion) },
                         label = { Text(suggestion, fontSize = 12.sp) },
                         colors = FilterChipDefaults.filterChipColors(
+                            containerColor = Surface,
+                            labelColor = TextSecondary,
                             selectedContainerColor = PrimaryDim,
-                            selectedLabelColor = Primary
+                            selectedLabelColor = PrimaryLight
                         )
                     )
                 }
@@ -683,7 +825,7 @@ fun AddRoutineDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nueva Rutina") },
+        title = { Text("Nueva Rutina", color = TextPrimary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -741,14 +883,15 @@ fun AddRoutineDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Primary)
             ) {
-                Text("Crear", color = Color.Black)
+                Text("Crear", color = Color.White)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancelar")
+                Text("Cancelar", color = PrimaryLight)
             }
-        }
+        },
+        containerColor = SurfaceModal
     )
 }
 
@@ -767,7 +910,7 @@ private fun EditRoutineDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Editar Rutina") },
+        title = { Text("Editar Rutina", color = TextPrimary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -825,13 +968,14 @@ private fun EditRoutineDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Primary)
             ) {
-                Text("Guardar", color = Color.Black)
+                Text("Guardar", color = Color.White)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancelar")
+                Text("Cancelar", color = PrimaryLight)
             }
-        }
+        },
+        containerColor = SurfaceModal
     )
 }

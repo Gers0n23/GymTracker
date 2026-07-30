@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -21,7 +22,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
 import android.net.Uri
@@ -30,8 +33,24 @@ import androidx.compose.ui.layout.ContentScale
 import com.gcordero.gymtracker.domain.model.Exercise
 import com.gcordero.gymtracker.domain.model.ExerciseType
 import com.gcordero.gymtracker.ui.components.GlassCard
+import com.gcordero.gymtracker.ui.theme.AmberAccent
+import com.gcordero.gymtracker.ui.theme.Background
+import com.gcordero.gymtracker.ui.theme.GlassBorder
+import com.gcordero.gymtracker.ui.theme.GreenAccent
 import com.gcordero.gymtracker.ui.theme.Primary
 import com.gcordero.gymtracker.ui.theme.PrimaryDim
+import com.gcordero.gymtracker.ui.theme.PrimaryLight
+import com.gcordero.gymtracker.ui.theme.PrimaryVariant
+import com.gcordero.gymtracker.ui.theme.RedAccent
+import com.gcordero.gymtracker.ui.theme.Secondary
+import com.gcordero.gymtracker.ui.theme.SpaceGrotesk
+import com.gcordero.gymtracker.ui.theme.Surface
+import com.gcordero.gymtracker.ui.theme.SurfaceElevated
+import com.gcordero.gymtracker.ui.theme.SurfaceModal
+import com.gcordero.gymtracker.ui.theme.TextMuted
+import com.gcordero.gymtracker.ui.theme.TextPrimary
+import com.gcordero.gymtracker.ui.theme.TextSecondary
+import com.gcordero.gymtracker.ui.theme.diagonalTexture
 
 private fun dayLabel(days: List<Int>): String {
     val name = when (days.firstOrNull()) {
@@ -78,22 +97,23 @@ fun RoutineDetailScreen(
                         if (day.isNotEmpty()) {
                             Text(
                                 text = day,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Primary.copy(alpha = 0.7f),
-                                letterSpacing = 1.sp
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = PrimaryLight,
+                                letterSpacing = 1.2.sp
                             )
                         }
                         Text(
                             routine?.name ?: "Cargando...",
-                            color = Primary,
+                            fontFamily = SpaceGrotesk,
+                            color = TextPrimary,
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold
                         )
                         if (routine?.description?.isNotEmpty() == true) {
                             Text(
                                 routine?.description ?: "",
-                                color = Color.Gray,
+                                color = TextSecondary,
                                 fontSize = 12.sp,
                                 maxLines = 1
                             )
@@ -102,12 +122,15 @@ fun RoutineDetailScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = Primary)
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = TextSecondary)
                     }
                 },
                 actions = {
                     IconButton(onClick = { showExercisePicker = true }) {
                         Icon(Icons.Default.Add, contentDescription = "Añadir Ejercicio", tint = Primary)
+                    }
+                    IconButton(onClick = { viewModel.analyzeRoutine() }) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = "Revisar esta rutina", tint = Primary)
                     }
                     Box {
                         IconButton(onClick = { showHeaderMenu = true }) {
@@ -115,19 +138,20 @@ fun RoutineDetailScreen(
                         }
                         DropdownMenu(
                             expanded = showHeaderMenu,
-                            onDismissRequest = { showHeaderMenu = false }
+                            onDismissRequest = { showHeaderMenu = false },
+                            containerColor = SurfaceModal
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Editar Rutina") },
-                                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                                text = { Text("Editar Rutina", color = TextPrimary) },
+                                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null, tint = TextSecondary) },
                                 onClick = {
                                     showHeaderMenu = false
                                     showEditRoutineDialog = true
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Exportar / Compartir") },
-                                leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
+                                text = { Text("Exportar / Compartir", color = TextPrimary) },
+                                leadingIcon = { Icon(Icons.Default.Share, contentDescription = null, tint = TextSecondary) },
                                 onClick = {
                                     showHeaderMenu = false
                                     val exportText = viewModel.getExportText()
@@ -141,18 +165,10 @@ fun RoutineDetailScreen(
                                     }
                                 }
                             )
+                            HorizontalDivider(color = GlassBorder)
                             DropdownMenuItem(
-                                text = { Text("Analizar con IA") },
-                                leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Primary) },
-                                onClick = {
-                                    showHeaderMenu = false
-                                    viewModel.analyzeRoutine()
-                                }
-                            )
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text("Eliminar Rutina", color = Color.Red) },
-                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = Color.Red) },
+                                text = { Text("Eliminar Rutina", color = RedAccent) },
+                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = RedAccent) },
                                 onClick = {
                                     showHeaderMenu = false
                                     showDeleteRoutineConfirm = true
@@ -169,7 +185,7 @@ fun RoutineDetailScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.background)
+                        .background(Background)
                         .navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
@@ -179,17 +195,17 @@ fun RoutineDetailScreen(
                             .fillMaxWidth()
                             .height(52.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Primary),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
                     ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.Black)
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White)
                         Spacer(Modifier.width(8.dp))
-                        Text("EMPEZAR ENTRENAMIENTO", fontWeight = FontWeight.Bold, color = Color.Black, fontSize = 14.sp)
+                        Text("EMPEZAR ENTRENAMIENTO", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
                     }
                 }
             }
         },
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = Background
     ) { padding ->
         Box(modifier = Modifier.padding(padding)) {
             if (isLoading) {
@@ -200,10 +216,10 @@ fun RoutineDetailScreen(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Icon(Icons.Default.Info, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(48.dp))
+                    Icon(Icons.Default.Info, contentDescription = null, tint = TextMuted, modifier = Modifier.size(48.dp))
                     Spacer(Modifier.height(16.dp))
-                    Text("No hay ejercicios en esta rutina", color = Color.Gray)
-                    Text("¡Añade uno para empezar!", color = Color.Gray, fontSize = 14.sp)
+                    Text("No hay ejercicios en esta rutina", color = TextSecondary)
+                    Text("¡Añade uno para empezar!", color = TextMuted, fontSize = 14.sp)
                 }
             } else {
                 LazyColumn(
@@ -263,8 +279,8 @@ fun RoutineDetailScreen(
     if (showDeleteRoutineConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteRoutineConfirm = false },
-            title = { Text("¿Eliminar Rutina?") },
-            text = { Text("Esta acción eliminará la rutina '${routine?.name}' definitivamente de Firestore. ¿Continuar?") },
+            title = { Text("¿Eliminar Rutina?", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text("Esta acción eliminará la rutina '${routine?.name}' definitivamente de Firestore. ¿Continuar?", color = TextSecondary) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -272,18 +288,19 @@ fun RoutineDetailScreen(
                         showDeleteRoutineConfirm = false
                     }
                 ) {
-                    Text("Eliminar", color = Color.Red)
+                    Text("Eliminar", color = RedAccent, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteRoutineConfirm = false }) {
-                    Text("Cancelar")
+                    Text("Cancelar", color = PrimaryLight)
                 }
-            }
+            },
+            containerColor = SurfaceModal
         )
     }
 
-    // Gemini analysis dialog
+    // Diálogo de revisión de rutina
     when (val state = analysisState) {
         is RoutineAnalysisState.Loading -> {
             AlertDialog(
@@ -291,11 +308,12 @@ fun RoutineDetailScreen(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Primary, strokeWidth = 2.dp)
-                        Text("Analizando rutina…")
+                        Text("Revisando tu rutina…", color = TextPrimary)
                     }
                 },
-                text = { Text("Gemini está revisando tu rutina. Esto puede tardar unos segundos.", color = Color.Gray, fontSize = 13.sp) },
-                confirmButton = {}
+                text = { Text("Tarda unos segundos.", color = TextSecondary, fontSize = 13.sp) },
+                confirmButton = {},
+                containerColor = SurfaceModal
             )
         }
         is RoutineAnalysisState.Result -> {
@@ -304,7 +322,7 @@ fun RoutineDetailScreen(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Primary, modifier = Modifier.size(20.dp))
-                        Text("Análisis IA", fontWeight = FontWeight.Bold)
+                        Text("Revisión de tu rutina", fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, color = TextPrimary)
                     }
                 },
                 text = {
@@ -313,7 +331,7 @@ fun RoutineDetailScreen(
                             text = state.text,
                             fontSize = 13.sp,
                             lineHeight = 20.sp,
-                            color = Color(0xFFDDDDDD)
+                            color = TextSecondary
                         )
                     }
                 },
@@ -322,19 +340,21 @@ fun RoutineDetailScreen(
                         onClick = { viewModel.dismissAnalysis() },
                         colors = ButtonDefaults.buttonColors(containerColor = Primary)
                     ) {
-                        Text("Cerrar", color = Color.Black)
+                        Text("Cerrar", color = Color.White)
                     }
-                }
+                },
+                containerColor = SurfaceModal
             )
         }
         is RoutineAnalysisState.Error -> {
             AlertDialog(
                 onDismissRequest = { viewModel.dismissAnalysis() },
-                title = { Text("Error al analizar") },
-                text = { Text(state.message, fontSize = 13.sp) },
+                title = { Text("Error al analizar", color = TextPrimary, fontWeight = FontWeight.Bold) },
+                text = { Text(state.message, fontSize = 13.sp, color = TextSecondary) },
                 confirmButton = {
-                    TextButton(onClick = { viewModel.dismissAnalysis() }) { Text("OK") }
-                }
+                    TextButton(onClick = { viewModel.dismissAnalysis() }) { Text("OK", color = PrimaryLight) }
+                },
+                containerColor = SurfaceModal
             )
         }
         else -> {}
@@ -351,11 +371,15 @@ private fun ExerciseItem(
     var showMenu by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
 
+    // Jerarquía visual: el ejercicio expandido/activo lleva acento indigo
+    // (número en gradiente, borde, stat), el resto queda neutro/muted —
+    // ver frame 4 de design-system/explorations/home-redesign-icon-exploration.html.
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         padding = 14.dp,
-        containerColor = Color(0xFF16162A),
-        borderColor = Primary.copy(alpha = 0.22f),
+        cornerRadius = 18.dp,
+        containerColor = if (expanded) SurfaceElevated else Surface,
+        borderColor = if (expanded) Primary.copy(alpha = 0.3f) else GlassBorder,
         onClick = { expanded = !expanded }
     ) {
         Column {
@@ -364,19 +388,22 @@ private fun ExerciseItem(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Badge numérico de orden
-                Surface(
-                    color = PrimaryDim,
-                    shape = CircleShape,
-                    modifier = Modifier.size(30.dp)
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .then(
+                            if (expanded) Modifier.background(Brush.linearGradient(listOf(PrimaryLight, PrimaryVariant)))
+                            else Modifier.background(Color.White.copy(alpha = 0.07f))
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Text(
-                            text = "${index + 1}",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Primary
-                        )
-                    }
+                    Text(
+                        text = "${index + 1}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (expanded) Color.White else TextSecondary
+                    )
                 }
 
                 Spacer(Modifier.width(10.dp))
@@ -388,9 +415,10 @@ private fun ExerciseItem(
                 ) {
                     Text(
                         text = exercise.name,
+                        fontFamily = SpaceGrotesk,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = TextPrimary,
                         maxLines = 2,
                         lineHeight = 19.sp
                     )
@@ -399,15 +427,21 @@ private fun ExerciseItem(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (exercise.muscleGroup.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .background(GreenAccent)
+                            )
                             Text(
                                 text = exercise.muscleGroup,
                                 fontSize = 12.sp,
-                                color = Color(0xFFAAAAAA)
+                                color = TextSecondary
                             )
                         }
                         val (typeLabel, typeColor) = when (exercise.type) {
-                            ExerciseType.TIMED -> "⏱ Tiempo" to Color(0xFFFFB300)
-                            ExerciseType.CARDIO -> "🏃 Cardio" to Color(0xFF42A5F5)
+                            ExerciseType.TIMED -> "⏱ Tiempo" to AmberAccent
+                            ExerciseType.CARDIO -> "🏃 Cardio" to Secondary
                             ExerciseType.STRENGTH -> null to null
                         }
                         if (typeLabel != null && typeColor != null) {
@@ -436,22 +470,22 @@ private fun ExerciseItem(
                 ) {
                     if (exercise.targetSets > 0 && exercise.type != ExerciseType.CARDIO) {
                         Surface(
-                            color = Color.White.copy(alpha = 0.07f),
-                            shape = RoundedCornerShape(7.dp)
+                            color = if (expanded) PrimaryDim else Color.White.copy(alpha = 0.06f),
+                            shape = RoundedCornerShape(9.dp)
                         ) {
                             Text(
                                 text = "${exercise.targetSets}×",
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                fontSize = 11.sp,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF888888)
+                                color = if (expanded) PrimaryLight else TextSecondary
                             )
                         }
                     }
                     Icon(
                         if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                         contentDescription = null,
-                        tint = Color(0xFF555555),
+                        tint = TextMuted,
                         modifier = Modifier.size(18.dp)
                     )
                     Box {
@@ -462,19 +496,19 @@ private fun ExerciseItem(
                             Icon(
                                 Icons.Default.MoreVert,
                                 contentDescription = "Opciones",
-                                tint = Color(0xFF666666),
+                                tint = TextSecondary,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
-                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, containerColor = SurfaceModal) {
                             DropdownMenuItem(
-                                text = { Text("Editar") },
-                                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                                text = { Text("Editar", color = TextPrimary) },
+                                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null, tint = TextSecondary) },
                                 onClick = { showMenu = false; onEdit(exercise) }
                             )
                             DropdownMenuItem(
-                                text = { Text("Eliminar", color = Color.Red) },
-                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = Color.Red) },
+                                text = { Text("Eliminar", color = RedAccent) },
+                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = RedAccent) },
                                 onClick = { showMenu = false; onDelete(exercise) }
                             )
                         }
@@ -487,14 +521,29 @@ private fun ExerciseItem(
                 Column {
                     if (exercise.notes.isNotEmpty()) {
                         Spacer(Modifier.height(10.dp))
-                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
+                        HorizontalDivider(color = GlassBorder)
                         Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = exercise.notes,
-                            fontSize = 12.sp,
-                            color = Color(0xFFAAAAAA),
-                            lineHeight = 17.sp
-                        )
+                        // Lista de indicaciones con puntos de acento, en vez de un
+                        // párrafo plano (ver clases .cue/.cd en la exploración).
+                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            exercise.notes.split("\n").map { it.trim() }.filter { it.isNotEmpty() }.forEach { line ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(top = 6.dp)
+                                            .size(5.dp)
+                                            .clip(CircleShape)
+                                            .background(PrimaryLight)
+                                    )
+                                    Text(
+                                        text = line,
+                                        fontSize = 12.5.sp,
+                                        color = TextSecondary,
+                                        lineHeight = 18.sp
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     if (exercise.mediaUrl.isNotEmpty()) {
@@ -507,10 +556,13 @@ private fun ExerciseItem(
                         }
 
                         Spacer(Modifier.height(14.dp))
-                        Surface(
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(170.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Brush.linearGradient(listOf(Color(0xFF1A1A2E), Color(0xFF0E0E14))))
+                                .diagonalTexture()
                                 .clickable {
                                     try {
                                         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(exercise.mediaUrl))
@@ -518,33 +570,59 @@ private fun ExerciseItem(
                                     } catch (e: Exception) {
                                         // URL inválida
                                     }
-                                },
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color.White.copy(alpha = 0.05f)
-                        ) {
-                            Box {
-                                AsyncImage(
-                                    model = thumbnailUrl,
-                                    contentDescription = "Vista previa",
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Crop
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(Color.Black.copy(alpha = 0.4f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Icon(
-                                            Icons.Default.PlayArrow,
-                                            contentDescription = "Reproducir",
-                                            tint = Primary,
-                                            modifier = Modifier.size(48.dp)
-                                        )
-                                        Text("Toca para reproducir", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                                    }
                                 }
+                        ) {
+                            AsyncImage(
+                                model = thumbnailUrl,
+                                contentDescription = "Vista previa",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                            // Badge superior derecho
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(10.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color.Black.copy(alpha = 0.5f))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text("VIDEO", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                            }
+                            // Botón de reproducción flotante
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .size(52.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.14f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.PlayArrow,
+                                    contentDescription = "Reproducir",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                            // Scrim inferior con caption
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .height(56.dp)
+                                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                contentAlignment = Alignment.BottomStart
+                            ) {
+                                Text(
+                                    "Ver demostración — ${exercise.name}",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFFDDDDDD),
+                                    maxLines = 1
+                                )
                             }
                         }
                     }
@@ -581,7 +659,7 @@ private fun AddExerciseDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nuevo Ejercicio") },
+        title = { Text("Nuevo Ejercicio", color = TextPrimary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 OutlinedTextField(
@@ -589,14 +667,14 @@ private fun AddExerciseDialog(
                     onValueChange = { name = it },
                     label = { Text("Nombre del Ejercicio") },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary)
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary, focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary)
                 )
                 OutlinedTextField(
                     value = muscle,
                     onValueChange = { muscle = it },
                     label = { Text("Grupo Muscular") },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary)
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary, focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary)
                 )
                 OutlinedTextField(
                     value = mediaUrl,
@@ -604,7 +682,7 @@ private fun AddExerciseDialog(
                     label = { Text("URL de Video/Imagen (Opcional)") },
                     placeholder = { Text("https://...") },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary)
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary, focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary)
                 )
                 // Selector de tipo de ejercicio
                 ExerciseTypeSelector(selectedType = selectedType, onTypeSelected = { selectedType = it })
@@ -615,20 +693,21 @@ private fun AddExerciseDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Series objetivo", fontSize = 14.sp)
+                        Text("Series objetivo", fontSize = 14.sp, color = TextPrimary)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { if (targetSets > 1) targetSets-- }, modifier = Modifier.size(36.dp)) {
-                                Text("−", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                Text("−", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Primary)
                             }
                             Text(
                                 "$targetSets",
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
+                                color = TextPrimary,
                                 modifier = Modifier.width(32.dp),
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
                             )
                             IconButton(onClick = { if (targetSets < 8) targetSets++ }, modifier = Modifier.size(36.dp)) {
-                                Icon(Icons.Default.Add, contentDescription = "Más series")
+                                Icon(Icons.Default.Add, contentDescription = "Más series", tint = Primary)
                             }
                         }
                     }
@@ -645,12 +724,13 @@ private fun AddExerciseDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Primary)
             ) {
-                Text("Añadir", color = Color.Black)
+                Text("Añadir", color = Color.White)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
-        }
+            TextButton(onClick = onDismiss) { Text("Cancelar", color = PrimaryLight) }
+        },
+        containerColor = SurfaceModal
     )
 }
 
@@ -660,7 +740,7 @@ private fun ExerciseTypeSelector(
     onTypeSelected: (ExerciseType) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Tipo de ejercicio", fontSize = 14.sp, color = Color.Gray)
+        Text("Tipo de ejercicio", fontSize = 14.sp, color = TextSecondary)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(
                 ExerciseType.STRENGTH to "💪 Fuerza",
@@ -670,8 +750,8 @@ private fun ExerciseTypeSelector(
                 val isSelected = selectedType == type
                 val color = when (type) {
                     ExerciseType.STRENGTH -> Primary
-                    ExerciseType.TIMED -> Color(0xFFFFB300)
-                    ExerciseType.CARDIO -> Color(0xFF42A5F5)
+                    ExerciseType.TIMED -> AmberAccent
+                    ExerciseType.CARDIO -> Secondary
                 }
                 Surface(
                     modifier = Modifier
@@ -681,7 +761,7 @@ private fun ExerciseTypeSelector(
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(
                         width = if (isSelected) 1.5.dp else 1.dp,
-                        color = if (isSelected) color else Color.White.copy(alpha = 0.15f)
+                        color = if (isSelected) color else GlassBorder
                     )
                 ) {
                     Text(
@@ -689,7 +769,7 @@ private fun ExerciseTypeSelector(
                         modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
                         fontSize = 11.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                        color = if (isSelected) color else Color.White.copy(alpha = 0.5f),
+                        color = if (isSelected) color else TextSecondary,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
                 }
@@ -710,7 +790,7 @@ private fun EditRoutineDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Editar Rutina") },
+        title = { Text("Editar Rutina", color = TextPrimary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 OutlinedTextField(
@@ -718,14 +798,14 @@ private fun EditRoutineDialog(
                     onValueChange = { name = it },
                     label = { Text("Nombre") },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary)
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary, focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary)
                 )
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
                     label = { Text("Descripción") },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary)
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary, focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary)
                 )
             }
         },
@@ -734,14 +814,15 @@ private fun EditRoutineDialog(
                 onClick = { if (name.isNotBlank()) onConfirm(name, description) },
                 colors = ButtonDefaults.buttonColors(containerColor = Primary)
             ) {
-                Text("Guardar", color = Color.Black)
+                Text("Guardar", color = Color.White)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancelar")
+                Text("Cancelar", color = PrimaryLight)
             }
-        }
+        },
+        containerColor = SurfaceModal
     )
 }
 
@@ -761,7 +842,7 @@ private fun EditExerciseDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Editar Ejercicio") },
+        title = { Text("Editar Ejercicio", color = TextPrimary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 OutlinedTextField(
@@ -769,28 +850,28 @@ private fun EditExerciseDialog(
                     onValueChange = { name = it },
                     label = { Text("Nombre") },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary)
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary, focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary)
                 )
                 OutlinedTextField(
                     value = muscle,
                     onValueChange = { muscle = it },
                     label = { Text("Grupo Muscular") },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary)
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary, focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary)
                 )
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
                     label = { Text("Notas") },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary)
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary, focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary)
                 )
                 OutlinedTextField(
                     value = mediaUrl,
                     onValueChange = { mediaUrl = it },
                     label = { Text("URL de Video/Imagen") },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary)
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary, focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary)
                 )
                 ExerciseTypeSelector(selectedType = selectedType, onTypeSelected = { selectedType = it })
                 if (selectedType != ExerciseType.CARDIO) {
@@ -799,20 +880,21 @@ private fun EditExerciseDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Series objetivo", fontSize = 14.sp)
+                        Text("Series objetivo", fontSize = 14.sp, color = TextPrimary)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { if (targetSets > 1) targetSets-- }, modifier = Modifier.size(36.dp)) {
-                                Text("−", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                Text("−", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Primary)
                             }
                             Text(
                                 "$targetSets",
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
+                                color = TextPrimary,
                                 modifier = Modifier.width(32.dp),
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
                             )
                             IconButton(onClick = { if (targetSets < 8) targetSets++ }, modifier = Modifier.size(36.dp)) {
-                                Icon(Icons.Default.Add, contentDescription = "Más series")
+                                Icon(Icons.Default.Add, contentDescription = "Más series", tint = Primary)
                             }
                         }
                     }
@@ -836,11 +918,12 @@ private fun EditExerciseDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Primary)
             ) {
-                Text("Guardar", color = Color.Black)
+                Text("Guardar", color = Color.White)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
-        }
+            TextButton(onClick = onDismiss) { Text("Cancelar", color = PrimaryLight) }
+        },
+        containerColor = SurfaceModal
     )
 }

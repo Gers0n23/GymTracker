@@ -1,6 +1,7 @@
 package com.gcordero.gymtracker.ui.navigation
 
 sealed class Screen(val route: String) {
+    data object Splash : Screen("splash")
     data object Login : Screen("login")
     data object Register : Screen("register")
     data object Onboarding : Screen("onboarding")
@@ -17,5 +18,9 @@ sealed class Screen(val route: String) {
     data object SessionDetail : Screen("session_detail/{sessionId}") {
         fun createRoute(sessionId: String) = "session_detail/$sessionId"
     }
-    data object Nutrition : Screen("nutrition")
+    data object Nutrition : Screen("nutrition") {
+        /** [openAdd] = true abre directo la hoja de "Agregar comida" (usado por el widget). */
+        fun createRoute(openAdd: Boolean = false): String =
+            if (openAdd) "nutrition?openAdd=true" else "nutrition"
+    }
 }

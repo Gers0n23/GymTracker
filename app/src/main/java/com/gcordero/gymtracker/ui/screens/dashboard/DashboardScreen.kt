@@ -11,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Bedtime
@@ -24,7 +23,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -38,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gcordero.gymtracker.ui.components.AppBottomBar
 import com.gcordero.gymtracker.ui.components.AppTab
+import com.gcordero.gymtracker.ui.components.SectionHeader
 import com.gcordero.gymtracker.ui.navigation.Screen
 import com.gcordero.gymtracker.ui.theme.AmberAccent
 import com.gcordero.gymtracker.ui.theme.Background
@@ -73,59 +72,6 @@ private val Txt2         = TextSecondary
 private val Txt3         = TextMuted
 private val Border       = GlassBorder
 
-// ── Section header con motivo de marca ────────────────────────────────────────
-// Dash degradado indigo→cian repetido antes de cada título de sección, tal como
-// en la exploración de diseño (tag 10: "motivo de marca repetido en headers").
-@Composable
-private fun SectionHeader(title: String, subtitle: String? = null) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(width = 16.dp, height = 2.dp)
-                .rotate(-12f)
-                .clip(RoundedCornerShape(1.dp))
-                .background(Brush.horizontalGradient(listOf(Indigo, Cyan)))
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            title,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Txt2,
-            letterSpacing = 0.8.sp
-        )
-        if (subtitle != null) {
-            Spacer(Modifier.weight(1f))
-            Text(subtitle, fontSize = 10.sp, color = Txt3)
-        }
-    }
-}
-
-// Textura diagonal sutil, como el repeating-linear-gradient del hero en la
-// exploración. Puramente decorativa, se dibuja encima del contenido de fondo.
-private fun Modifier.diagonalTexture(
-    color: Color = Color.White.copy(alpha = 0.035f),
-    spacingDp: Float = 22f
-) = this.drawWithContent {
-    drawContent()
-    val spacing = spacingDp.dp.toPx()
-    val strokeW = 1.6.dp.toPx()
-    val span = size.width + size.height
-    var offset = -size.height
-    while (offset < span) {
-        drawLine(
-            color = color,
-            start = Offset(offset, 0f),
-            end = Offset(offset + size.height, size.height),
-            strokeWidth = strokeW
-        )
-        offset += spacing
-    }
-}
-
 // ── Screen ────────────────────────────────────────────────────────────────────
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -134,23 +80,25 @@ fun DashboardScreen(
     viewModel: DashboardViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
 
-    var selectedMuscle    by remember { mutableStateOf<MuscleGroup?>(null) }
-    var showSignOutDialog by remember { mutableStateOf(false) }
+    var selectedMuscle by remember { mutableStateOf<MuscleGroup?>(null) }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
-                    Text("GymTracker", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = IndigoLight)
+                    Text(
+                        "GymTracker",
+                        fontFamily = SpaceGrotesk,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.3).sp,
+                        style = androidx.compose.ui.text.TextStyle(
+                            brush = Brush.horizontalGradient(listOf(IndigoLight, Cyan))
+                        )
+                    )
                 },
-                actions = {
-                    IconButton(onClick = { showSignOutDialog = true }) {
-                        Icon(Icons.Default.ExitToApp, contentDescription = "Cerrar sesión", tint = Txt2)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xEB0D0D0D))
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
             )
         },
         bottomBar = { AppBottomBar(navController = navController, current = AppTab.HOME) },
@@ -211,28 +159,6 @@ fun DashboardScreen(
 
     if (selectedMuscle != null) {
         MuscleDetailBottomSheet(muscle = selectedMuscle!!, onDismiss = { selectedMuscle = null })
-    }
-
-    if (showSignOutDialog) {
-        AlertDialog(
-            onDismissRequest = { showSignOutDialog = false },
-            title = { Text("Cerrar sesión", color = Color(0xFFF0F0F0), fontWeight = FontWeight.Bold) },
-            text  = { Text("¿Estás seguro de que quieres cerrar sesión?", color = Color(0xFF888888)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showSignOutDialog = false
-                    auth.signOut()
-                }) {
-                    Text("Cerrar sesión", color = Red, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSignOutDialog = false }) {
-                    Text("Cancelar", color = IndigoLight)
-                }
-            },
-            containerColor = CardSurface
-        )
     }
 }
 
@@ -313,7 +239,6 @@ private fun HeroWorkoutCard(
             .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(Brush.linearGradient(listOf(Color(0xFF1C1A3A), Color(0xFF141230), Color(0xFF100F22))))
-            .diagonalTexture()
             .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(20.dp))
             .padding(18.dp)
     ) {
@@ -323,7 +248,7 @@ private fun HeroWorkoutCard(
                 .size(150.dp)
                 .align(Alignment.TopEnd)
                 .offset(x = 50.dp, y = (-55).dp)
-                .background(Brush.radialGradient(listOf(Color(0x4D22D3EE), Color.Transparent)), CircleShape)
+                .background(Brush.radialGradient(listOf(Color(0x2622D3EE), Color.Transparent)), CircleShape)
         )
         // Glow indigo abajo-izquierda
         Box(
@@ -331,7 +256,7 @@ private fun HeroWorkoutCard(
                 .size(160.dp)
                 .align(Alignment.BottomStart)
                 .offset(x = (-55).dp, y = 60.dp)
-                .background(Brush.radialGradient(listOf(Color(0x596366F1), Color.Transparent)), CircleShape)
+                .background(Brush.radialGradient(listOf(Color(0x2E6366F1), Color.Transparent)), CircleShape)
         )
         Column {
             Row(

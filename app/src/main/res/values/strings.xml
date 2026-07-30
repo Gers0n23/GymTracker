@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">GymTracker</string>
+    <string name="nutrition_widget_description">Resumen de tu nutrición de hoy. Toca para agregar una comida.</string>
 </resources>

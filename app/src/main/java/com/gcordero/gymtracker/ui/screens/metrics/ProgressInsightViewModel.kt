@@ -44,11 +44,21 @@ enum class AnalysisWindow(val labelEs: String, val days: Int) {
 
 // ── State ─────────────────────────────────────────────────────────────────────
 
+const val NOT_ENOUGH_DATA_MESSAGE =
+    "Continúa registrando tus entrenamientos, tendremos información muy valiosa para ti pronto"
+
 sealed class InsightState {
     object Idle    : InsightState()
     object Loading : InsightState()
     data class Success(val insight: ProgressInsight) : InsightState()
     data class Error(val message: String)            : InsightState()
+
+    /**
+     * Aún no hay material suficiente para decir algo útil. No es un error: es una
+     * espera. Se muestra con tono neutro/positivo, nunca en rojo — una lectura
+     * inventada sobre datos flacos vale menos que no decir nada todavía.
+     */
+    data class NotEnoughData(val message: String)    : InsightState()
 }
 
 // ── ViewModel ─────────────────────────────────────────────────────────────────
@@ -106,9 +116,24 @@ class ProgressInsightViewModel(application: Application) : AndroidViewModel(appl
                     throw Exception("No hay datos de peso registrados. Agrega una métrica corporal primero.")
                 }
 
-                val targets = BodyMetricsViewModel.calculateMacros(
-                    currentWeight, heightCm, age, isMale, goal
-                )
+                // Mismas macros vigentes que ve el usuario (calculadas o editadas a mano),
+                // para que el análisis de progreso compare contra el objetivo real, no uno recalculado aparte.
+                val targets = if (prefs.getBoolean("macros_is_manual", false)) {
+                    MacroRecommendation(
+                        proteinG = prefs.getInt("macros_override_protein", 0),
+                        carbsG   = prefs.getInt("macros_override_carbs", 0),
+                        fatG     = prefs.getInt("macros_override_fat", 0),
+                        calories = prefs.getInt("macros_override_calories", 0)
+                    )
+                } else {
+                    val leanMassKg = prefs.getFloat("latest_lean_mass_kg", -1f).toDouble().takeIf { it > 0 }
+                    val activityMultiplier = ActivityLevel.entries
+                        .firstOrNull { it.name == prefs.getString("activity_level", null) }
+                        ?.multiplier ?: ActivityLevel.MODERATE.multiplier
+                    BodyMetricsViewModel.calculateMacros(
+                        currentWeight, heightCm, age, isMale, goal, leanMassKg, activityMultiplier
+                    )
+                }
 
                 // ── Date range computation ────────────────────────────────────
                 val dateFmt      = SimpleDateFormat("yyyyMMdd", Locale.getDefault())
@@ -152,15 +177,40 @@ class ProgressInsightViewModel(application: Application) : AndroidViewModel(appl
                 val latestMetric = bodyMetrics.firstOrNull()
                 val imc          = latestMetric?.imc
                 val imcStr       = if (imc != null && imc > 0) "%.1f".format(imc) else "Sin datos"
-                val goalLabel    = when (goal) {
+                var goalLabel    = when (goal) {
                     "muscle" -> "Ganancia muscular"
                     "cut"    -> "Pérdida de grasa"
                     else     -> "Mantenimiento"
                 }
                 val genderLabel = if (isMale) "Hombre" else "Mujer"
 
+                // Si el objetivo cambió DENTRO de la ventana analizada, comparar calorías/macros
+                // contra días de un objetivo anterior con la meta nueva es engañoso (ej. venías de
+                // "ganar músculo" en superávit y ahora la meta es "definición" — no es que te
+                // "pasaste", ese superávit era correcto bajo el objetivo de entonces). Se recorta
+                // la comparación nutricional a los días desde el último cambio; la tendencia de
+                // peso/entrenamiento sí se muestra completa, porque esa sigue siendo información
+                // real independiente del objetivo vigente.
+                val goalChangedAtMs = prefs.getLong("goal_changed_at", 0L)
+                val windowStartMs   = sinceTimestamp.toDate().time
+                val nowMs           = endTimestamp.toDate().time
+                val goalChangedWithinWindow = goalChangedAtMs > windowStartMs
+
+                val nutritionLogsForTargets: List<NutritionLog>
+                val nutritionPeriodDays: Int
+                if (goalChangedWithinWindow) {
+                    val changeDateKey = dateFmt.format(java.util.Date(goalChangedAtMs))
+                    nutritionLogsForTargets = nutritionLogs.filter { it.dateKey >= changeDateKey }
+                    nutritionPeriodDays = (((nowMs - goalChangedAtMs) / 86_400_000L).toInt()).coerceAtLeast(1)
+                    val daysSinceChange = nutritionPeriodDays
+                    goalLabel = "$goalLabel (cambiado hace $daysSinceChange día${if (daysSinceChange == 1) "" else "s"} — la comparación de calorías/macros de abajo solo considera esos días)"
+                } else {
+                    nutritionLogsForTargets = nutritionLogs
+                    nutritionPeriodDays = window.days
+                }
+
                 val bodyText      = buildBodyMetricsSummary(bodyMetrics)
-                val nutritionText = buildNutritionSummary(nutritionLogs, targets, window.days)
+                val nutritionText = buildNutritionSummary(nutritionLogsForTargets, targets, nutritionPeriodDays)
                 val trainingText  = buildTrainingSummary(sessions, setRecords, currentWeight)
                 val healthText    = buildHealthSummary(healthData)
 
@@ -180,13 +230,12 @@ class ProgressInsightViewModel(application: Application) : AndroidViewModel(appl
             }.onSuccess { insight ->
                 _insightState.value = InsightState.Success(insight)
             }.onFailure { e ->
-                _insightState.value = InsightState.Error(
-                    when {
-                        e.message?.contains("No hay datos de peso") == true       -> e.message!!
-                        e.message?.contains("No hay suficientes datos") == true   -> e.message!!
-                        else -> "Error al analizar. Intenta de nuevo."
-                    }
-                )
+                _insightState.value = when {
+                    e.message?.contains("No hay datos de peso") == true ||
+                    e.message?.contains("No hay suficientes datos") == true ->
+                        InsightState.NotEnoughData(NOT_ENOUGH_DATA_MESSAGE)
+                    else -> InsightState.Error("Error al analizar. Intenta de nuevo.")
+                }
             }
         }
     }

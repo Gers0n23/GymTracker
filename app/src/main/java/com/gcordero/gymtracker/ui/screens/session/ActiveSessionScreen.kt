@@ -13,16 +13,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -35,10 +39,30 @@ import com.gcordero.gymtracker.domain.model.Exercise
 import com.gcordero.gymtracker.domain.model.ExerciseType
 import com.gcordero.gymtracker.domain.model.SetRecord
 import com.gcordero.gymtracker.ui.components.GlassCard
+import com.gcordero.gymtracker.ui.theme.AmberAccent
+import com.gcordero.gymtracker.ui.theme.Background
 import com.gcordero.gymtracker.ui.theme.Glass
 import com.gcordero.gymtracker.ui.theme.GlassBorder
+import com.gcordero.gymtracker.ui.theme.GreenAccent
 import com.gcordero.gymtracker.ui.theme.Primary
+import com.gcordero.gymtracker.ui.theme.PrimaryDim
+import com.gcordero.gymtracker.ui.theme.PrimaryLight
+import com.gcordero.gymtracker.ui.theme.RedAccent
 import com.gcordero.gymtracker.ui.theme.Secondary
+import com.gcordero.gymtracker.ui.theme.SpaceGrotesk
+import com.gcordero.gymtracker.ui.theme.SurfaceModal
+import com.gcordero.gymtracker.ui.theme.TextMuted
+import com.gcordero.gymtracker.ui.theme.TextPrimary
+import com.gcordero.gymtracker.ui.theme.TextSecondary
+import com.gcordero.gymtracker.ui.theme.diagonalTexture
+
+// Mapeo único de color por tipo de ejercicio, consistente en todo el archivo
+// (selector pill, badge de tipo en la card de foco, etc).
+private fun typeColor(type: ExerciseType): Color = when (type) {
+    ExerciseType.STRENGTH -> Primary
+    ExerciseType.TIMED -> AmberAccent
+    ExerciseType.CARDIO -> Secondary
+}
 
 @Composable
 fun TimerBadge(seconds: Int) {
@@ -48,15 +72,19 @@ fun TimerBadge(seconds: Int) {
         modifier = Modifier
             .padding(end = 16.dp)
             .clip(RoundedCornerShape(20.dp))
-            .background(Primary.copy(alpha = 0.2f))
+            .background(PrimaryDim)
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
-        Text(
-            text = "⏱️ %02d:%02d".format(mins, secs),
-            color = Primary,
-            fontWeight = FontWeight.Bold,
-            fontSize = 14.sp
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Icon(Icons.Outlined.Timer, contentDescription = null, tint = PrimaryLight, modifier = Modifier.size(13.dp))
+            Text(
+                text = "%02d:%02d".format(mins, secs),
+                color = PrimaryLight,
+                fontFamily = SpaceGrotesk,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp
+            )
+        }
     }
 }
 
@@ -95,11 +123,11 @@ fun ActiveSessionScreen(
     if (showAbandonDialog) {
         AlertDialog(
             onDismissRequest = { showAbandonDialog = false },
-            title = { Text("¿Abandonar entrenamiento?", color = Color.White) },
+            title = { Text("¿Abandonar entrenamiento?", color = TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "Si salís ahora, el entrenamiento no se guardará.",
-                    color = Color.White.copy(alpha = 0.7f)
+                    color = TextSecondary
                 )
             },
             confirmButton = {
@@ -110,15 +138,15 @@ fun ActiveSessionScreen(
                         onAbandon()
                     }
                 ) {
-                    Text("Abandonar", color = Color(0xFFCF6679), fontWeight = FontWeight.Bold)
+                    Text("Abandonar", color = RedAccent, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showAbandonDialog = false }) {
-                    Text("Continuar entrenamiento", color = Primary)
+                    Text("Continuar entrenamiento", color = PrimaryLight)
                 }
             },
-            containerColor = Color(0xFF1E1E2E),
+            containerColor = SurfaceModal,
             tonalElevation = 0.dp
         )
     }
@@ -153,8 +181,14 @@ fun ActiveSessionScreen(
                 TopAppBar(
                     title = {
                         Column {
-                            Text(routineName, fontSize = 10.sp, color = Color.Gray)
-                            Text("Sesión Activa", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            Text(routineName, fontSize = 10.sp, color = TextSecondary)
+                            Text(
+                                "Sesión Activa",
+                                fontFamily = SpaceGrotesk,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary
+                            )
                         }
                     },
                     actions = {
@@ -163,8 +197,8 @@ fun ActiveSessionScreen(
                             Button(
                                 onClick = { viewModel.finishSession(routineId) },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFFCF6679),
-                                    disabledContainerColor = Color(0xFFCF6679).copy(alpha = 0.5f)
+                                    containerColor = RedAccent,
+                                    disabledContainerColor = RedAccent.copy(alpha = 0.5f)
                                 ),
                                 enabled = !isSessionSaved,
                                 modifier = Modifier.padding(end = 16.dp).height(32.dp),
@@ -283,18 +317,18 @@ fun ExerciseSelectorPill(
 ) {
     val bgColor = when {
         isActive -> Primary.copy(alpha = 0.1f)
-        isDone -> Secondary.copy(alpha = 0.05f)
+        isDone -> GreenAccent.copy(alpha = 0.05f)
         else -> Glass
     }
     val borderColor = when {
         isActive -> Primary
-        isDone -> Secondary.copy(alpha = 0.4f)
+        isDone -> GreenAccent.copy(alpha = 0.4f)
         else -> GlassBorder
     }
     val textColor = when {
-        isActive -> Color.White
-        isDone -> Secondary.copy(alpha = 0.6f)
-        else -> Color.White.copy(alpha = 0.4f)
+        isActive -> TextPrimary
+        isDone -> GreenAccent.copy(alpha = 0.7f)
+        else -> TextMuted
     }
 
     Box(
@@ -379,7 +413,7 @@ fun ActiveExerciseFocusCard(
 
     var showTips by remember(exercise.id) { mutableStateOf(false) }
 
-    GlassCard(modifier = modifier.fillMaxWidth(), padding = 0.dp) {
+    GlassCard(modifier = modifier.fillMaxWidth(), padding = 0.dp, cornerRadius = 18.dp) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -395,14 +429,15 @@ fun ActiveExerciseFocusCard(
                     if (exercise.muscleGroup.isNotEmpty()) add(exercise.muscleGroup)
                 }.joinToString(" – ")
                 if (subtitle.isNotEmpty()) {
-                    Text(subtitle.uppercase(), fontSize = 11.sp, color = Color.Gray, letterSpacing = 1.sp)
+                    Text(subtitle.uppercase(), fontSize = 11.sp, color = TextSecondary, letterSpacing = 1.sp)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Text(
                         exercise.name,
+                        fontFamily = SpaceGrotesk,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = TextPrimary,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f)
                     )
@@ -410,19 +445,24 @@ fun ActiveExerciseFocusCard(
                         if (exercise.notes.isNotEmpty()) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(if(showTips) Primary else Glass)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (showTips) Primary else Glass)
                                     .clickable { showTips = !showTips }
                                     .padding(horizontal = 8.dp, vertical = 6.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("💡", fontSize = 14.sp)
+                                Icon(
+                                    Icons.Outlined.Lightbulb,
+                                    contentDescription = "Consejos",
+                                    tint = if (showTips) Color.White else TextSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
                             }
                         }
                         if (exercise.mediaUrl.isNotEmpty()) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(8.dp))
                                     .background(Color(0xFFFF0000))
                                     .clickable {
                                         try {
@@ -443,14 +483,14 @@ fun ActiveExerciseFocusCard(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .background(Primary.copy(alpha = 0.15f))
-                            .border(1.dp, Primary.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                            .border(1.dp, Primary.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                             .padding(12.dp)
                     ) {
                         Text(
                             text = exercise.notes,
-                            color = Color.White.copy(alpha = 0.9f),
+                            color = TextPrimary.copy(alpha = 0.9f),
                             fontSize = 13.sp,
                             lineHeight = 18.sp,
                             textAlign = TextAlign.Start
@@ -462,7 +502,7 @@ fun ActiveExerciseFocusCard(
             // Badge de serie y selector (CARDIO muestra "SESIÓN DE CARDIO")
             when (exerciseType) {
                 ExerciseType.CARDIO -> {
-                    Surface(color = Color(0xFF1565C0), shape = RoundedCornerShape(12.dp)) {
+                    Surface(color = typeColor(ExerciseType.CARDIO), shape = RoundedCornerShape(10.dp)) {
                         Text(
                             "🏃  SESIÓN DE CARDIO",
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
@@ -473,23 +513,25 @@ fun ActiveExerciseFocusCard(
                     }
                 }
                 else -> {
+                    val typeAccent = typeColor(exerciseType)
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Surface(
-                            color = if (!isEditingPastSet && setNumber >= targetSets) Color(0xFF4CAF50) 
-                                    else if (isEditingPastSet) Color(0xFFF57C00) else Primary,
-                            shape = RoundedCornerShape(12.dp)
+                            color = if (!isEditingPastSet && setNumber >= targetSets) GreenAccent
+                                    else if (isEditingPastSet) AmberAccent else typeAccent,
+                            shape = RoundedCornerShape(10.dp)
                         ) {
                             Text(
-                                if (isEditingPastSet) "EDITANDO SERIE $setNumber" 
+                                if (isEditingPastSet) "EDITANDO SERIE $setNumber"
                                 else if (setNumber >= targetSets) "★  SERIE $setNumber" else "SERIE $setNumber",
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
-                                color = if (!isEditingPastSet && setNumber >= targetSets) Color.White 
-                                        else if (isEditingPastSet) Color.White else Color.Black,
+                                color = if (!isEditingPastSet && setNumber >= targetSets) Color.White
+                                        else if (isEditingPastSet) Color.White
+                                        else if (typeAccent == AmberAccent) Color.Black else Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp
                             )
                         }
-                        
+
                         // Serie Selector
                         if (actualSetsCount > 0) {
                             Spacer(Modifier.height(8.dp))
@@ -500,23 +542,23 @@ fun ActiveExerciseFocusCard(
                                 for (i in 1..actualSetsCount + 1) {
                                     val isCurrentActive = i == setNumber
                                     val isFuture = i > actualSetsCount
-                                    
+                                    val circleBg = when {
+                                        isCurrentActive && isFuture -> typeAccent
+                                        isCurrentActive -> AmberAccent
+                                        isFuture -> Glass
+                                        else -> typeAccent.copy(alpha = 0.3f)
+                                    }
+                                    val circleTextColor = if (circleBg == AmberAccent) Color.Black else Color.White
+
                                     Box(
                                         modifier = Modifier
                                             .size(32.dp)
-                                            .clip(androidx.compose.foundation.shape.CircleShape)
-                                            .background(
-                                                when {
-                                                    isCurrentActive && isFuture -> Primary
-                                                    isCurrentActive -> Color(0xFFF57C00)
-                                                    isFuture -> Glass
-                                                    else -> Primary.copy(alpha = 0.3f)
-                                                }
-                                            )
+                                            .clip(CircleShape)
+                                            .background(circleBg)
                                             .border(
                                                 1.dp,
                                                 if (isCurrentActive) Color.White else Color.Transparent,
-                                                androidx.compose.foundation.shape.CircleShape
+                                                CircleShape
                                             )
                                             .clickable(enabled = !isCurrentActive) {
                                                 if (isFuture) onReturnToLatest() else onSelectSet(i)
@@ -525,7 +567,7 @@ fun ActiveExerciseFocusCard(
                                     ) {
                                         Text(
                                             if (isFuture) "+" else "$i",
-                                            color = if (isCurrentActive && isFuture) Color.Black else Color.White,
+                                            color = circleTextColor,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 14.sp
                                         )
@@ -564,7 +606,7 @@ fun ActiveExerciseFocusCard(
                     }
                     // RIR
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        Text("RIR — Esfuerzo sobrante", fontSize = 12.sp, color = Color.Gray)
+                        Text("RIR — Esfuerzo sobrante", fontSize = 12.sp, color = TextSecondary)
                         Spacer(Modifier.height(8.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(0, 1, 2, 3, 4).forEach { value ->
@@ -643,7 +685,7 @@ fun ActiveExerciseFocusCard(
                     if (speedVal > 0 && durationMin > 0) {
                         val distKm = speedVal * (durationMin / 60.0)
                         Surface(
-                            color = Color(0xFF1565C0).copy(alpha = 0.15f),
+                            color = Secondary.copy(alpha = 0.15f),
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Text(
@@ -651,8 +693,9 @@ fun ActiveExerciseFocusCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 14.dp, vertical = 8.dp),
-                                color = Color(0xFF90CAF9),
+                                color = Secondary,
                                 fontSize = 13.sp,
+                                fontFamily = SpaceGrotesk,
                                 fontWeight = FontWeight.Medium,
                                 textAlign = TextAlign.Center
                             )
@@ -682,16 +725,16 @@ fun ActiveExerciseFocusCard(
                         modifier = Modifier.fillMaxWidth().height(60.dp),
                         shape = RoundedCornerShape(18.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isEditingPastSet) Color(0xFFF57C00) 
-                                             else if (isLastExercise) Color(0xFF4CAF50) else Color(0xFF1565C0)
+                            containerColor = if (isEditingPastSet) AmberAccent
+                                             else if (isLastExercise) GreenAccent else Secondary
                         )
                     ) {
                         Text(
-                            if (isEditingPastSet) "✓  GUARDAR CAMBIOS" 
+                            if (isEditingPastSet) "✓  GUARDAR CAMBIOS"
                             else if (isLastExercise) "🏁  FIN ENTRENAMIENTO" else "✓  TERMINAR CARDIO",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = if (isEditingPastSet) Color.Black else Color.White
                         )
                     }
                     if (!isLastExercise && !isEditingPastSet) {
@@ -699,7 +742,7 @@ fun ActiveExerciseFocusCard(
                             onClick = { onFinishExercise() },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Saltar ejercicio", color = Color.White.copy(alpha = 0.45f), fontSize = 13.sp)
+                            Text("Saltar ejercicio", color = TextMuted, fontSize = 13.sp)
                         }
                     }
                 }
@@ -715,9 +758,9 @@ fun ActiveExerciseFocusCard(
                         },
                         modifier = Modifier.fillMaxWidth().height(60.dp),
                         shape = RoundedCornerShape(18.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF57C00))
+                        colors = ButtonDefaults.buttonColors(containerColor = AmberAccent)
                     ) {
-                        Text("✓  GUARDAR CAMBIOS", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("✓  GUARDAR CAMBIOS", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Black)
                     }
                 }
 
@@ -732,9 +775,9 @@ fun ActiveExerciseFocusCard(
                         },
                         modifier = Modifier.fillMaxWidth().height(64.dp),
                         shape = RoundedCornerShape(18.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))
+                        colors = ButtonDefaults.buttonColors(containerColor = GreenAccent)
                     ) {
-                        Text("🏁  FIN ENTRENAMIENTO", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, letterSpacing = 0.5.sp)
+                        Text("🏁  FIN ENTRENAMIENTO", fontFamily = SpaceGrotesk, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, letterSpacing = 0.5.sp)
                     }
                     TextButton(
                         onClick = {
@@ -746,7 +789,7 @@ fun ActiveExerciseFocusCard(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Hacer otra serie (iniciar descanso)", color = Color.White.copy(alpha = 0.45f), fontSize = 13.sp)
+                        Text("Hacer otra serie (iniciar descanso)", color = TextMuted, fontSize = 13.sp)
                     }
                 }
 
@@ -763,7 +806,7 @@ fun ActiveExerciseFocusCard(
                         shape = RoundedCornerShape(18.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Primary)
                     ) {
-                        Text("✓  LISTO — INICIAR DESCANSO", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                        Text("✓  LISTO — INICIAR DESCANSO", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                     if (!isLastExercise) {
                         TextButton(
@@ -776,7 +819,7 @@ fun ActiveExerciseFocusCard(
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Siguiente Ejercicio", color = Color.White.copy(alpha = 0.45f), fontSize = 13.sp)
+                            Text("Siguiente Ejercicio", color = TextMuted, fontSize = 13.sp)
                         }
                     }
                 }
@@ -790,7 +833,7 @@ fun ActiveExerciseFocusCard(
 @Composable
 fun FocusedInput(label: String, value: String, onValueChange: (String) -> Unit, modifier: Modifier) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, fontSize = 12.sp, color = Color.Gray)
+        Text(label, fontSize = 12.sp, color = TextSecondary)
         Spacer(Modifier.height(8.dp))
         TextField(
             value = value,
@@ -804,10 +847,11 @@ fun FocusedInput(label: String, value: String, onValueChange: (String) -> Unit, 
                 unfocusedContainerColor = Glass,
                 focusedIndicatorColor = Color.Transparent,
                 unfocusedIndicatorColor = Color.Transparent,
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White
+                focusedTextColor = TextPrimary,
+                unfocusedTextColor = TextPrimary
             ),
             textStyle = androidx.compose.ui.text.TextStyle(
+                fontFamily = SpaceGrotesk,
                 fontSize = 32.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
@@ -831,7 +875,8 @@ fun RirFocusButton(value: Int, isSelected: Boolean, onClick: () -> Unit, modifie
     ) {
         Text(
             text = if (value == 4) "4+" else "$value",
-            color = if (isSelected) Color.Black else Color.White,
+            color = if (isSelected) Color.White else TextSecondary,
+            fontFamily = SpaceGrotesk,
             fontWeight = FontWeight.Bold,
             fontSize = 16.sp
         )
@@ -851,10 +896,20 @@ fun RestOverlay(
     nextExerciseMediaUrl: String = ""
 ) {
     val context = LocalContext.current
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = Color(0xFF121212).copy(alpha = 0.98f)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Background.copy(alpha = 0.98f))
+            .diagonalTexture()
     ) {
+        // Glow sutil detrás del timer, mismo lenguaje visual que GradientHeroCard
+        Box(
+            modifier = Modifier
+                .size(280.dp)
+                .align(Alignment.TopCenter)
+                .offset(y = 60.dp)
+                .background(Brush.radialGradient(listOf(Primary.copy(alpha = 0.28f), Color.Transparent)), CircleShape)
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -865,14 +920,15 @@ fun RestOverlay(
             Text(
                 "DESCANSANDO",
                 fontSize = 14.sp,
-                color = Color.White.copy(alpha = 0.5f),
+                color = TextSecondary,
                 letterSpacing = 3.sp
             )
             Text(
                 "%02d:%02d".format(secondsLeft / 60, secondsLeft % 60),
+                fontFamily = SpaceGrotesk,
                 fontSize = 96.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = Primary
+                color = PrimaryLight
             )
 
             // Botones de ajuste de tiempo
@@ -883,17 +939,17 @@ fun RestOverlay(
                 OutlinedButton(
                     onClick = { onAdjustTime(-30) },
                     shape = RoundedCornerShape(20.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.3f))
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, GlassBorder)
                 ) {
                     Text("-30s", fontWeight = FontWeight.Bold)
                 }
-                
+
                 OutlinedButton(
                     onClick = { onAdjustTime(30) },
                     shape = RoundedCornerShape(20.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.3f))
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, GlassBorder)
                 ) {
                     Text("+30s", fontWeight = FontWeight.Bold)
                 }
@@ -903,8 +959,8 @@ fun RestOverlay(
             if (restMessage.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 val msgColor = when {
-                    restMessage.contains("Terminaste") -> Color(0xFF4CAF50)
-                    restMessage.contains("Falta") -> Color(0xFFFFD600)
+                    restMessage.contains("Terminaste") -> GreenAccent
+                    restMessage.contains("Falta") -> AmberAccent
                     else -> Primary
                 }
                 GlassCard(
@@ -936,7 +992,7 @@ fun RestOverlay(
                     Text(
                         "AL TERMINAR EL DESCANSO",
                         fontSize = 11.sp,
-                        color = Color.Gray,
+                        color = TextSecondary,
                         letterSpacing = 1.sp
                     )
                     Box(
@@ -944,8 +1000,8 @@ fun RestOverlay(
                             .fillMaxWidth()
                             .height(50.dp)
                             .clip(RoundedCornerShape(25.dp))
-                            .background(Color.Black.copy(alpha = 0.4f))
-                            .border(1.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(25.dp))
+                            .background(Background.copy(alpha = 0.4f))
+                            .border(1.dp, GlassBorder, RoundedCornerShape(25.dp))
                     ) {
                         Row(
                             modifier = Modifier.fillMaxSize()
@@ -962,7 +1018,7 @@ fun RestOverlay(
                             ) {
                                 Text(
                                     "💪  Otra serie",
-                                    color = if (restNextAction == "serie") Color.Black else Color.White.copy(alpha = 0.6f),
+                                    color = if (restNextAction == "serie") Color.White else TextSecondary,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp
                                 )
@@ -973,13 +1029,13 @@ fun RestOverlay(
                                     .fillMaxHeight()
                                     .padding(4.dp)
                                     .clip(RoundedCornerShape(21.dp))
-                                    .background(if (restNextAction == "ejercicio") Color(0xFF3D8EFF) else Color.Transparent)
+                                    .background(if (restNextAction == "ejercicio") Secondary else Color.Transparent)
                                     .clickable { onToggleNextAction("ejercicio") },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     "⏭  Sig. ejercicio",
-                                    color = if (restNextAction == "ejercicio") Color.White else Color.White.copy(alpha = 0.6f),
+                                    color = if (restNextAction == "ejercicio") Color.Black else TextSecondary,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp
                                 )
@@ -1002,22 +1058,23 @@ fun RestOverlay(
                             Text(
                                 "SIGUIENTE EJERCICIO",
                                 fontSize = 10.sp,
-                                color = Color(0xFF3D8EFF),
+                                color = Secondary,
                                 letterSpacing = 1.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 nextExerciseName,
+                                fontFamily = SpaceGrotesk,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = TextPrimary
                             )
                         }
                         if (nextExerciseMediaUrl.isNotEmpty()) {
                             Spacer(Modifier.width(12.dp))
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(8.dp))
                                     .background(Color(0xFFFF0000))
                                     .clickable {
                                         try {
@@ -1045,7 +1102,7 @@ fun RestOverlay(
             TextButton(onClick = onSkip) {
                 Text(
                     "Saltar descanso",
-                    color = Color.White.copy(alpha = 0.35f),
+                    color = TextMuted,
                     textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
                 )
             }

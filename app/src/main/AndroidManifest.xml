@@ -47,6 +47,19 @@
             android:name=".ui.screens.session.RestTimerReceiver"
             android:exported="false" />
 
+        <!-- Widget de pantalla principal: resumen de nutrición del día -->
+        <receiver
+            android:name=".ui.widget.NutritionWidgetReceiver"
+            android:exported="false"
+            android:label="Nutrición">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/nutrition_widget_info" />
+        </receiver>
+
         <!-- Health Connect: privacy policy rationale (required by Google) -->
         <activity
             android:name=".ui.screens.metrics.HealthConnectRationaleActivity"

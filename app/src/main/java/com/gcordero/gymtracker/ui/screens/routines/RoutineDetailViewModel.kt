@@ -112,9 +112,11 @@ class RoutineDetailViewModel(
                     $json
                 """.trimIndent()
                 val response = geminiModel.generateContent(content { text(prompt) })
-                response.text?.trim() ?: throw Exception("Respuesta vacía de Gemini")
+                response.text?.trim() ?: throw Exception("Respuesta vacía")
             }.onSuccess { _analysisState.value = RoutineAnalysisState.Result(it) }
-             .onFailure { _analysisState.value = RoutineAnalysisState.Error(it.message ?: "Error desconocido") }
+             // El mensaje crudo del SDK no se muestra: filtra detalles del proveedor
+             // y no le dice nada accionable al usuario.
+             .onFailure { _analysisState.value = RoutineAnalysisState.Error("No pudimos revisar tu rutina ahora. Intenta de nuevo en un momento.") }
         }
     }
 

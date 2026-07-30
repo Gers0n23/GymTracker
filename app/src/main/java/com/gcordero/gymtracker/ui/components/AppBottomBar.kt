@@ -1,11 +1,11 @@
 package com.gcordero.gymtracker.ui.components
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Restaurant
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -27,11 +27,11 @@ import com.gcordero.gymtracker.ui.theme.TextMuted
  * las pantallas de detalle/flujo (RoutineDetail, ActiveSession, SessionDetail) no la incluyen.
  */
 enum class AppTab(val screen: Screen, val label: String, val icon: ImageVector) {
-    HOME(Screen.Dashboard, "Inicio", Icons.Default.Home),
-    ROUTINES(Screen.Routines, "Rutinas", Icons.Default.Star),
-    HISTORY(Screen.WorkoutHistory, "Historial", Icons.Default.List),
-    NUTRITION(Screen.Nutrition, "Nutrición", Icons.Default.Restaurant),
-    PROFILE(Screen.BodyMetrics, "Perfil", Icons.Default.Person)
+    HOME(Screen.Dashboard, "Inicio", Icons.Outlined.Home),
+    ROUTINES(Screen.Routines, "Rutinas", Icons.Outlined.Star),
+    HISTORY(Screen.WorkoutHistory, "Historial", Icons.Outlined.BarChart),
+    NUTRITION(Screen.Nutrition, "Nutrición", Icons.Outlined.Restaurant),
+    PROFILE(Screen.BodyMetrics, "Perfil", Icons.Outlined.Person)
 }
 
 @Composable

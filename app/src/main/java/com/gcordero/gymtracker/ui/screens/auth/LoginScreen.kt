@@ -25,6 +25,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.gcordero.gymtracker.ui.components.BrandWordmark
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.common.api.ApiException
 
@@ -78,12 +79,7 @@ fun LoginScreen(
         ) {
             Spacer(Modifier.height(16.dp))
 
-            Text(
-                "GymTracker",
-                fontSize   = 36.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color      = IndigoLight
-            )
+            BrandWordmark(logoSize = 88.dp, wordmarkFontSize = 30.sp, spacing = 12.dp)
             Text("Inicia sesión para continuar", fontSize = 14.sp, color = Txt2)
 
             Spacer(Modifier.height(8.dp))

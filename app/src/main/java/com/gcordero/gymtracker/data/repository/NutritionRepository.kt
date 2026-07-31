@@ -69,13 +69,26 @@ class NutritionRepository {
     ): List<NutritionLog> {
         return try {
             col.whereEqualTo("userId", userId)
+                .whereGreaterThanOrEqualTo("dateKey", startDateKey)
+                .whereLessThanOrEqualTo("dateKey", endDateKey)
                 .get().await()
                 .documents
                 .mapNotNull { it.toObject(NutritionLog::class.java)?.copy(id = it.id) }
-                .filter { it.dateKey in startDateKey..endDateKey }
                 .sortedBy { it.dateKey }
         } catch (e: Exception) {
-            emptyList()
+            // Fallback: trae todo el historial y filtra en memoria (mismo patrón
+            // defensivo que DashboardRepository.getRecentBodyMetrics), por si el
+            // query con rango choca con algo inesperado en producción.
+            try {
+                col.whereEqualTo("userId", userId)
+                    .get().await()
+                    .documents
+                    .mapNotNull { it.toObject(NutritionLog::class.java)?.copy(id = it.id) }
+                    .filter { it.dateKey in startDateKey..endDateKey }
+                    .sortedBy { it.dateKey }
+            } catch (e2: Exception) {
+                emptyList()
+            }
         }
     }
 }

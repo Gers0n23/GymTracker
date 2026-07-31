@@ -164,6 +164,14 @@ object DataPopulator {
                     notes = "4 × 12–15\n\n• Rango de movimiento COMPLETO: baja hasta sentir el estiramiento total.\n• Sube lo más alto posible en la punta del pie y mantén 1–2 segundos.\n• Para 1 segundo abajo antes de subir, no rebotas.\n• Movimiento lento y controlado.\n• Prueba con pies paralelos, hacia adentro y afuera para distintas porciones.",
                     mediaUrl = "https://www.youtube.com/results?search_query=gemelos+maquina+calf+raise+tecnica",
                     targetSets = 4
+                ),
+                Exercise(
+                    name = "Patada de Glúteo en Polea",
+                    muscleGroup = "Glúteos",
+                    equipment = "Polea baja",
+                    notes = "3 × 12–15\n\n• Tobillo enganchado al cable, apóyate del marco de la máquina.\n• Empuja la pierna hacia atrás y arriba contrayendo el glúteo, no la espalda baja.\n• Mantén el torso estable, evita el impulso o el balanceo.\n• Pausa 1 segundo en la posición contraída.\n• Baja de forma controlada sin dejar que el peso caiga.",
+                    mediaUrl = "https://www.youtube.com/results?search_query=patada+de+gluteo+polea+cable+kickback+tecnica",
+                    targetSets = 3
                 )
             )
         ),
@@ -298,6 +306,14 @@ object DataPopulator {
                     equipment = "Máquina lateral",
                     notes = "3 × 12–15\n\n• Codos ligeramente doblados durante todo el movimiento.\n• Levanta hasta el nivel de los hombros, no más arriba.\n• Imagina que viertes agua de dos jarras: codo ligeramente sobre la mano.\n• Baja lento y controlado: la bajada es donde más trabaja el músculo.\n• Hombros hacia abajo, no los encojas al subir.",
                     mediaUrl = "https://www.youtube.com/results?search_query=elevaciones+laterales+maquina+hombros+tecnica",
+                    targetSets = 3
+                ),
+                Exercise(
+                    name = "Face Pull en Polea",
+                    muscleGroup = "Hombros",
+                    equipment = "Polea alta",
+                    notes = "3 × 12–15\n\n• Cuerda a la altura de la cara, agarre con pulgares hacia ti.\n• Jala hacia la cara separando las manos, codos altos a la altura de los hombros.\n• Enfatiza la rotación externa del hombro al final del recorrido.\n• Retrae las escápulas antes de jalar, no encojas los hombros.\n• Trabaja el deltoides posterior: clave para compensar el volumen de empuje del día.",
+                    mediaUrl = "https://www.youtube.com/results?search_query=face+pull+polea+deltoides+posterior+tecnica",
                     targetSets = 3
                 ),
                 Exercise(

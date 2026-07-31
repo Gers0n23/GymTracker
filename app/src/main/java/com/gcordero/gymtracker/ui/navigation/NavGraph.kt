@@ -50,9 +50,15 @@ import com.gcordero.gymtracker.ui.screens.auth.RegisterScreen
 import com.gcordero.gymtracker.ui.screens.dashboard.DashboardScreen
 import com.gcordero.gymtracker.ui.screens.routines.RoutinesScreen
 import com.gcordero.gymtracker.ui.screens.routines.RoutineDetailScreen
+import com.gcordero.gymtracker.ui.screens.routines.ExerciseLibraryScreen
+import com.gcordero.gymtracker.ui.screens.routines.ExerciseDetailScreen
+import com.gcordero.gymtracker.ui.screens.routines.ProgramCatalogScreen
+import com.gcordero.gymtracker.ui.screens.routines.ProgramDetailScreen
+import com.gcordero.gymtracker.ui.screens.routines.ProgramWizardScreen
 import com.gcordero.gymtracker.ui.screens.session.ActiveSessionScreen
 import com.gcordero.gymtracker.ui.screens.session.SessionSummaryScreen
 import com.gcordero.gymtracker.ui.screens.metrics.BodyMetricsScreen
+import com.gcordero.gymtracker.ui.screens.progress.CorrelationDashboardScreen
 import com.gcordero.gymtracker.ui.screens.history.WorkoutHistoryScreen
 import com.gcordero.gymtracker.ui.screens.history.SessionDetailScreen
 import com.gcordero.gymtracker.ui.screens.onboarding.OnboardingScreen
@@ -182,7 +188,91 @@ fun NavGraph(
                         navController.navigate(Screen.RoutineDetail.createRoute(routineId))
                     }
                 },
+                onMuscleGroupClick = { muscleGroup ->
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.ExerciseLibrary.createRoute(muscleGroup))
+                    }
+                },
+                onWizardClick = {
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.ProgramWizard.route)
+                    }
+                },
+                onProgramCatalogClick = {
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.ProgramCatalog.route)
+                    }
+                },
+                onProgramClick = { programId ->
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.ProgramDetail.createRoute(programId))
+                    }
+                },
                 bottomBar = { AppBottomBar(navController = navController, current = AppTab.ROUTINES) }
+            )
+        }
+        composable(Screen.ProgramWizard.route) { backStackEntry ->
+            ProgramWizardScreen(
+                onClose = { navController.popBackStack() },
+                onProgramClick = { programId ->
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.ProgramDetail.createRoute(programId))
+                    }
+                },
+                onViewCatalog = {
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.ProgramCatalog.route)
+                    }
+                },
+                onBuildFromScratch = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.ProgramCatalog.route) { backStackEntry ->
+            ProgramCatalogScreen(
+                onBack = { navController.popBackStack() },
+                onProgramClick = { programId ->
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.ProgramDetail.createRoute(programId))
+                    }
+                }
+            )
+        }
+        composable(
+            route     = Screen.ProgramDetail.route,
+            arguments = listOf(navArgument("programId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val programId = backStackEntry.arguments?.getString("programId") ?: ""
+            ProgramDetailScreen(
+                programId = programId,
+                onBack = { navController.popBackStack() },
+                onProgramApplied = {
+                    navController.popBackStack(Screen.Routines.route, inclusive = false)
+                }
+            )
+        }
+        composable(
+            route     = Screen.ExerciseLibrary.route,
+            arguments = listOf(navArgument("muscleGroup") { type = NavType.StringType; defaultValue = "" })
+        ) { backStackEntry ->
+            val muscleGroup = backStackEntry.arguments?.getString("muscleGroup")
+            ExerciseLibraryScreen(
+                initialMuscleGroup = muscleGroup,
+                onBack = { navController.popBackStack() },
+                onExerciseClick = { exercise ->
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.ExerciseDetail.createRoute(exercise.id))
+                    }
+                }
+            )
+        }
+        composable(
+            route     = Screen.ExerciseDetail.route,
+            arguments = listOf(navArgument("catalogExerciseId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val catalogExerciseId = backStackEntry.arguments?.getString("catalogExerciseId") ?: ""
+            ExerciseDetailScreen(
+                catalogExerciseId = catalogExerciseId,
+                onBack = { navController.popBackStack() }
             )
         }
         composable(
@@ -236,10 +326,18 @@ fun NavGraph(
                 }
             }
         }
-        composable(Screen.BodyMetrics.route) {
+        composable(Screen.BodyMetrics.route) { backStackEntry ->
             BodyMetricsScreen(
-                bottomBar = { AppBottomBar(navController = navController, current = AppTab.PROFILE) }
+                bottomBar = { AppBottomBar(navController = navController, current = AppTab.PROFILE) },
+                onOpenCorrelation = {
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.CorrelationDashboard.route)
+                    }
+                }
             )
+        }
+        composable(Screen.CorrelationDashboard.route) {
+            CorrelationDashboardScreen(onBack = { navController.popBackStack() })
         }
         composable(
             route     = "nutrition?openAdd={openAdd}",

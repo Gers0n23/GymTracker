@@ -470,6 +470,21 @@ fun RoutineDetailScreen(
     }
 }
 
+/**
+ * Roadmap §16.4 paso 1: antes solo se podía renderizar "${targetSets}×" porque el rango de
+ * reps vivía como texto libre en `notes`. Usa el valor estructurado o el derivado por regex
+ * (ver [Exercise.effectiveRepMin]) — nunca destruye `notes`, solo lo complementa.
+ */
+private fun prescriptionBadgeText(exercise: Exercise): String {
+    val min = exercise.effectiveRepMin
+    val max = exercise.effectiveRepMax
+    if (exercise.type != ExerciseType.STRENGTH || min == null || max == null) {
+        return "${exercise.targetSets}×"
+    }
+    val repsLabel = if (min == max) "$min" else "$min-$max"
+    return "${exercise.targetSets} × $repsLabel"
+}
+
 @Composable
 private fun ExerciseItem(
     exercise: Exercise,
@@ -583,7 +598,7 @@ private fun ExerciseItem(
                             shape = RoundedCornerShape(9.dp)
                         ) {
                             Text(
-                                text = "${exercise.targetSets}×",
+                                text = prescriptionBadgeText(exercise),
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
@@ -1050,6 +1065,11 @@ private fun EditExerciseDialog(
     var mediaUrl by remember { mutableStateOf(exercise.mediaUrl) }
     var targetSets by remember { mutableIntStateOf(exercise.targetSets.coerceAtLeast(1)) }
     var selectedType by remember { mutableStateOf(exercise.type) }
+    var repMin by remember { mutableIntStateOf(exercise.effectiveRepMin ?: 8) }
+    var repMax by remember { mutableIntStateOf(exercise.effectiveRepMax ?: 12) }
+    var restSeconds by remember { mutableIntStateOf(exercise.effectiveRestSeconds) }
+    var targetRir by remember { mutableIntStateOf(exercise.targetRir ?: 2) }
+    var isUnilateral by remember { mutableStateOf(exercise.isUnilateral) }
     val canSave = name.isNotBlank() && muscle != null
 
     AlertDialog(
@@ -1108,6 +1128,19 @@ private fun EditExerciseDialog(
                         }
                     }
                 }
+                PrescriptionFields(
+                    exerciseType = selectedType,
+                    repMin = repMin,
+                    onRepMinChange = { repMin = it },
+                    repMax = repMax,
+                    onRepMaxChange = { repMax = it },
+                    restSeconds = restSeconds,
+                    onRestSecondsChange = { restSeconds = it },
+                    targetRir = targetRir,
+                    onTargetRirChange = { targetRir = it },
+                    isUnilateral = isUnilateral,
+                    onUnilateralChange = { isUnilateral = it }
+                )
             }
         },
         confirmButton = {
@@ -1115,13 +1148,20 @@ private fun EditExerciseDialog(
                 onClick = {
                     val selectedMuscle = muscle ?: return@Button
                     val sets = if (selectedType == ExerciseType.CARDIO) 1 else targetSets
+                    val isCardio = selectedType == ExerciseType.CARDIO
+                    val isStrength = selectedType == ExerciseType.STRENGTH
                     onConfirm(exercise.copy(
                         name = name,
                         muscleGroup = selectedMuscle.label,
                         notes = notes,
                         mediaUrl = mediaUrl,
                         targetSets = sets,
-                        exerciseType = selectedType.name
+                        exerciseType = selectedType.name,
+                        repMin = if (isStrength) repMin else null,
+                        repMax = if (isStrength) repMax else null,
+                        restSeconds = if (isCardio) null else restSeconds,
+                        targetRir = if (isStrength) targetRir else null,
+                        isUnilateral = if (isCardio) false else isUnilateral
                     ))
                 },
                 enabled = canSave,
@@ -1135,4 +1175,84 @@ private fun EditExerciseDialog(
         },
         containerColor = SurfaceModal
     )
+}
+
+@Composable
+private fun NumberStepperRow(
+    label: String,
+    value: Int,
+    onValueChange: (Int) -> Unit,
+    range: IntRange,
+    step: Int = 1
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, fontSize = 14.sp, color = TextPrimary)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = { if (value - step >= range.first) onValueChange(value - step) },
+                modifier = Modifier.size(36.dp)
+            ) {
+                Text("−", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Primary)
+            }
+            Text(
+                "$value",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextPrimary,
+                modifier = Modifier.width(36.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+            IconButton(
+                onClick = { if (value + step <= range.last) onValueChange(value + step) },
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Aumentar $label", tint = Primary)
+            }
+        }
+    }
+}
+
+/**
+ * Roadmap §16.4 pasos 1/1b: prescripción como dato en vez de texto libre. Al abrir el diálogo
+ * de edición se pre-llenan con el valor efectivo (explícito o derivado de `notes`), así que
+ * guardar una vez basta para convertir un ejercicio migrado en uno con datos estructurados.
+ * No aplica a CARDIO (sin reps ni series discretas que prescribir).
+ */
+@Composable
+private fun PrescriptionFields(
+    exerciseType: ExerciseType,
+    repMin: Int,
+    onRepMinChange: (Int) -> Unit,
+    repMax: Int,
+    onRepMaxChange: (Int) -> Unit,
+    restSeconds: Int,
+    onRestSecondsChange: (Int) -> Unit,
+    targetRir: Int,
+    onTargetRirChange: (Int) -> Unit,
+    isUnilateral: Boolean,
+    onUnilateralChange: (Boolean) -> Unit
+) {
+    if (exerciseType == ExerciseType.CARDIO) return
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        HorizontalDivider(color = GlassBorder)
+        Text("Prescripción", fontSize = 13.sp, color = TextSecondary, fontWeight = FontWeight.SemiBold)
+        if (exerciseType == ExerciseType.STRENGTH) {
+            NumberStepperRow("Reps mínimas", repMin, onRepMinChange, 1..30)
+            NumberStepperRow("Reps máximas", repMax, onRepMaxChange, 1..30)
+            NumberStepperRow("RIR objetivo", targetRir, onTargetRirChange, 0..5)
+        }
+        NumberStepperRow("Descanso (seg)", restSeconds, onRestSecondsChange, 0..300, step = 15)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Checkbox(
+                checked = isUnilateral,
+                onCheckedChange = onUnilateralChange,
+                colors = CheckboxDefaults.colors(checkedColor = Primary)
+            )
+            Text("Ejercicio unilateral (un lado a la vez)", fontSize = 13.sp, color = TextPrimary)
+        }
+    }
 }

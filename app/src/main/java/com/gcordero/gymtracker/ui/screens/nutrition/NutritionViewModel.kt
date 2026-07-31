@@ -97,6 +97,28 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
             "activity_level", "macros_is_manual", "macros_override_protein",
             "macros_override_carbs", "macros_override_fat", "macros_override_calories"
         )
+
+        // Roadmap §7.4 / §1: MyFitnessPal, FatSecret y Yazio fallan sistemáticamente con platos
+        // chilenos/latinos (investigacion-mercado.md, prueba de 20 platos). Estas referencias no
+        // reemplazan el razonamiento del modelo por gramaje visible — son un ancla de calibración
+        // para que no parta de cero ni confunda porción US con porción real chilena/latina.
+        private const val REGIONAL_CONTEXT = """
+                    CONTEXTO REGIONAL (Chile/Latinoamérica) — usa esto como referencia de calibración,
+                    ajustando siempre según la porción real que veas/lea, nunca como valor fijo:
+                    - Composición aproximada por porción individual estándar (ancla, no verdad absoluta):
+                      completo italiano (1 unidad, pan+vienesa+palta+tomate+mayonesa) ≈ 550-650 kcal;
+                      empanada de pino horneada (1 unidad) ≈ 300-380 kcal; pastel de choclo (1 porción
+                      individual) ≈ 450-550 kcal; taco al pastor (1 unidad, tortilla chica) ≈ 150-200 kcal;
+                      ceviche (1 porción ≈200g) ≈ 180-250 kcal; arepa sencilla (1 unidad ≈100g, sin relleno)
+                      ≈ 200-250 kcal; pupusa (1 unidad) ≈ 200-250 kcal; lomo saltado con arroz (1 porción)
+                      ≈ 650-750 kcal.
+                    - Sinónimos regionales de español — trátalos como el mismo alimento, nunca como
+                      desconocidos: palta = aguacate; poroto = frijol; chaucha = ejote/vainita;
+                      choclo = elote/maíz tierno; zapallo = calabaza/auyama; betarraga = remolacha.
+                    - Heurística de porción casera: "una taza" de arroz/legumbres cocidos en contexto
+                      chileno/latino ≈ 180-200g de producto cocido, NO la taza medidora estadounidense
+                      de 240ml — no la sobreestimes por asumir el estándar US.
+"""
     }
 
     private val visionModel by lazy {
@@ -222,7 +244,7 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
                       salsas/aceites ocultos o ángulo difícil, "baja" si el tamaño es muy ambiguo.
 
                     CASO C — No hay comida ni etiqueta: {"error":"No se encontró comida en la imagen"}
-
+                    $REGIONAL_CONTEXT
                     Devuelve SOLO este JSON:
                     {"descripcion":"<plato o producto>","items":[{"nombre":"<alimento>","gramos":<float>,"calorias":<int>,"proteina_g":<float>,"carbohidratos_g":<float>,"grasas_g":<float>,"fibra_g":<float>}],"calorias":<int>,"proteina_g":<float>,"carbohidratos_g":<float>,"grasas_g":<float>,"fibra_g":<float>,"fuente":"ocr|estimacion","confianza":"alta|media|baja"}
                 """.trimIndent()
@@ -260,6 +282,11 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
                     Eres un nutricionista experto. Estima los macronutrientes de: "$description".
                     Si la persona no indica cantidad, asume una porción individual estándar.
                     Desglosa por alimento en "items" y pon la SUMA en los campos superiores.
+                    "confianza": "alta" solo si la cantidad y el alimento son inequívocos; "media" si
+                    asumiste una porción estándar sin que la persona la diera; "baja" si el alimento,
+                    la preparación o la cantidad son genuinamente ambiguos — en ese caso igual entrega
+                    tu mejor estimación, nunca bloquees la respuesta.
+                    $REGIONAL_CONTEXT
                     Devuelve SOLO este JSON:
                     {"descripcion":"<nombre>","items":[{"nombre":"<alimento>","gramos":<float>,"calorias":<int>,"proteina_g":<float>,"carbohidratos_g":<float>,"grasas_g":<float>,"fibra_g":<float>}],"calorias":<int>,"proteina_g":<float>,"carbohidratos_g":<float>,"grasas_g":<float>,"fibra_g":<float>,"confianza":"alta|media|baja"}
                 """.trimIndent()

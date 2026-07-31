@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.gcordero.gymtracker.data.repository.ExerciseCatalogRepository
 import com.gcordero.gymtracker.data.repository.ExerciseRepository
 import com.gcordero.gymtracker.data.repository.RoutineRepository
+import com.gcordero.gymtracker.data.util.RoutineChangeProposal
+import com.gcordero.gymtracker.data.util.RoutineDiffUtil
 import com.gcordero.gymtracker.data.util.RoutineExportUtil
 import com.gcordero.gymtracker.domain.model.CatalogExercise
 import com.gcordero.gymtracker.domain.model.Exercise
@@ -19,40 +21,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 sealed class RoutineAnalysisState {
     object Idle : RoutineAnalysisState()
     object Loading : RoutineAnalysisState()
     data class Result(val text: String, val proposal: RoutineChangeProposal? = null) : RoutineAnalysisState()
     data class Error(val message: String) : RoutineAnalysisState()
-}
-
-/** Un ejercicio existente cuyos campos difieren de lo que propone la IA. */
-data class ExerciseChange(val old: Exercise, val new: Exercise) {
-    val summary: String
-        get() = buildList {
-            if (old.targetSets != new.targetSets) add("series ${old.targetSets}→${new.targetSets}")
-            if (old.muscleGroup != new.muscleGroup) add("músculo: ${old.muscleGroup}→${new.muscleGroup}")
-            if (old.exerciseType != new.exerciseType) add("tipo actualizado")
-            if (old.equipment != new.equipment) add("equipo actualizado")
-            if (old.notes != new.notes) add("notas actualizadas")
-            if (old.secondaryMuscles.toSet() != new.secondaryMuscles.toSet()) add("músculos secundarios actualizados")
-        }.joinToString(", ").ifEmpty { "ajustes menores" }
-}
-
-/** Diff entre la rutina actual y la propuesta por la IA, listo para mostrar y aplicar. */
-data class RoutineChangeProposal(
-    val proposedName: String,
-    val proposedDescription: String,
-    val added: List<Exercise>,
-    val removed: List<Exercise>,
-    val modified: List<ExerciseChange>,
-    val nameChanged: Boolean,
-    val descriptionChanged: Boolean
-) {
-    val hasChanges: Boolean
-        get() = added.isNotEmpty() || removed.isNotEmpty() || modified.isNotEmpty() || nameChanged || descriptionChanged
 }
 
 sealed class ApplyFeedback {
@@ -106,24 +80,6 @@ class RoutineDetailViewModel(
         Firebase.ai(backend = GenerativeBackend.googleAI())
             .generativeModel("gemini-3.5-flash")
     }
-
-    private fun nameKey(name: String) = name.trim().lowercase(Locale.getDefault())
-
-    /** Busca en el catálogo global un ejercicio cuyo nombre o algún alias coincida. */
-    private fun matchCatalogExercise(name: String): CatalogExercise? {
-        val key = nameKey(name)
-        val catalog = _catalogExercises.value
-        return catalog.firstOrNull { nameKey(it.name) == key }
-            ?: catalog.firstOrNull { cat -> cat.aliases.any { nameKey(it) == key } }
-    }
-
-    /** Copia el video real y el equipo del catálogo sobre un ejercicio propuesto por la IA. */
-    private fun enrichFromCatalog(proposed: Exercise, catalogMatch: CatalogExercise): Exercise =
-        proposed.copy(
-            catalogExerciseId = catalogMatch.id,
-            mediaUrl = catalogMatch.mediaUrl,
-            equipment = proposed.equipment.ifBlank { catalogMatch.equipment }
-        )
 
     fun loadRoutineDetail(routineId: String) {
         viewModelScope.launch {
@@ -202,7 +158,9 @@ class RoutineDetailViewModel(
                 val raw = response.text?.trim() ?: throw Exception("Respuesta vacía")
                 val displayText = raw.substringBefore("[GYMTRACKER_ROUTINE]").trim().ifEmpty { raw }
                 val parsed = RoutineExportUtil.parse(raw)
-                val proposal = parsed?.let { buildProposal(routine, exercises, it) }
+                val proposal = parsed?.let {
+                    RoutineDiffUtil.buildProposal(routine, exercises, it, _catalogExercises.value)
+                }
                 displayText to proposal
             }.onSuccess { (text, proposal) -> _analysisState.value = RoutineAnalysisState.Result(text, proposal) }
              // El mensaje crudo del SDK no se muestra: filtra detalles del proveedor
@@ -212,47 +170,6 @@ class RoutineDetailViewModel(
                  _analysisState.value = RoutineAnalysisState.Error("No pudimos revisar tu rutina ahora. Intenta de nuevo en un momento.")
              }
         }
-    }
-
-    /** Construye el diff entre la rutina/ejercicios actuales y lo propuesto por la IA. */
-    private fun buildProposal(
-        currentRoutine: Routine,
-        currentExercises: List<Exercise>,
-        parsed: RoutineExportUtil.ParsedRoutine
-    ): RoutineChangeProposal {
-        val currentByKey = currentExercises.associateBy { nameKey(it.name) }
-        val proposedByKey = parsed.exercises.associateBy { nameKey(it.name) }
-
-        // Los ejercicios NUEVOS que propone la IA nunca traen mediaUrl (el esquema JSON del
-        // prompt no se lo pide, a propósito: pedirle a Gemini que invente un link de YouTube
-        // es alucinar una URL que probablemente no exista o no sea el ejercicio correcto). En
-        // vez de eso, se busca el nombre contra el catálogo curado por la app y se copia su
-        // video real si hay match — igual que hace addExerciseFromCatalog al agregar a mano.
-        val added = parsed.exercises
-            .filter { nameKey(it.name) !in currentByKey }
-            .map { ex -> matchCatalogExercise(ex.name)?.let { enrichFromCatalog(ex, it) } ?: ex }
-        val removed = currentExercises.filter { nameKey(it.name) !in proposedByKey }
-        val modified = currentExercises.mapNotNull { old ->
-            val new = proposedByKey[nameKey(old.name)] ?: return@mapNotNull null
-            val changed = old.muscleGroup != new.muscleGroup ||
-                old.targetSets != new.targetSets ||
-                old.initialWeight != new.initialWeight ||
-                old.equipment != new.equipment ||
-                old.notes != new.notes ||
-                old.exerciseType != new.exerciseType ||
-                old.secondaryMuscles.toSet() != new.secondaryMuscles.toSet()
-            if (changed) ExerciseChange(old, new) else null
-        }
-
-        return RoutineChangeProposal(
-            proposedName = parsed.routine.name,
-            proposedDescription = parsed.routine.description,
-            added = added,
-            removed = removed,
-            modified = modified,
-            nameChanged = parsed.routine.name.isNotBlank() && parsed.routine.name != currentRoutine.name,
-            descriptionChanged = parsed.routine.description.isNotBlank() && parsed.routine.description != currentRoutine.description
-        )
     }
 
     fun dismissAnalysis() {
@@ -380,7 +297,12 @@ class RoutineDetailViewModel(
         catalogExerciseId: String = "",
         initialWeight: Double = 0.0,
         equipment: String = "",
-        notes: String = ""
+        notes: String = "",
+        repMin: Int? = null,
+        repMax: Int? = null,
+        restSeconds: Int? = null,
+        targetRir: Int? = null,
+        isUnilateral: Boolean = false
     ) {
         val newExercise = Exercise(
             routineId = routineId,
@@ -396,7 +318,12 @@ class RoutineDetailViewModel(
             order = _exercises.value.size,
             targetSets = targetSets,
             initialWeight = initialWeight,
-            exerciseType = exerciseType
+            exerciseType = exerciseType,
+            repMin = repMin,
+            repMax = repMax,
+            restSeconds = restSeconds,
+            targetRir = targetRir,
+            isUnilateral = isUnilateral
         )
         viewModelScope.launch {
             exerciseRepository.addExercise(newExercise)
@@ -420,7 +347,12 @@ class RoutineDetailViewModel(
             catalogExerciseId = catalogExercise.id,
             initialWeight = initialWeight,
             equipment = catalogExercise.equipment,
-            notes = catalogExercise.notes
+            notes = catalogExercise.notes,
+            repMin = catalogExercise.repMin,
+            repMax = catalogExercise.repMax,
+            restSeconds = catalogExercise.restSeconds,
+            targetRir = catalogExercise.targetRir,
+            isUnilateral = catalogExercise.isUnilateral
         )
     }
 

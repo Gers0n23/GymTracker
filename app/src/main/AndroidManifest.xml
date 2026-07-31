@@ -75,6 +75,18 @@
             </intent-filter>
         </activity>
 
+        <!-- Tarjetas compartibles (roadmap §12): exporta PNG a cacheDir y lo expone
+             vía content:// para el Android Share Sheet, sin subir nada a Firestore. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
     </application>
 
     <!-- Health Connect: declare usage so HC app can discover this app -->

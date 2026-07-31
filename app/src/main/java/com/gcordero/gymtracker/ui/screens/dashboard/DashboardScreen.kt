@@ -168,6 +168,13 @@ fun DashboardScreen(
                         activeDaysOf  = uiState.activeDaysTarget
                     )
                 }
+                if (uiState.showCorrelationBanner) {
+                    item {
+                        CorrelationBanner(
+                            onClick = { navController.navigate(Screen.CorrelationDashboard.route) }
+                        )
+                    }
+                }
             }
         }
     }
@@ -545,6 +552,40 @@ private fun StatsRow(
                 Text(label, fontSize = 9.sp, color = Txt2, letterSpacing = 0.5.sp, textAlign = TextAlign.Center, lineHeight = 13.sp)
             }
         }
+    }
+}
+
+// ── Banner del dashboard de correlación (roadmap §5, Fase F) ──────────────────
+// Deliberadamente discreto (tarjeta plana, no gradiente/hero) — nunca se comunica
+// como "Pro" todavía porque no hay billing construido (ver plan de Fase F).
+@Composable
+private fun CorrelationBanner(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(CardSurface)
+            .border(1.dp, Border, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(IndigoDim),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Outlined.TrendingUp, contentDescription = null, tint = IndigoLight, modifier = Modifier.size(17.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text("Panorama de progreso", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Txt1)
+            Text(
+                "Cruza tu volumen, tus calorías y tus medidas en un solo lugar",
+                fontSize = 10.5.sp, color = Txt2
+            )
+        }
+        Text("›", fontSize = 20.sp, color = Txt3)
     }
 }
 

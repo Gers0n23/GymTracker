@@ -9,6 +9,12 @@ import com.gcordero.gymtracker.domain.model.MuscleGroups
 import com.gcordero.gymtracker.domain.model.Routine
 import com.gcordero.gymtracker.domain.model.SetRecord
 import com.gcordero.gymtracker.domain.model.WorkoutSession
+import com.gcordero.gymtracker.domain.util.CORRELATION_REGIONS
+import com.gcordero.gymtracker.domain.util.RegionDef
+import com.gcordero.gymtracker.domain.util.computeStreak
+import com.gcordero.gymtracker.domain.util.countsForVolume
+import com.gcordero.gymtracker.domain.util.muscleLoadOf
+import com.gcordero.gymtracker.domain.util.readiness
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,47 +37,10 @@ private val MUSCLE_DISPLAY_NAMES = mapOf(
     "triceps"    to "Tríceps"
 )
 
-// ── Regiones para la tarjeta de progreso por grupo muscular ───────────────────
-private data class RegionDef(
-    val id: String,
-    val name: String,
-    val muscles: Set<String>,                                    // muscle IDs internos
-    val measurements: List<Pair<String, (BodyMetric) -> Double?>> // medidas de cinta asociadas
-)
-
-private val REGION_DEFS = listOf(
-    RegionDef(
-        "legs", "Piernas", setOf("quads", "hamstrings", "glutes", "calves"),
-        listOf("Muslo" to BodyMetric::thighCm, "Pantorrilla" to BodyMetric::calfCm)
-    ),
-    RegionDef("back", "Espalda", setOf("back"), emptyList()),
-    RegionDef(
-        "chest", "Pecho", setOf("chest"),
-        listOf("Pecho" to BodyMetric::chestCm)
-    ),
-    RegionDef("shoulders", "Hombros", setOf("shoulders"), emptyList()),
-    RegionDef(
-        "arms", "Brazos", setOf("biceps", "triceps"),
-        listOf("Bíceps" to BodyMetric::bicepCm, "Antebrazo" to BodyMetric::forearmCm)
-    ),
-    RegionDef(
-        "core", "Core", setOf("core"),
-        listOf("Cintura" to BodyMetric::waistCm)
-    )
-)
-
 // ── Ventanas de recuperación (horas) ──────────────────────────────────────────
 private const val FATIGUE_HOURS = 24L               // trabajo directo muy reciente
 private const val FULL_RECOVERY_HOURS = 48L         // trabajo directo
 private const val SECONDARY_RECOVERY_HOURS = 24L    // trabajo indirecto
-// Cuánto cuenta un músculo secundario respecto del principal, para el volumen.
-private const val SECONDARY_MUSCLE_LOAD = 0.4
-
-// Un set solo cuenta como entrenado si registró trabajo real. Al iniciar una
-// sesión cada ejercicio arranca con una serie en cero que se guarda igual, así
-// que sin este filtro un ejercicio saltado marcaría el músculo como fatigado.
-private fun SetRecord.wasPerformed(): Boolean =
-    reps > 0 || (durationSeconds ?: 0) > 0
 
 /**
  * Regiones del mapa corporal que apunta la rutina de hoy (principales y
@@ -216,6 +185,9 @@ class DashboardViewModel(
                 bodyMetrics = bodyMetrics
             )
 
+            // Reutiliza las sesiones/mediciones ya cargadas arriba — sin queries nuevas.
+            val showCorrelationBanner = readiness(recentSessions, bodyMetrics).isReady
+
             _uiState.value = DashboardUiState(
                 isLoading           = false,
                 userName            = userName,
@@ -232,7 +204,8 @@ class DashboardViewModel(
                 muscleGroups        = muscleGroups,
                 todayWorkout        = todayWorkout,
                 smartTips           = smartTips,
-                regionProgress      = regionProgress
+                regionProgress      = regionProgress,
+                showCorrelationBanner = showCorrelationBanner
             )
         }
     }
@@ -243,34 +216,6 @@ class DashboardViewModel(
         hour < 12 -> "Buenos días"
         hour < 19 -> "Buenas tardes"
         else      -> "Buenas noches"
-    }
-
-    /**
-     * Counts how many consecutive days ending today (or yesterday) had at least
-     * one session. Walks backwards day by day.
-     */
-    private fun computeStreak(sessions: List<WorkoutSession>): Int {
-        if (sessions.isEmpty()) return 0
-        val sessionDays = sessions
-            .map { stripToDate(it.startTime.toDate()) }
-            .toSortedSet(reverseOrder())
-
-        val today = stripToDate(Date())
-        var current = today
-        var streak = 0
-
-        // Allow the streak to start from today or yesterday
-        if (!sessionDays.contains(current)) {
-            val yesterday = addDays(current, -1)
-            if (!sessionDays.contains(yesterday)) return 0
-            current = yesterday
-        }
-
-        while (sessionDays.contains(current)) {
-            streak++
-            current = addDays(current, -1)
-        }
-        return streak
     }
 
     /**
@@ -344,32 +289,6 @@ class DashboardViewModel(
             .size
     }
 
-    /**
-     * Regiones del mapa corporal que trabaja un set, con su peso de carga.
-     *
-     * El grupo principal se lee del campo denormalizado en el propio [SetRecord]
-     * (con fallback por nombre para documentos anteriores a esa denormalización),
-     * y los músculos secundarios del ejercicio suman con carga reducida: un
-     * remo trabaja bíceps, pero no los fatiga como un curl directo.
-     */
-    private fun muscleLoadOf(
-        set: SetRecord,
-        exerciseByName: Map<String, Exercise>
-    ): Map<String, Double> {
-        val exercise = exerciseByName[set.exerciseName]
-        val primaryId = MuscleGroups.bodyMapId(set.muscleGroup)
-            ?: MuscleGroups.bodyMapId(exercise?.muscleGroup)
-        val secondaryIds = (set.secondaryMuscles.ifEmpty { exercise?.secondaryMuscles.orEmpty() })
-            .mapNotNull { MuscleGroups.bodyMapId(it) }
-            .filter { it != primaryId }
-            .distinct()
-
-        val load = mutableMapOf<String, Double>()
-        primaryId?.let { load[it] = 1.0 }
-        secondaryIds.forEach { load.putIfAbsent(it, SECONDARY_MUSCLE_LOAD) }
-        return load
-    }
-
     private fun computeMuscleData(
         sessions: List<WorkoutSession>,
         setRecords: List<SetRecord>,
@@ -396,7 +315,7 @@ class DashboardViewModel(
         val weeklyVolumes = mutableMapOf<String, MutableList<Int>>()
 
         for (setRecord in setRecords) {
-            if (!setRecord.wasPerformed()) continue
+            if (!setRecord.countsForVolume()) continue
             val sessionMs = sessionTimeMap[setRecord.sessionId] ?: continue
 
             for ((muscleId, load) in muscleLoadOf(setRecord, exerciseByName)) {
@@ -615,9 +534,9 @@ class DashboardViewModel(
             MuscleGroups.bodyMapId(set.muscleGroup) ?: exerciseNameToMuscleId[set.exerciseName]
 
         // Solo sets con trabajo real (descarta placeholders en cero)
-        val performedSets = setRecords.filter { it.wasPerformed() }
+        val performedSets = setRecords.filter { it.countsForVolume() }
 
-        return REGION_DEFS.map { def ->
+        return CORRELATION_REGIONS.map { def ->
             val regionSets = performedSets.filter { muscleIdOf(it) in def.muscles }
             val sessionsCount = regionSets.map { it.sessionId }.distinct()
                 .count { sessionDateMap.containsKey(it) }

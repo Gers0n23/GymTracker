@@ -21,6 +21,10 @@ data class WorkoutSession(
 data class SetRecord(
     val id: String = "",
     val sessionId: String = "",
+    // Denormalizado desde WorkoutSession.userId al guardar, para poder consultar
+    // el mejor histórico de un ejercicio (detección de PR) sin tener que leer
+    // primero todas las sesiones del usuario y hacer join en memoria.
+    val userId: String = "",
     val exerciseId: String = "",
     val exerciseName: String = "",
     // Denormalizado desde Exercise.muscleGroup al guardar la sesión, para poder
@@ -40,6 +44,9 @@ data class SetRecord(
     val speedKmh: Double? = null,
     val inclinePercent: Double? = null,
     val isPersonalBest: Boolean = false,
+    // Roadmap §16.4 paso 1b: para que el conteo de volumen (Fase F) excluya series de
+    // calentamiento — sin este campo, un warm-up ligero infla el volumen "efectivo" registrado.
+    val isWarmup: Boolean = false,
     val timestamp: Timestamp = Timestamp.now()
 ) {
     /** Distancia estimada en km (solo para CARDIO). */

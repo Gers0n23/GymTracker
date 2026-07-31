@@ -80,5 +80,8 @@ data class DashboardUiState(
     val muscleGroups: Map<String, MuscleGroup> = emptyMap(),
     val todayWorkout: TodayWorkout? = null,
     val smartTips: List<SmartTip> = emptyList(),
-    val regionProgress: List<MuscleRegionProgress> = emptyList()
+    val regionProgress: List<MuscleRegionProgress> = emptyList(),
+    // Roadmap §5 (Fase F): entrada discreta al dashboard de correlación, visible
+    // solo cuando hay suficiente historial real para que no se abra vacío.
+    val showCorrelationBanner: Boolean = false
 )

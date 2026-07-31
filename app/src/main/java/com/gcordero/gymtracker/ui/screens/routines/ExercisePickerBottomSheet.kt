@@ -210,8 +210,10 @@ private fun ExerciseListPanel(
     }
 }
 
+// No `private`: se reutiliza desde ExerciseLibraryScreen (roadmap §16.4 paso 2) —
+// misma fila visual para el picker contextual y la biblioteca standalone.
 @Composable
-private fun ExerciseCatalogItem(
+fun ExerciseCatalogItem(
     exercise: CatalogExercise,
     onClick: () -> Unit
 ) {
@@ -271,8 +273,10 @@ private fun ExerciseCatalogItem(
     }
 }
 
+// No `private`: se reutiliza desde ExerciseDetailScreen (roadmap §16.4 paso 2) para el
+// flujo "Agregar a una rutina" fuera del contexto de una rutina ya abierta.
 @Composable
-private fun ExerciseConfigPanel(
+fun ExerciseConfigPanel(
     exercise: CatalogExercise,
     onBack: () -> Unit,
     onConfirm: (targetSets: Int, initialWeight: Double) -> Unit

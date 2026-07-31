@@ -55,11 +55,14 @@ fun SessionSummaryScreen(
 ) {
     val sets by viewModel.sets.collectAsState()
     val isSaving by viewModel.isSaving.collectAsState()
+    val streak by viewModel.streak.collectAsState()
 
     var rpe by remember { mutableFloatStateOf(8f) }
     var sleepQuality by remember { mutableIntStateOf(3) }
     var energyLevel by remember { mutableIntStateOf(3) }
     var showResults by remember { mutableStateOf(false) }
+    var isSaved by remember { mutableStateOf(false) }
+    var showShareSheet by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val auth = FirebaseAuth.getInstance()
@@ -75,6 +78,7 @@ fun SessionSummaryScreen(
 
     LaunchedEffect(session.id) {
         viewModel.loadSets(session.id)
+        viewModel.loadStreak(session)
     }
 
     Scaffold(
@@ -343,27 +347,66 @@ fun SessionSummaryScreen(
                     }
                 }
 
-                item {
-                    Button(
-                        onClick = {
-                            viewModel.saveFinal(session, rpe.toInt(), sleepQuality, energyLevel, previousDayProtein)
-                            onFinish()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(60.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Primary)
-                    ) {
-                        if (isSaving) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.White)
-                        } else {
-                            Text("GUARDAR Y FINALIZAR", fontWeight = FontWeight.Bold, color = Color.White)
+                if (!isSaved) {
+                    item {
+                        Button(
+                            onClick = {
+                                viewModel.saveFinal(session, rpe.toInt(), sleepQuality, energyLevel, previousDayProtein) {
+                                    isSaved = true
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(60.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Primary),
+                            enabled = !isSaving
+                        ) {
+                            if (isSaving) {
+                                CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.White)
+                            } else {
+                                Text("GUARDAR Y FINALIZAR", fontWeight = FontWeight.Bold, color = Color.White)
+                            }
+                        }
+                    }
+                } else {
+                    // Mismo peso visual en ambos botones — no penalizar la opción de no
+                    // compartir (roadmap §12, mismo principio que el paywall §2).
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { showShareSheet = true },
+                                modifier = Modifier.weight(1f).height(56.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Primary)
+                            ) {
+                                Text("Compartir", fontWeight = FontWeight.Bold, color = Primary)
+                            }
+                            Button(
+                                onClick = onFinish,
+                                modifier = Modifier.weight(1f).height(56.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Primary)
+                            ) {
+                                Text("Listo", fontWeight = FontWeight.Bold, color = Color.White)
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showShareSheet) {
+        ShareSessionSheet(
+            session = session,
+            sets = sets,
+            streak = streak,
+            onDismiss = { showShareSheet = false }
+        )
     }
 }
 

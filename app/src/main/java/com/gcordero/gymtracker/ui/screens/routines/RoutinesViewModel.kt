@@ -3,25 +3,24 @@ package com.gcordero.gymtracker.ui.screens.routines
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.gcordero.gymtracker.data.repository.ExerciseCatalogRepository
 import com.gcordero.gymtracker.data.repository.ExerciseRepository
 import com.gcordero.gymtracker.data.repository.RoutineRepository
+import com.gcordero.gymtracker.data.util.RoutineChangeProposal
+import com.gcordero.gymtracker.data.util.RoutineDiffUtil
 import com.gcordero.gymtracker.data.util.RoutineExportUtil
+import com.gcordero.gymtracker.domain.model.CatalogExercise
+import com.gcordero.gymtracker.domain.model.Exercise
+import com.gcordero.gymtracker.domain.model.MuscleGroups
 import com.gcordero.gymtracker.domain.model.Routine
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.content
 import com.google.firebase.auth.FirebaseAuth
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 sealed class ImportState {
@@ -30,9 +29,20 @@ sealed class ImportState {
     data class Error(val message: String) : ImportState()
 }
 
+/** Estado del flujo "Mejorar programa": análisis + propuesta accionable para varias rutinas a la vez. */
+sealed class ProgramAnalysisState {
+    object Idle : ProgramAnalysisState()
+    object Loading : ProgramAnalysisState()
+    data class Result(val text: String, val proposals: List<RoutineChangeProposal>) : ProgramAnalysisState() {
+        val hasChanges: Boolean get() = proposals.any { it.hasChanges }
+    }
+    data class Error(val message: String) : ProgramAnalysisState()
+}
+
 class RoutinesViewModel(
     private val repository: RoutineRepository = RoutineRepository(),
     private val exerciseRepository: ExerciseRepository = ExerciseRepository(),
+    private val catalogRepository: ExerciseCatalogRepository = ExerciseCatalogRepository(),
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
 ) : ViewModel() {
 
@@ -45,48 +55,64 @@ class RoutinesViewModel(
     private val _importState = MutableStateFlow<ImportState>(ImportState.Idle)
     val importState: StateFlow<ImportState> = _importState.asStateFlow()
 
-    private val _planAnalysisState = MutableStateFlow<RoutineAnalysisState>(RoutineAnalysisState.Idle)
-    val planAnalysisState: StateFlow<RoutineAnalysisState> = _planAnalysisState.asStateFlow()
+    private val _catalogExercises = MutableStateFlow<List<CatalogExercise>>(emptyList())
+
+    private val _programAnalysisState = MutableStateFlow<ProgramAnalysisState>(ProgramAnalysisState.Idle)
+    val programAnalysisState: StateFlow<ProgramAnalysisState> = _programAnalysisState.asStateFlow()
+
+    private val _applyFeedback = MutableStateFlow<ApplyFeedback?>(null)
+    val applyFeedback: StateFlow<ApplyFeedback?> = _applyFeedback.asStateFlow()
 
     // Non-null when export text is ready to share
     private val _exportAllText = MutableStateFlow<String?>(null)
     val exportAllText: StateFlow<String?> = _exportAllText.asStateFlow()
 
-    // gemini-2.5-flash-lite se apaga el 16-oct-2026 (Firebase AI Logic) → migrado a 3.5-flash:
-    // este análisis cruza varios días de la semana, vale la pena el tier de mejor razonamiento.
+    // Rutinas + ejercicios tal como se enviaron a Gemini en el último "Mejorar programa": se
+    // reusa tanto para aplicar (no hay que releer Firestore) como para poder deshacer.
+    private var programContext: List<Pair<Routine, List<Exercise>>> = emptyList()
+    private var programUndoSnapshot: List<Pair<Routine, List<Exercise>>> = emptyList()
+
+    // gemini-2.5-flash se apaga el 16-oct-2026 (Firebase AI Logic) → migrado a 3.5-flash:
+    // este análisis cruza varios días de la semana y ahora también genera el programa
+    // corregido que el usuario puede aplicar, vale la pena el tier de mejor razonamiento.
     private val geminiModel by lazy {
         Firebase.ai(backend = GenerativeBackend.googleAI())
             .generativeModel("gemini-3.5-flash")
     }
 
-    /** Número de ejercicios por rutina, para la línea de stats de cada tarjeta en RoutinesScreen. */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val exerciseCounts: StateFlow<Map<String, Int>> = _routines
-        .flatMapLatest { list ->
-            if (list.isEmpty()) {
-                flowOf(emptyMap())
-            } else {
-                combine(
-                    list.map { routine ->
-                        exerciseRepository.getExercisesByRoutine(routine.id).map { routine.id to it.size }
-                    }
-                ) { pairs -> pairs.toMap() }
-            }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+    // Número de ejercicios por rutina, para la línea de stats de cada tarjeta en RoutinesScreen.
+    // Roadmap §15/§16.4 paso 0b: antes abría un listener en tiempo real POR rutina solo para
+    // contar (con 10 rutinas, 10 listeners activos simultáneos) — una lectura única basta,
+    // ya que el conteo se refresca cada vez que cambia la lista de rutinas.
+    private val _exerciseCounts = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val exerciseCounts: StateFlow<Map<String, Int>> = _exerciseCounts.asStateFlow()
 
     init {
         loadRoutines()
+        viewModelScope.launch {
+            _catalogExercises.value = catalogRepository.getAllExercises()
+        }
     }
 
     private fun loadRoutines() {
         val userId = auth.currentUser?.uid ?: "test_user"
         viewModelScope.launch {
             _isLoading.value = true
-            repository.getRoutines(userId).collect {
-                _routines.value = it
+            repository.getRoutines(userId).collect { list ->
+                _routines.value = list
                 _isLoading.value = false
+                refreshExerciseCounts(list)
             }
+        }
+    }
+
+    private fun refreshExerciseCounts(routines: List<Routine>) {
+        viewModelScope.launch {
+            runCatching {
+                routines.associate { routine ->
+                    routine.id to exerciseRepository.getExercisesByRoutineOnce(routine.id).size
+                }
+            }.onSuccess { _exerciseCounts.value = it }
         }
     }
 
@@ -94,7 +120,8 @@ class RoutinesViewModel(
         name: String,
         description: String,
         muscleGroups: List<String> = emptyList(),
-        plan: String = ""
+        plan: String = "",
+        daysOfWeek: List<Int> = emptyList()
     ) {
         val userId = auth.currentUser?.uid ?: "test_user"
         val newRoutine = Routine(
@@ -102,22 +129,23 @@ class RoutinesViewModel(
             name = name,
             description = description,
             muscleGroups = muscleGroups,
-            plan = plan
+            plan = plan,
+            daysOfWeek = daysOfWeek
         )
         viewModelScope.launch {
-            repository.addRoutine(newRoutine)
+            runCatching { repository.addRoutine(newRoutine) }
         }
     }
 
     fun updateRoutine(routine: Routine) {
         viewModelScope.launch {
-            repository.updateRoutine(routine)
+            runCatching { repository.updateRoutine(routine) }
         }
     }
 
     fun deleteRoutine(routineId: String) {
         viewModelScope.launch {
-            repository.deleteRoutine(routineId)
+            runCatching { repository.deleteRoutine(routineId) }
         }
     }
 
@@ -150,50 +178,192 @@ class RoutinesViewModel(
         _importState.value = ImportState.Idle
     }
 
-    fun analyzeWeeklyPlan(plan: String? = null) {
-        val routines = _routines.value.filter { plan == null || it.plan == plan }
+    /**
+     * Analiza y propone una mejora para TODAS las rutinas de un programa (plan) a la vez, según
+     * el objetivo/equipamiento indicados. Mantiene el mismo número de rutinas y de días — solo
+     * ajusta el contenido de cada una (ver [RoutineDiffUtil]); reestructurar el programa completo
+     * queda para una versión futura.
+     */
+    fun improveProgram(plan: String?, objective: String, equipment: String, note: String = "") {
+        val routines = _routines.value
+            .filter { plan == null || it.plan == plan }
+            .sortedBy { it.daysOfWeek.firstOrNull() ?: 99 }
         if (routines.isEmpty()) {
-            _planAnalysisState.value = RoutineAnalysisState.Error("No tienes rutinas para analizar.")
+            _programAnalysisState.value = ProgramAnalysisState.Error("No tienes rutinas para mejorar.")
             return
         }
-        _planAnalysisState.value = RoutineAnalysisState.Loading
+        _programAnalysisState.value = ProgramAnalysisState.Loading
         viewModelScope.launch {
             runCatching {
-                val plans = routines
-                    .sortedBy { it.daysOfWeek.firstOrNull() ?: 99 }
-                    .map { routine ->
-                        val exercises = exerciseRepository.getExercisesByRoutineOnce(routine.id)
-                        routine to exercises
-                    }
-                val json = RoutineExportUtil.toWeeklyPlanAnalysisJson(plans)
+                val context = routines.map { routine ->
+                    routine to exerciseRepository.getExercisesByRoutineOnce(routine.id)
+                }
+                programContext = context
+
+                val json = RoutineExportUtil.toWeeklyPlanAnalysisJson(context)
+                val noteSection = if (note.isNotBlank()) {
+                    "PETICIÓN ESPECÍFICA DEL USUARIO (dale prioridad sobre las reglas generales): \"${note.trim()}\"\n\n"
+                } else ""
                 val prompt = """
-                    Eres un experto en fitness y periodización del entrenamiento. Analiza este plan semanal completo y proporciona en español:
+                    Eres un experto en fitness y ciencias del ejercicio. Vas a mejorar un programa de
+                    entrenamiento completo (varias rutinas) según el contexto de este usuario.
 
-                    1. **Evaluación global** (3-4 oraciones): balance semanal, distribución de grupos musculares, ratio trabajo/recuperación.
-                    2. **Análisis por día**: para cada día indica si la combinación de músculos y el tipo de entrenamiento es óptimo.
-                    3. **Posibles problemas**: sobreentrenamiento, músculos descuidados, días mal ordenados, recuperación insuficiente entre días con músculos solapados.
-                    4. **Sugerencias concretas** (numeradas): cambios específicos al orden de días o ejercicios, con justificación breve.
-                    5. **Calificación del plan**: X/10 con una frase de resumen.
+                    CONTEXTO DEL USUARIO:
+                    - Objetivo: $objective
+                    - Equipamiento disponible: $equipment
+                    $noteSection
+                    REGLAS IMPORTANTES:
+                    - El programa mantiene EXACTAMENTE el mismo número de rutinas y los mismos días
+                      asignados a cada una. No agregues, elimines ni fusiones rutinas — solo ajusta
+                      el contenido de cada una (ejercicios, series, orden) según el objetivo y el
+                      equipamiento disponible.
+                    - Devuelve las rutinas en el MISMO ORDEN en que se te entregan, una por una.
+                    - Los ejercicios que NO cambian deben tener el "name" IDÉNTICO al original (para
+                      poder emparejarlos). Usa nombres nuevos solo para ejercicios que agregas.
+                    - Si un ejercicio debe eliminarse de una rutina, simplemente no lo incluyas.
 
-                    Sé directo, práctico y específico. Ten en cuenta la interacción entre días consecutivos.
+                    Responde en DOS partes, en este orden:
 
-                    PLAN SEMANAL (JSON con todas las rutinas):
+                    PARTE 1 — Evaluación en español (texto plano, sin JSON): 3-4 oraciones sobre qué
+                    tan bien encaja el programa con el objetivo y equipamiento indicados, y qué
+                    cambiaste.
+
+                    PARTE 2 — Programa mejorado: exactamente un bloque
+                    [GYMTRACKER_ROUTINE]...[/GYMTRACKER_ROUTINE] por cada rutina de arriba, en el
+                    mismo orden, con este formato JSON dentro de cada bloque:
+                    {"name":"<nombre>","description":"<descripción>","plan":"<plan>","muscleGroups":[...],"daysOfWeek":[...],"exercises":[{"name":"<nombre>","muscleGroup":"<grupo>","secondaryMuscles":[],"equipment":"<equipo>","exerciseType":"STRENGTH|TIMED|CARDIO","targetSets":<int>,"initialWeight":<float>,"notes":"<notas>","order":<int>}]}
+
+                    PROGRAMA ACTUAL (JSON con todas las rutinas, en orden):
                     $json
                 """.trimIndent()
                 val response = geminiModel.generateContent(content { text(prompt) })
-                response.text?.trim() ?: throw Exception("Respuesta vacía")
-            }.onSuccess { _planAnalysisState.value = RoutineAnalysisState.Result(it) }
+                val raw = response.text?.trim() ?: throw Exception("Respuesta vacía")
+                val displayText = raw.substringBefore("[GYMTRACKER_ROUTINE]").trim().ifEmpty { raw }
+                val blocks = RoutineExportUtil.parseAll(raw)
+                if (blocks.size != context.size) {
+                    throw IllegalStateException("Respuesta incompleta: se esperaban ${context.size} rutinas y llegaron ${blocks.size}")
+                }
+                val catalog = _catalogExercises.value
+                val proposals = context.indices.map { i ->
+                    val (routine, exercises) = context[i]
+                    RoutineDiffUtil.buildProposal(routine, exercises, blocks[i], catalog)
+                }
+                displayText to proposals
+            }.onSuccess { (text, proposals) -> _programAnalysisState.value = ProgramAnalysisState.Result(text, proposals) }
              // El mensaje crudo del SDK no se muestra: filtra detalles del proveedor
              // y no le dice nada accionable al usuario. Sí se loguea para poder diagnosticar.
              .onFailure {
-                 Log.e("RoutinesViewModel", "analyzeWeeklyPlan failed", it)
-                 _planAnalysisState.value = RoutineAnalysisState.Error("No pudimos revisar tu plan ahora. Intenta de nuevo en un momento.")
+                 Log.e("RoutinesViewModel", "improveProgram failed", it)
+                 _programAnalysisState.value = ProgramAnalysisState.Error("No pudimos mejorar tu programa ahora. Intenta de nuevo en un momento.")
              }
         }
     }
 
-    fun dismissPlanAnalysis() {
-        _planAnalysisState.value = RoutineAnalysisState.Idle
+    fun dismissProgramAnalysis() {
+        _programAnalysisState.value = ProgramAnalysisState.Idle
+    }
+
+    /** Aplica en Firestore, en un solo batch, la propuesta de mejora del programa completo. */
+    fun applyProgramImprovement() {
+        val state = _programAnalysisState.value as? ProgramAnalysisState.Result ?: return
+        val proposals = state.proposals.filter { it.hasChanges }
+        if (proposals.isEmpty()) return
+        val context = programContext
+        val contextByRoutineId = context.associateBy { (routine, _) -> routine.id }
+
+        programUndoSnapshot = context
+
+        viewModelScope.launch {
+            runCatching {
+                val toAdd = mutableListOf<Exercise>()
+                val toUpdate = mutableListOf<Exercise>()
+                val toDeleteIds = mutableListOf<String>()
+                val routineUpdates = mutableListOf<Routine>()
+
+                proposals.forEach { proposal ->
+                    val (routine, currentExercises) = contextByRoutineId[proposal.routineId] ?: return@forEach
+                    toAdd += proposal.added.mapIndexed { i, ex ->
+                        ex.copy(
+                            routineId = routine.id,
+                            order = currentExercises.size + i,
+                            muscleGroup = MuscleGroups.canonicalLabel(ex.muscleGroup) ?: ex.muscleGroup,
+                            secondaryMuscles = ex.secondaryMuscles.mapNotNull { MuscleGroups.canonicalLabel(it) }
+                        )
+                    }
+                    toUpdate += proposal.modified.map { (old, new) ->
+                        old.copy(
+                            muscleGroup = MuscleGroups.canonicalLabel(new.muscleGroup) ?: new.muscleGroup,
+                            secondaryMuscles = new.secondaryMuscles.mapNotNull { MuscleGroups.canonicalLabel(it) },
+                            equipment = new.equipment,
+                            exerciseType = new.exerciseType,
+                            targetSets = new.targetSets,
+                            initialWeight = new.initialWeight,
+                            notes = new.notes
+                        )
+                    }
+                    toDeleteIds += proposal.removed.map { it.id }
+                    if (proposal.nameChanged || proposal.descriptionChanged) {
+                        routineUpdates += routine.copy(
+                            name = if (proposal.nameChanged) proposal.proposedName else routine.name,
+                            description = if (proposal.descriptionChanged) proposal.proposedDescription else routine.description
+                        )
+                    }
+                }
+
+                exerciseRepository.applyBatchChanges(toAdd, toUpdate, toDeleteIds)
+                routineUpdates.forEach { repository.updateRoutine(it) }
+            }.onSuccess {
+                _programAnalysisState.value = ProgramAnalysisState.Idle
+                _applyFeedback.value = ApplyFeedback.Applied
+            }.onFailure {
+                Log.e("RoutinesViewModel", "applyProgramImprovement failed", it)
+                programUndoSnapshot = emptyList()
+                _applyFeedback.value = ApplyFeedback.Error("No se pudieron aplicar los cambios. Intenta de nuevo.")
+            }
+        }
+    }
+
+    /** Revierte la última aplicación de una mejora de programa (disponible mientras el ViewModel siga vivo). */
+    fun undoProgramApply() {
+        val snapshot = programUndoSnapshot
+        if (snapshot.isEmpty()) return
+
+        viewModelScope.launch {
+            runCatching {
+                snapshot.forEach { (originalRoutine, originalExercises) ->
+                    val liveExercises = exerciseRepository.getExercisesByRoutineOnce(originalRoutine.id)
+                    val originalIds = originalExercises.map { it.id }.toSet()
+                    val addedByApply = liveExercises.filter { it.id !in originalIds }
+                    addedByApply.forEach { exerciseRepository.deleteExercise(it.id) }
+
+                    val liveById = liveExercises.associateBy { it.id }
+                    originalExercises.forEach { original ->
+                        val stillPresent = liveById[original.id]
+                        if (stillPresent != null) {
+                            if (stillPresent != original) exerciseRepository.updateExercise(original)
+                        } else {
+                            // Fue eliminado al aplicar los cambios -> se recrea con los mismos datos.
+                            exerciseRepository.addExercise(original.copy(id = ""))
+                        }
+                    }
+
+                    val liveRoutine = _routines.value.firstOrNull { it.id == originalRoutine.id }
+                    if (liveRoutine != null && liveRoutine != originalRoutine) {
+                        repository.updateRoutine(originalRoutine)
+                    }
+                }
+            }.onSuccess {
+                programUndoSnapshot = emptyList()
+                _applyFeedback.value = ApplyFeedback.Undone
+            }.onFailure {
+                Log.e("RoutinesViewModel", "undoProgramApply failed", it)
+                _applyFeedback.value = ApplyFeedback.Error("No se pudo deshacer del todo. Revisa el programa manualmente.")
+            }
+        }
+    }
+
+    fun dismissApplyFeedback() {
+        _applyFeedback.value = null
     }
 
     fun prepareExportAll(plan: String? = null) {

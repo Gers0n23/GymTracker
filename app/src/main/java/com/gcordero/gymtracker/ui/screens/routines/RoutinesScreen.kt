@@ -26,10 +26,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.gcordero.gymtracker.domain.model.MuscleGroups
 import com.gcordero.gymtracker.domain.model.Routine
 import com.gcordero.gymtracker.ui.components.GlassCard
+import com.gcordero.gymtracker.ui.theme.AmberAccent
 import com.gcordero.gymtracker.ui.theme.Background
 import com.gcordero.gymtracker.ui.theme.GlassBorder
+import com.gcordero.gymtracker.ui.theme.GreenAccent
 import com.gcordero.gymtracker.ui.theme.Primary
 import com.gcordero.gymtracker.ui.theme.PrimaryDim
 import com.gcordero.gymtracker.ui.theme.PrimaryLight
@@ -49,14 +52,25 @@ import java.time.LocalDate
 @Composable
 fun RoutinesScreen(
     onRoutineClick: (String) -> Unit,
+    onMuscleGroupClick: (String) -> Unit = {},
+    onWizardClick: () -> Unit = {},
+    onProgramCatalogClick: () -> Unit = {},
+    onProgramClick: (String) -> Unit = {},
     viewModel: RoutinesViewModel = viewModel(),
     bottomBar: @Composable () -> Unit = {}
 ) {
     val context = LocalContext.current
+
+    // Roadmap §16.4 paso 2 / rediseno-rutinas.md §4 mecanismo 1: "Mis rutinas" es SIEMPRE el
+    // sub-tab por defecto, incluso vacío. `remember` (no `rememberSaveable`) a propósito: el
+    // estado no debe persistir entre sesiones — cada vez que se re-entra a esta pantalla desde
+    // cero, vuelve a "Mis rutinas". Explorar se busca, no se recibe.
+    var isExploreTab by remember { mutableStateOf(false) }
     val routines by viewModel.routines.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val importState by viewModel.importState.collectAsState()
-    val planAnalysisState by viewModel.planAnalysisState.collectAsState()
+    val programAnalysisState by viewModel.programAnalysisState.collectAsState()
+    val applyFeedback by viewModel.applyFeedback.collectAsState()
     val exportAllText by viewModel.exportAllText.collectAsState()
     val exerciseCounts by viewModel.exerciseCounts.collectAsState()
 
@@ -64,6 +78,10 @@ fun RoutinesScreen(
     var showImportDialog by remember { mutableStateOf(false) }
     var routineToEdit by remember { mutableStateOf<Routine?>(null) }
     var routineToDelete by remember { mutableStateOf<Routine?>(null) }
+    // Programa (plan) sobre el que se abrió el diálogo de "Mejorar programa"; null = todas las
+    // rutinas (caso de un solo programa, sin agrupación visible).
+    var showImproveDialog by remember { mutableStateOf(false) }
+    var improveTargetPlan by remember { mutableStateOf<String?>(null) }
 
     // Filtro de plan: null = "Todas"; "" = grupo "General" (sin plan)
     var selectedPlan by remember { mutableStateOf<String?>(null) }
@@ -96,7 +114,7 @@ fun RoutinesScreen(
             .sortedWith(compareBy({ it.first.isEmpty() }, { it.first.lowercase() }))
     }
 
-    // Análisis/exportar: sobre el plan activo cuando hay varios; sobre todo si solo hay uno
+    // Exportar: sobre el plan activo cuando hay varios; sobre todo si solo hay uno
     val effectivePlan = if (hasMultiplePlans) selectedPlan else null
     val canRunPlanAction = !hasMultiplePlans || selectedPlan != null
 
@@ -133,11 +151,27 @@ fun RoutinesScreen(
                 categoryCount = categoryCount,
                 hasRoutines = sortedRoutines.isNotEmpty(),
                 canRunPlanAction = canRunPlanAction,
-                onAnalyze = { viewModel.analyzeWeeklyPlan(effectivePlan) },
+                showImproveAction = !hasMultiplePlans,
+                onImprove = {
+                    improveTargetPlan = null
+                    showImproveDialog = true
+                },
                 onExport = { viewModel.prepareExportAll(effectivePlan) },
                 onImport = { showImportDialog = true },
                 onAdd = { showAddDialog = true }
             )
+            RoutinesSegmentedControl(
+                isExploreTab = isExploreTab,
+                onSelect = { isExploreTab = it }
+            )
+            if (isExploreTab) {
+                ExploreTabContent(
+                    onMuscleGroupClick = onMuscleGroupClick,
+                    onWizardClick = onWizardClick,
+                    onProgramCatalogClick = onProgramCatalogClick,
+                    onProgramClick = onProgramClick
+                )
+            } else {
             Box(modifier = Modifier.fillMaxSize()) {
             if (isLoading) {
                 CircularProgressIndicator(
@@ -179,6 +213,10 @@ fun RoutinesScreen(
                                             collapsedPlans =
                                                 if (collapsed) collapsedPlans - plan
                                                 else collapsedPlans + plan
+                                        },
+                                        onImprove = {
+                                            improveTargetPlan = plan
+                                            showImproveDialog = true
                                         }
                                     )
                                 }
@@ -209,6 +247,7 @@ fun RoutinesScreen(
                 }
             }
             }
+            }
         }
     }
 
@@ -217,8 +256,8 @@ fun RoutinesScreen(
             existingPlans = allPlans.filter { it.isNotEmpty() },
             defaultPlan = selectedPlan ?: "",
             onDismiss = { showAddDialog = false },
-            onConfirm = { name, desc, groups, plan ->
-                viewModel.addRoutine(name, desc, groups, plan)
+            onConfirm = { name, desc, groups, plan, days ->
+                viewModel.addRoutine(name, desc, groups, plan, days)
                 showAddDialog = false
             }
         )
@@ -273,54 +312,337 @@ fun RoutinesScreen(
         )
     }
 
-    // Diálogo de revisión del plan semanal
-    if (planAnalysisState !is RoutineAnalysisState.Idle) {
-        AlertDialog(
-            onDismissRequest = { if (planAnalysisState !is RoutineAnalysisState.Loading) viewModel.dismissPlanAnalysis() },
-            title = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Primary, modifier = Modifier.size(20.dp))
-                    Text("Revisión de tu plan semanal", color = TextPrimary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                }
-            },
-            text = {
-                when (val state = planAnalysisState) {
-                    is RoutineAnalysisState.Loading -> {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Primary, strokeWidth = 2.dp)
-                            Text("Revisando tu plan semanal…", fontSize = 14.sp, color = TextSecondary)
+    if (showImproveDialog) {
+        ProgramImprovementInputDialog(
+            onDismiss = { showImproveDialog = false },
+            onConfirm = { objective, equipment, note ->
+                showImproveDialog = false
+                viewModel.improveProgram(improveTargetPlan, objective, equipment, note)
+            }
+        )
+    }
+
+    // Diálogo de resultado: evaluación + diff por rutina del programa completo
+    when (val state = programAnalysisState) {
+        is ProgramAnalysisState.Loading -> {
+            AlertDialog(
+                onDismissRequest = {},
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Primary, strokeWidth = 2.dp)
+                        Text("Mejorando tu programa…", color = TextPrimary)
+                    }
+                },
+                text = { Text("Tarda unos segundos.", color = TextSecondary, fontSize = 13.sp) },
+                confirmButton = {},
+                containerColor = SurfaceModal
+            )
+        }
+        is ProgramAnalysisState.Result -> {
+            AlertDialog(
+                onDismissRequest = { viewModel.dismissProgramAnalysis() },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Primary, modifier = Modifier.size(20.dp))
+                        Text("Programa mejorado", fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, color = TextPrimary)
+                    }
+                },
+                text = {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Text(text = state.text, fontSize = 13.sp, lineHeight = 20.sp, color = TextSecondary)
+                        if (state.hasChanges) {
+                            HorizontalDivider(color = GlassBorder)
+                            state.proposals.filter { it.hasChanges }.forEach { proposal ->
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(proposal.routineName, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                    if (proposal.nameChanged) {
+                                        Text("• Nombre: \"${proposal.proposedName}\"", fontSize = 12.5.sp, color = AmberAccent)
+                                    }
+                                    if (proposal.descriptionChanged) {
+                                        Text("• Descripción actualizada", fontSize = 12.5.sp, color = AmberAccent)
+                                    }
+                                    proposal.added.forEach {
+                                        val videoTag = if (it.mediaUrl.isNotEmpty()) " 🎥" else ""
+                                        Text("+ ${it.name} (${it.targetSets}×)$videoTag", fontSize = 12.5.sp, color = GreenAccent)
+                                    }
+                                    proposal.removed.forEach {
+                                        Text("− ${it.name}", fontSize = 12.5.sp, color = RedAccent)
+                                    }
+                                    proposal.modified.forEach {
+                                        Text("~ ${it.old.name}: ${it.summary}", fontSize = 12.5.sp, color = AmberAccent)
+                                    }
+                                }
+                            }
                         }
                     }
-                    is RoutineAnalysisState.Result -> {
-                        Text(
-                            text = state.text,
-                            fontSize = 13.sp,
-                            lineHeight = 20.sp,
-                            color = TextSecondary,
-                            modifier = Modifier.verticalScroll(rememberScrollState())
+                },
+                confirmButton = {
+                    if (state.hasChanges) {
+                        Button(
+                            onClick = { viewModel.applyProgramImprovement() },
+                            colors = ButtonDefaults.buttonColors(containerColor = GreenAccent)
+                        ) {
+                            Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Aplicar cambios", color = Color.White)
+                        }
+                    } else {
+                        Button(
+                            onClick = { viewModel.dismissProgramAnalysis() },
+                            colors = ButtonDefaults.buttonColors(containerColor = Primary)
+                        ) {
+                            Text("Cerrar", color = Color.White)
+                        }
+                    }
+                },
+                dismissButton = {
+                    if (state.hasChanges) {
+                        TextButton(onClick = { viewModel.dismissProgramAnalysis() }) {
+                            Text("Ahora no", color = PrimaryLight)
+                        }
+                    }
+                },
+                containerColor = SurfaceModal
+            )
+        }
+        is ProgramAnalysisState.Error -> {
+            AlertDialog(
+                onDismissRequest = { viewModel.dismissProgramAnalysis() },
+                title = { Text("No se pudo mejorar el programa", color = TextPrimary, fontWeight = FontWeight.Bold) },
+                text = { Text(state.message, fontSize = 13.sp, color = TextSecondary) },
+                confirmButton = {
+                    TextButton(onClick = { viewModel.dismissProgramAnalysis() }) { Text("OK", color = PrimaryLight) }
+                },
+                containerColor = SurfaceModal
+            )
+        }
+        else -> {}
+    }
+
+    // Feedback tras aplicar (o deshacer) una mejora de programa
+    when (val feedback = applyFeedback) {
+        is ApplyFeedback.Applied -> {
+            AlertDialog(
+                onDismissRequest = { viewModel.dismissApplyFeedback() },
+                title = { Text("Cambios aplicados", color = TextPrimary, fontWeight = FontWeight.Bold) },
+                text = { Text("Tu programa se actualizó con la propuesta de mejora.", fontSize = 13.sp, color = TextSecondary) },
+                confirmButton = {
+                    TextButton(onClick = { viewModel.dismissApplyFeedback() }) { Text("OK", color = PrimaryLight) }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        viewModel.undoProgramApply()
+                        viewModel.dismissApplyFeedback()
+                    }) { Text("Deshacer", color = RedAccent) }
+                },
+                containerColor = SurfaceModal
+            )
+        }
+        is ApplyFeedback.Undone -> {
+            AlertDialog(
+                onDismissRequest = { viewModel.dismissApplyFeedback() },
+                title = { Text("Cambios revertidos", color = TextPrimary, fontWeight = FontWeight.Bold) },
+                text = { Text("Tu programa volvió a como estaba antes.", fontSize = 13.sp, color = TextSecondary) },
+                confirmButton = {
+                    TextButton(onClick = { viewModel.dismissApplyFeedback() }) { Text("OK", color = PrimaryLight) }
+                },
+                containerColor = SurfaceModal
+            )
+        }
+        is ApplyFeedback.Error -> {
+            AlertDialog(
+                onDismissRequest = { viewModel.dismissApplyFeedback() },
+                title = { Text("No se pudo aplicar", color = TextPrimary, fontWeight = FontWeight.Bold) },
+                text = { Text(feedback.message, fontSize = 13.sp, color = TextSecondary) },
+                confirmButton = {
+                    TextButton(onClick = { viewModel.dismissApplyFeedback() }) { Text("OK", color = PrimaryLight) }
+                },
+                containerColor = SurfaceModal
+            )
+        }
+        null -> {}
+    }
+}
+
+/**
+ * Roadmap §16.4 paso 2 (rediseno-rutinas.md §3): "un sub-tab dice que explorar es una
+ * herramienta dentro de tus rutinas, no que tus rutinas son una de las cosas que hay" —
+ * por eso vive dentro de la pantalla de Rutinas y no como un 6º tab del bottom bar.
+ */
+@Composable
+private fun RoutinesSegmentedControl(
+    isExploreTab: Boolean,
+    onSelect: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 10.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0x0DFFFFFF))
+            .padding(3.dp)
+    ) {
+        SegmentedTab(
+            label = "Mis rutinas",
+            selected = !isExploreTab,
+            modifier = Modifier.weight(1f),
+            onClick = { onSelect(false) }
+        )
+        SegmentedTab(
+            label = "Explorar",
+            selected = isExploreTab,
+            modifier = Modifier.weight(1f),
+            onClick = { onSelect(true) }
+        )
+    }
+}
+
+@Composable
+private fun SegmentedTab(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) Primary else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(vertical = 9.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            label,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) Color.White else TextSecondary
+        )
+    }
+}
+
+/**
+ * Explorar (rediseno-rutinas.md §3): bloque 1 "Encuentra tu programa" (tarjeta CTA al wizard +
+ * carrusel de programas + "Ver todos") y bloque 2 "Ejercicios" (grilla de 13 grupos musculares
+ * → `exercise_library`). Roadmap §16.4 paso 3-4 (Fase L bloque 3).
+ */
+@Composable
+private fun ExploreTabContent(
+    onMuscleGroupClick: (String) -> Unit,
+    onWizardClick: () -> Unit,
+    onProgramCatalogClick: () -> Unit,
+    onProgramClick: (String) -> Unit,
+    programViewModel: ProgramTemplateViewModel = viewModel()
+) {
+    val templates by programViewModel.templates.collectAsState()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    "Encuentra tu programa",
+                    fontFamily = SpaceGrotesk,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = TextPrimary
+                )
+                Text(
+                    "Responde 4 preguntas y te sugerimos dos, o mira el catálogo completo.",
+                    fontSize = 12.sp,
+                    color = TextMuted,
+                    lineHeight = 16.sp
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Brush.horizontalGradient(listOf(Primary, PrimaryDim)))
+                    .clickable(onClick = onWizardClick)
+                    .padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Arma mi plan", fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
+                    Text("4 preguntas y listo", fontSize = 12.sp, color = Color.White.copy(alpha = 0.85f))
+                }
+                Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = Color.White)
+            }
+            if (templates.isNotEmpty()) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(vertical = 2.dp)
+                ) {
+                    items(templates, key = { it.id }) { template ->
+                        Box(modifier = Modifier.width(220.dp)) {
+                            ProgramCard(template = template, onClick = { onProgramClick(template.id) })
+                        }
+                    }
+                }
+            }
+            Text(
+                "Ver todos los programas",
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Primary,
+                modifier = Modifier.clickable(onClick = onProgramCatalogClick)
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                "Ejercicios",
+                fontFamily = SpaceGrotesk,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                color = TextPrimary
+            )
+            MuscleGroups.LABELS.chunked(2).forEach { rowGroups ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    rowGroups.forEach { muscle ->
+                        MuscleGroupCard(
+                            muscle = muscle,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onMuscleGroupClick(muscle) }
                         )
                     }
-                    is RoutineAnalysisState.Error -> {
-                        Text(state.message, color = RedAccent, fontSize = 13.sp)
-                    }
-                    else -> {}
-                }
-            },
-            confirmButton = {
-                if (planAnalysisState !is RoutineAnalysisState.Loading) {
-                    TextButton(onClick = { viewModel.dismissPlanAnalysis() }) {
-                        Text("Cerrar", color = PrimaryLight)
+                    if (rowGroups.size == 1) {
+                        Spacer(Modifier.weight(1f))
                     }
                 }
-            },
-            containerColor = SurfaceModal
-        )
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun MuscleGroupCard(
+    muscle: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    GlassCard(
+        modifier = modifier.height(60.dp),
+        padding = 14.dp,
+        cornerRadius = 14.dp,
+        onClick = onClick
+    ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+            Text(muscle, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+        }
     }
 }
 
@@ -333,7 +655,8 @@ private fun RoutinesHeader(
     categoryCount: Int,
     hasRoutines: Boolean,
     canRunPlanAction: Boolean,
-    onAnalyze: () -> Unit,
+    showImproveAction: Boolean,
+    onImprove: () -> Unit,
     onExport: () -> Unit,
     onImport: () -> Unit,
     onAdd: () -> Unit
@@ -372,13 +695,14 @@ private fun RoutinesHeader(
                         .background(Color(0x0DFFFFFF))
                         .padding(3.dp)
                 ) {
-                    HeaderIconTile(
-                        icon = Icons.Outlined.AutoAwesome,
-                        contentDescription = "Revisar plan semanal",
-                        tint = PrimaryLight.copy(alpha = if (canRunPlanAction) 0.9f else 0.3f),
-                        onClick = onAnalyze,
-                        enabled = canRunPlanAction
-                    )
+                    if (showImproveAction) {
+                        HeaderIconTile(
+                            icon = Icons.Outlined.AutoAwesome,
+                            contentDescription = "Mejorar programa",
+                            tint = PrimaryLight.copy(alpha = 0.9f),
+                            onClick = onImprove
+                        )
+                    }
                     HeaderIconTile(
                         icon = Icons.Outlined.Upload,
                         contentDescription = "Exportar plan semanal",
@@ -501,6 +825,133 @@ private fun ImportRoutineDialog(
     )
 }
 
+private val ProgramObjectives = listOf(
+    "Hipertrofia (ganar músculo)",
+    "Fuerza",
+    "Pérdida de grasa",
+    "Resistencia",
+    "Mantenimiento general"
+)
+
+private val ProgramEquipmentOptions = listOf(
+    "Gym completo",
+    "Mancuernas en casa",
+    "Peso corporal (sin equipo)",
+    "Bandas de resistencia"
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ProgramImprovementInputDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (objective: String, equipment: String, note: String) -> Unit
+) {
+    var objective by remember { mutableStateOf(ProgramObjectives.first()) }
+    var equipment by remember { mutableStateOf(ProgramEquipmentOptions.first()) }
+    var note by remember { mutableStateOf("") }
+
+    val chipColors = FilterChipDefaults.filterChipColors(
+        containerColor = Surface,
+        labelColor = TextSecondary,
+        selectedContainerColor = PrimaryDim,
+        selectedLabelColor = PrimaryLight
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Primary, modifier = Modifier.size(20.dp))
+                Text("Mejorar programa", fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, color = TextPrimary)
+            }
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    "Ajustamos el contenido de tus rutinas actuales según esto — no cambia cuántas rutinas tienes ni sus días.",
+                    fontSize = 12.sp,
+                    color = TextMuted
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Objetivo", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
+                    FlowRowChips(
+                        options = ProgramObjectives,
+                        selected = objective,
+                        onSelect = { objective = it },
+                        chipColors = chipColors
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Equipamiento disponible", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
+                    FlowRowChips(
+                        options = ProgramEquipmentOptions,
+                        selected = equipment,
+                        onSelect = { equipment = it },
+                        chipColors = chipColors
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("¿Algo más a tener en cuenta? (opcional)", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        placeholder = { Text("Ej: molestia en el hombro derecho, prefiero mancuernas a barra") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Primary,
+                            focusedLabelColor = Primary,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary
+                        )
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(objective, equipment, note) },
+                colors = ButtonDefaults.buttonColors(containerColor = Primary)
+            ) {
+                Text("Mejorar", color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar", color = PrimaryLight) }
+        },
+        containerColor = SurfaceModal
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FlowRowChips(
+    options: List<String>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    chipColors: androidx.compose.material3.SelectableChipColors
+) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(options, key = { it }) { option ->
+            FilterChip(
+                selected = selected == option,
+                onClick = { onSelect(option) },
+                label = { Text(option, fontSize = 12.sp) },
+                colors = chipColors,
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = selected == option,
+                    borderColor = GlassBorder,
+                    selectedBorderColor = Color.Transparent
+                )
+            )
+        }
+    }
+}
+
 private fun planLabel(plan: String): String = plan.ifEmpty { "General" }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -558,7 +1009,8 @@ private fun PlanSectionHeader(
     plan: String,
     count: Int,
     collapsed: Boolean,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    onImprove: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -597,6 +1049,24 @@ private fun PlanSectionHeader(
                 color = TextSecondary
             )
             Spacer(Modifier.weight(1f))
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(PrimaryDim)
+                    .clickable(onClick = onImprove)
+                    .padding(horizontal = 9.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.AutoAwesome,
+                    contentDescription = null,
+                    tint = PrimaryLight,
+                    modifier = Modifier.size(12.dp)
+                )
+                Text("Mejorar", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = PrimaryLight)
+            }
+            Spacer(Modifier.width(4.dp))
             Icon(
                 imageVector = if (collapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
                 contentDescription = if (collapsed) "Expandir" else "Colapsar",
@@ -810,18 +1280,51 @@ private fun PlanInputField(
     }
 }
 
+/**
+ * Roadmap §16.4 paso 0: `addRoutine` nunca escribía `daysOfWeek` y ningún diálogo tenía
+ * selector de días — toda rutina creada a mano quedaba fuera del Dashboard (sin badge "HOY"
+ * y al fondo de la lista, que ordena por `daysOfWeek.firstOrNull() ?: 99`).
+ */
+@Composable
+private fun DaysOfWeekSelector(
+    selectedDays: Set<Int>,
+    onToggleDay: (Int) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Días de la semana (opcional)", color = TextSecondary, fontSize = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            (1..7).forEach { day ->
+                val selected = day in selectedDays
+                FilterChip(
+                    selected = selected,
+                    onClick = { onToggleDay(day) },
+                    label = { Text(dayOfWeekLabel(day).take(1), fontSize = 12.sp) },
+                    modifier = Modifier.weight(1f),
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = Surface,
+                        labelColor = TextSecondary,
+                        selectedContainerColor = PrimaryDim,
+                        selectedLabelColor = PrimaryLight
+                    )
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddRoutineDialog(
     existingPlans: List<String>,
     defaultPlan: String,
     onDismiss: () -> Unit,
-    onConfirm: (String, String, List<String>, String) -> Unit
+    onConfirm: (String, String, List<String>, String, List<Int>) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var muscleGroupsText by remember { mutableStateOf("") }
     var plan by remember { mutableStateOf(defaultPlan) }
+    var selectedDays by remember { mutableStateOf(emptySet<Int>()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -868,6 +1371,12 @@ fun AddRoutineDialog(
                         focusedLabelColor = Primary
                     )
                 )
+                DaysOfWeekSelector(
+                    selectedDays = selectedDays,
+                    onToggleDay = { day ->
+                        selectedDays = if (day in selectedDays) selectedDays - day else selectedDays + day
+                    }
+                )
             }
         },
         confirmButton = {
@@ -878,7 +1387,7 @@ fun AddRoutineDialog(
                             .split(",")
                             .map { it.trim() }
                             .filter { it.isNotEmpty() }
-                        onConfirm(name, description, groups, plan.trim())
+                        onConfirm(name, description, groups, plan.trim(), selectedDays.sorted())
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Primary)
@@ -907,6 +1416,7 @@ private fun EditRoutineDialog(
     var description by remember { mutableStateOf(routine.description) }
     var muscleGroupsText by remember { mutableStateOf(routine.muscleGroups.joinToString(", ")) }
     var plan by remember { mutableStateOf(routine.plan) }
+    var selectedDays by remember { mutableStateOf(routine.daysOfWeek.toSet()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -953,6 +1463,12 @@ private fun EditRoutineDialog(
                         focusedLabelColor = Primary
                     )
                 )
+                DaysOfWeekSelector(
+                    selectedDays = selectedDays,
+                    onToggleDay = { day ->
+                        selectedDays = if (day in selectedDays) selectedDays - day else selectedDays + day
+                    }
+                )
             }
         },
         confirmButton = {
@@ -963,7 +1479,7 @@ private fun EditRoutineDialog(
                             .split(",")
                             .map { it.trim() }
                             .filter { it.isNotEmpty() }
-                        onConfirm(routine.copy(name = name, description = description, muscleGroups = groups, plan = plan.trim()))
+                        onConfirm(routine.copy(name = name, description = description, muscleGroups = groups, plan = plan.trim(), daysOfWeek = selectedDays.sorted()))
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Primary)

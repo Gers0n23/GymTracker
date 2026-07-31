@@ -2,10 +2,10 @@ package com.gcordero.gymtracker.ui.components
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Restaurant
-import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -28,7 +28,8 @@ import com.gcordero.gymtracker.ui.theme.TextMuted
  */
 enum class AppTab(val screen: Screen, val label: String, val icon: ImageVector) {
     HOME(Screen.Dashboard, "Inicio", Icons.Outlined.Home),
-    ROUTINES(Screen.Routines, "Rutinas", Icons.Outlined.Star),
+    // rediseno-rutinas.md §3: Star decía "favoritos", no "rutinas".
+    ROUTINES(Screen.Routines, "Rutinas", Icons.Outlined.FitnessCenter),
     HISTORY(Screen.WorkoutHistory, "Historial", Icons.Outlined.BarChart),
     NUTRITION(Screen.Nutrition, "Nutrición", Icons.Outlined.Restaurant),
     PROFILE(Screen.BodyMetrics, "Perfil", Icons.Outlined.Person)

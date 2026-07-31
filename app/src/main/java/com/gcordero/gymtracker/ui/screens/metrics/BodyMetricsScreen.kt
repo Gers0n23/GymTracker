@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.DirectionsWalk
 import androidx.compose.material.icons.outlined.Grain
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.MonitorWeight
 import androidx.compose.material.icons.outlined.Restaurant
@@ -114,7 +115,8 @@ private enum class MetricsTab(val label: String) {
 fun BodyMetricsScreen(
     viewModel: BodyMetricsViewModel = viewModel(),
     insightVm: ProgressInsightViewModel = viewModel(),
-    bottomBar: @Composable () -> Unit = {}
+    bottomBar: @Composable () -> Unit = {},
+    onOpenCorrelation: () -> Unit = {}
 ) {
     val metrics      by viewModel.metrics.collectAsState()
     val isLoading    by viewModel.isLoading.collectAsState()
@@ -195,7 +197,8 @@ fun BodyMetricsScreen(
             selectedWindow  = selectedWindow,
             onWindowSelect  = { insightVm.selectWindow(it) },
             onAnalyze       = { insightVm.analyze() },
-            onBack          = { showAnalysis = false }
+            onBack          = { showAnalysis = false },
+            onOpenCorrelation = onOpenCorrelation
         )
     } else {
         Scaffold(
@@ -1873,7 +1876,8 @@ private fun AnalysisScreen(
     selectedWindow: AnalysisWindow,
     onWindowSelect: (AnalysisWindow) -> Unit,
     onAnalyze: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenCorrelation: () -> Unit = {}
 ) {
     Scaffold(
         topBar = {
@@ -1924,9 +1928,42 @@ private fun AnalysisScreen(
                     onAnalyze      = onAnalyze
                 )
             }
+            item { CorrelationEntryCard(onClick = onOpenCorrelation) }
 
             item { Spacer(Modifier.height(8.dp)) }
         }
+    }
+}
+
+// ── Entrada al dashboard de correlación (roadmap §5, Fase F) ──────────────────
+
+@Composable
+private fun CorrelationEntryCard(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(SurfaceElevated)
+            .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
+            .clickable { onClick() }
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(PrimaryDim),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Outlined.Insights, contentDescription = null, tint = Primary, modifier = Modifier.size(15.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text("Ver panorama cruzado", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Text(
+                "Tu volumen, tus calorías y tus medidas en tendencias paralelas",
+                fontSize = 10.5.sp, color = TextSecondary
+            )
+        }
+        Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
     }
 }
 

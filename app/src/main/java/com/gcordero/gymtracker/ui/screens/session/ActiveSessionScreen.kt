@@ -44,6 +44,7 @@ import com.gcordero.gymtracker.domain.model.Exercise
 import com.gcordero.gymtracker.domain.model.ExerciseType
 import com.gcordero.gymtracker.domain.model.SetRecord
 import com.gcordero.gymtracker.ui.components.GlassCard
+import com.gcordero.gymtracker.ui.components.MusicControlBubble
 import com.gcordero.gymtracker.ui.theme.AmberAccent
 import com.gcordero.gymtracker.ui.theme.Background
 import com.gcordero.gymtracker.ui.theme.Glass
@@ -331,6 +332,14 @@ fun ActiveSessionScreen(
                 nextExerciseMediaUrl = nextExercise?.mediaUrl ?: ""
             )
         }
+
+        // Burbuja de control de música: flota sobre todo (incluso el descanso) y solo
+        // aparece mientras algo esté sonando.
+        MusicControlBubble(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 6.dp)
+        )
     }
 }
 
@@ -610,6 +619,17 @@ fun ActiveExerciseFocusCard(
             // ============================
             when (exerciseType) {
                 ExerciseType.STRENGTH -> {
+                    // Roadmap §16.4 paso 1: la prescripción ("objetivo") ahora viene de datos
+                    // estructurados (o derivados por regex de `notes` en rutinas migradas), no
+                    // solo del texto libre que el usuario tenía que leer aparte.
+                    val targetRepsLabel = exercise.effectiveRepMin?.let { min ->
+                        val max = exercise.effectiveRepMax ?: min
+                        if (min == max) "Objetivo: $min reps" else "Objetivo: $min–$max reps"
+                    }
+                    if (targetRepsLabel != null) {
+                        Text(targetRepsLabel, fontSize = 12.sp, color = TextMuted, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(6.dp))
+                    }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         FocusedInput(
                             label = "PESO (kg)",
@@ -632,7 +652,13 @@ fun ActiveExerciseFocusCard(
                     }
                     // RIR
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        Text("RIR — Esfuerzo sobrante", fontSize = 12.sp, color = TextSecondary)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("RIR — Esfuerzo sobrante", fontSize = 12.sp, color = TextSecondary)
+                            if (exercise.targetRir != null) {
+                                Spacer(Modifier.width(6.dp))
+                                Text("· objetivo ${exercise.targetRir}", fontSize = 12.sp, color = TextMuted, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
                         Spacer(Modifier.height(8.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(0, 1, 2, 3, 4).forEach { value ->

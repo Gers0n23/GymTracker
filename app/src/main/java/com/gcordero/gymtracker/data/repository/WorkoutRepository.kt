@@ -18,6 +18,16 @@ class WorkoutRepository(
     private val setRecordsCollection = firestore.collection("set_records")
 
     suspend fun saveWorkoutSession(session: WorkoutSession, sets: List<SetRecord>): String {
+        val exerciseIds = sets.map { it.exerciseId }.filter { it.isNotBlank() }.distinct()
+        val historicalBests = getHistoricalBests(session.userId, exerciseIds)
+
+        // Mejor marca de esta propia sesión por ejercicio: si supera el histórico,
+        // esa marca (y solo esa) queda etiquetada como PR — no cada set que la iguale.
+        val bestNewScoreByExercise = sets
+            .mapNotNull { set -> personalBestScore(set)?.let { set.exerciseId to it } }
+            .groupBy({ it.first }, { it.second })
+            .mapValues { (_, scores) -> scores.max() }
+
         val batch = firestore.batch()
 
         val sessionRef = sessionsCollection.document()
@@ -28,11 +38,50 @@ class WorkoutRepository(
 
         sets.forEach { set ->
             val setRef = setRecordsCollection.document()
-            batch.set(setRef, set.copy(id = setRef.id, sessionId = sessionId))
+            val score = personalBestScore(set)
+            val isPersonalBest = score != null &&
+                bestNewScoreByExercise[set.exerciseId] == score &&
+                score > (historicalBests[set.exerciseId] ?: 0.0)
+            batch.set(
+                setRef,
+                set.copy(
+                    id = setRef.id,
+                    sessionId = sessionId,
+                    userId = session.userId,
+                    isPersonalBest = isPersonalBest
+                )
+            )
         }
 
         batch.commit().await()
         return sessionId
+    }
+
+    /**
+     * Máximo histórico por ejercicio para un usuario (roadmap §12: base compartida
+     * con la detección de PR de la tarjeta compartible, el sistema de hitos §13 y
+     * el futuro motor de progresión RIR §6). `exerciseId` ya identifica al usuario
+     * de forma implícita (cada ejercicio pertenece a una sola rutina de un solo
+     * usuario), así que no hace falta un índice compuesto para el `whereIn`.
+     */
+    private suspend fun getHistoricalBests(userId: String, exerciseIds: List<String>): Map<String, Double> {
+        if (exerciseIds.isEmpty()) return emptyMap()
+        val bests = mutableMapOf<String, Double>()
+        exerciseIds.chunked(30).forEach { chunk ->
+            setRecordsCollection
+                .whereEqualTo("userId", userId)
+                .whereIn("exerciseId", chunk)
+                .get()
+                .await()
+                .documents
+                .mapNotNull { it.toObject(SetRecord::class.java) }
+                .forEach { set ->
+                    val score = personalBestScore(set) ?: return@forEach
+                    val current = bests[set.exerciseId]
+                    if (current == null || score > current) bests[set.exerciseId] = score
+                }
+        }
+        return bests
     }
 
     fun getSessions(userId: String): Flow<List<WorkoutSession>> = callbackFlow {
@@ -121,6 +170,20 @@ class WorkoutRepository(
     }
 
     /**
+     * Sesiones del usuario desde una fecha, en una sola lectura (no listener).
+     * Usado para calcular la racha en la tarjeta compartible de fin de sesión.
+     */
+    suspend fun getSessionsSince(userId: String, since: Timestamp): List<WorkoutSession> {
+        return sessionsCollection
+            .whereEqualTo("userId", userId)
+            .whereGreaterThanOrEqualTo("startTime", since)
+            .get()
+            .await()
+            .documents
+            .mapNotNull { it.toObject(WorkoutSession::class.java) }
+    }
+
+    /**
      * Obtiene los sets de la sesión más reciente para una rutina dada.
      * Usado para prefill de pesos al iniciar una nueva sesión.
      * Retorna un mapa de exerciseId -> (peso de la última serie del ejercicio)
@@ -145,4 +208,16 @@ class WorkoutRepository(
                 exerciseSets.maxOf { it.weight }
             }
     }
+}
+
+/**
+ * Valor comparable para detectar un PR, según el tipo de set: distancia para
+ * cardio, duración para series cronometradas, peso para fuerza. `null` si el
+ * set no tiene trabajo real (placeholder en cero) y por tanto no puede ser PR.
+ */
+private fun personalBestScore(set: SetRecord): Double? = when {
+    set.speedKmh != null && (set.durationSeconds ?: 0) > 0 -> set.distanceKm?.takeIf { it > 0.0 }
+    set.durationSeconds != null && set.speedKmh == null -> set.durationSeconds.toDouble().takeIf { it > 0.0 }
+    set.reps > 0 && set.weight > 0.0 -> set.weight
+    else -> null
 }

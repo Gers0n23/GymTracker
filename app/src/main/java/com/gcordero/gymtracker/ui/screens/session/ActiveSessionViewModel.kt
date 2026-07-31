@@ -209,11 +209,14 @@ class ActiveSessionViewModel(
 
     fun startRestTimer() {
         restTimerJob?.cancel()
-        val defaultRest = 90
-        _restTimerSeconds.value = defaultRest
         _isResting.value = true
 
         val exercise = _exercises.value.getOrNull(_currentExerciseIndex.value)
+        // Roadmap §16.4 paso 1: antes 90s fijo para todo ejercicio; ahora respeta el descanso
+        // prescrito por ejercicio cuando existe (`Exercise.restSeconds`), con el mismo 90s de
+        // siempre como fallback para ejercicios sin ese dato.
+        val restSeconds = exercise?.effectiveRestSeconds ?: 90
+        _restTimerSeconds.value = restSeconds
         val completedSetNum = _currentSetNumber.value
         val targetSets = (exercise?.targetSets ?: 3).coerceAtLeast(1)
 
@@ -227,8 +230,8 @@ class ActiveSessionViewModel(
         }
         _restMessage.value = message
 
-        targetRestEndTimeMs = SystemClock.elapsedRealtime() + defaultRest * 1000L
-        scheduleRestAlarm(defaultRest)
+        targetRestEndTimeMs = SystemClock.elapsedRealtime() + restSeconds * 1000L
+        scheduleRestAlarm(restSeconds)
 
         startRestCoroutine()
     }

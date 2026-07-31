@@ -89,6 +89,28 @@ object RoutineExportUtil {
         val start = text.indexOf(TAG_START).takeIf { it >= 0 } ?: return null
         val end = text.indexOf(TAG_END).takeIf { it > start } ?: return null
         val json = text.substring(start + TAG_START.length, end).trim()
+        return parseSingle(json)
+    }
+
+    /**
+     * Parses every [GYMTRACKER_ROUTINE]...[/GYMTRACKER_ROUTINE] block found in the text, in
+     * the order they appear. Used for program-level proposals (one block per routine) where
+     * blocks are matched back to routines by position, not by content.
+     */
+    fun parseAll(text: String): List<ParsedRoutine> {
+        val results = mutableListOf<ParsedRoutine>()
+        var searchFrom = 0
+        while (true) {
+            val start = text.indexOf(TAG_START, searchFrom).takeIf { it >= 0 } ?: break
+            val end = text.indexOf(TAG_END, start).takeIf { it > start } ?: break
+            val json = text.substring(start + TAG_START.length, end).trim()
+            parseSingle(json)?.let { results.add(it) }
+            searchFrom = end + TAG_END.length
+        }
+        return results
+    }
+
+    private fun parseSingle(json: String): ParsedRoutine? {
         return try {
             val obj = JSONObject(json)
             val muscleGroups = obj.optJSONArray("muscleGroups")?.let { arr ->

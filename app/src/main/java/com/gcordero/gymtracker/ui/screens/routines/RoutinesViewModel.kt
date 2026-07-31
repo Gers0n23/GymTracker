@@ -1,5 +1,6 @@
 package com.gcordero.gymtracker.ui.screens.routines
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gcordero.gymtracker.data.repository.ExerciseRepository
@@ -51,9 +52,11 @@ class RoutinesViewModel(
     private val _exportAllText = MutableStateFlow<String?>(null)
     val exportAllText: StateFlow<String?> = _exportAllText.asStateFlow()
 
+    // gemini-2.5-flash-lite se apaga el 16-oct-2026 (Firebase AI Logic) → migrado a 3.5-flash:
+    // este análisis cruza varios días de la semana, vale la pena el tier de mejor razonamiento.
     private val geminiModel by lazy {
         Firebase.ai(backend = GenerativeBackend.googleAI())
-            .generativeModel("gemini-2.5-flash-lite")
+            .generativeModel("gemini-3.5-flash")
     }
 
     /** Número de ejercicios por rutina, para la línea de stats de cada tarjeta en RoutinesScreen. */
@@ -181,8 +184,11 @@ class RoutinesViewModel(
                 response.text?.trim() ?: throw Exception("Respuesta vacía")
             }.onSuccess { _planAnalysisState.value = RoutineAnalysisState.Result(it) }
              // El mensaje crudo del SDK no se muestra: filtra detalles del proveedor
-             // y no le dice nada accionable al usuario.
-             .onFailure { _planAnalysisState.value = RoutineAnalysisState.Error("No pudimos revisar tu plan ahora. Intenta de nuevo en un momento.") }
+             // y no le dice nada accionable al usuario. Sí se loguea para poder diagnosticar.
+             .onFailure {
+                 Log.e("RoutinesViewModel", "analyzeWeeklyPlan failed", it)
+                 _planAnalysisState.value = RoutineAnalysisState.Error("No pudimos revisar tu plan ahora. Intenta de nuevo en un momento.")
+             }
         }
     }
 

@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.gcordero.gymtracker.data.remote.OpenFoodFactsApi
@@ -75,12 +76,14 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
     val weeklyCalories: StateFlow<List<Int>> = _weeklyCalories.asStateFlow()
 
     companion object {
-        // Visión: gemini-3-flash usa "Agentic Vision" (investigación multi-paso de la
-        // imagen) y da mejor estimación de porción a bajo coste ($0.25/$1.50 por M tokens).
-        // Fallback si no estuviera disponible en el backend googleAI(): "gemini-2.5-flash".
-        private const val VISION_MODEL = "gemini-3-flash"
+        private const val TAG = "NutritionViewModel"
+
+        // Visión: gemini-3.5-flash soporta imagen y da buena estimación de porción a bajo
+        // coste. "gemini-3-flash" (usado antes) no es un ID de modelo válido — Firebase AI
+        // Logic lo rechaza, que era la causa de que el escaneo de fotos dejara de funcionar.
+        private const val VISION_MODEL = "gemini-3.5-flash"
         // Texto: estimar macros de una descripción es sencillo → el tier más barato basta.
-        private const val TEXT_MODEL = "gemini-2.5-flash-lite"
+        private const val TEXT_MODEL = "gemini-3.5-flash-lite"
 
         // temperature=0 → salida determinista. Es la causa principal de que la MISMA foto
         // diera números distintos en cada intento. responseMimeType fuerza JSON válido.
@@ -226,7 +229,10 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
                 val response = visionModel.generateContent(content { image(bitmap); text(prompt) })
                 parseGeminiResponse(response.text?.trim() ?: throw Exception("Respuesta vacía"))
             }.onSuccess { _scanState.value = ScanState.Success(it) }
-             .onFailure { _scanState.value = ScanState.Error(friendlyError(it)) }
+             .onFailure {
+                 Log.e(TAG, "scanFood failed (model=$VISION_MODEL)", it)
+                 _scanState.value = ScanState.Error(friendlyError(it))
+             }
         }
     }
 
@@ -239,7 +245,10 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
                     _scanState.value = if (macros != null) ScanState.Success(macros)
                     else ScanState.Error("Producto no encontrado en la base de datos. Prueba con foto o descríbelo con texto.")
                 }
-                .onFailure { _scanState.value = ScanState.Error(friendlyError(it)) }
+                .onFailure {
+                    Log.e(TAG, "scanBarcode failed", it)
+                    _scanState.value = ScanState.Error(friendlyError(it))
+                }
         }
     }
 
@@ -257,7 +266,10 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
                 val response = textModel.generateContent(content { text(prompt) })
                 parseGeminiResponse(response.text?.trim() ?: throw Exception("Respuesta vacía"))
             }.onSuccess { _scanState.value = ScanState.Success(it) }
-             .onFailure { _scanState.value = ScanState.Error(friendlyError(it)) }
+             .onFailure {
+                 Log.e(TAG, "analyzeText failed (model=$TEXT_MODEL)", it)
+                 _scanState.value = ScanState.Error(friendlyError(it))
+             }
         }
     }
 

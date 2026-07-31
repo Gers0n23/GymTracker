@@ -2,6 +2,7 @@ package com.gcordero.gymtracker.ui.screens.metrics
 
 import android.app.Application
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.gcordero.gymtracker.data.health.HealthConnectAvailability
@@ -80,9 +81,12 @@ class ProgressInsightViewModel(application: Application) : AndroidViewModel(appl
     private val _selectedWindow = MutableStateFlow(AnalysisWindow.MONTH_1)
     val selectedWindow: StateFlow<AnalysisWindow> = _selectedWindow.asStateFlow()
 
+    // gemini-2.5-flash se apaga el 16-oct-2026 (Firebase AI Logic). Se usa 3.6-flash (el más
+    // reciente y capaz de la familia 3.x) porque este análisis cruza 4 fuentes de datos
+    // (cuerpo, nutrición, entrenamiento, actividad) — el razonamiento importa más aquí que el costo.
     private val analysisModel by lazy {
         Firebase.ai(backend = GenerativeBackend.googleAI())
-            .generativeModel("gemini-2.5-flash")
+            .generativeModel("gemini-3.6-flash")
     }
 
     init {
@@ -230,6 +234,7 @@ class ProgressInsightViewModel(application: Application) : AndroidViewModel(appl
             }.onSuccess { insight ->
                 _insightState.value = InsightState.Success(insight)
             }.onFailure { e ->
+                Log.e("ProgressInsightViewModel", "analyze failed", e)
                 _insightState.value = when {
                     e.message?.contains("No hay datos de peso") == true ||
                     e.message?.contains("No hay suficientes datos") == true ->

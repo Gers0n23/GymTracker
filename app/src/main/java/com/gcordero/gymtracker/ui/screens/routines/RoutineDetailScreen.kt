@@ -80,6 +80,7 @@ fun RoutineDetailScreen(
     val catalogMuscleGroups by viewModel.catalogMuscleGroups.collectAsState()
     val isCatalogLoading by viewModel.isCatalogLoading.collectAsState()
     val analysisState by viewModel.analysisState.collectAsState()
+    val applyFeedback by viewModel.applyFeedback.collectAsState()
 
     val context = LocalContext.current
     var showExercisePicker by remember { mutableStateOf(false) }
@@ -87,6 +88,7 @@ fun RoutineDetailScreen(
     var exerciseToEdit by remember { mutableStateOf<Exercise?>(null) }
     var showDeleteRoutineConfirm by remember { mutableStateOf(false) }
     var showHeaderMenu by remember { mutableStateOf(false) }
+    var showAnalysisPrompt by remember { mutableStateOf(false) }
 
     LaunchedEffect(routineId) {
         viewModel.loadRoutineDetail(routineId)
@@ -133,7 +135,7 @@ fun RoutineDetailScreen(
                     IconButton(onClick = { showExercisePicker = true }) {
                         Icon(Icons.Default.Add, contentDescription = "Añadir Ejercicio", tint = Primary)
                     }
-                    IconButton(onClick = { viewModel.analyzeRoutine() }) {
+                    IconButton(onClick = { showAnalysisPrompt = true }) {
                         Icon(Icons.Default.AutoAwesome, contentDescription = "Revisar esta rutina", tint = Primary)
                     }
                     Box {
@@ -304,6 +306,16 @@ fun RoutineDetailScreen(
         )
     }
 
+    if (showAnalysisPrompt) {
+        RoutineAnalysisPromptDialog(
+            onDismiss = { showAnalysisPrompt = false },
+            onConfirm = { note ->
+                showAnalysisPrompt = false
+                viewModel.analyzeRoutine(note)
+            }
+        )
+    }
+
     // Diálogo de revisión de rutina
     when (val state = analysisState) {
         is RoutineAnalysisState.Loading -> {
@@ -321,6 +333,7 @@ fun RoutineDetailScreen(
             )
         }
         is RoutineAnalysisState.Result -> {
+            val proposal = state.proposal
             AlertDialog(
                 onDismissRequest = { viewModel.dismissAnalysis() },
                 title = {
@@ -330,21 +343,69 @@ fun RoutineDetailScreen(
                     }
                 },
                 text = {
-                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         Text(
                             text = state.text,
                             fontSize = 13.sp,
                             lineHeight = 20.sp,
                             color = TextSecondary
                         )
+                        if (proposal != null && proposal.hasChanges) {
+                            HorizontalDivider(color = GlassBorder)
+                            Text(
+                                "Cambios propuestos",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (proposal.nameChanged) {
+                                    Text("• Nombre: \"${proposal.proposedName}\"", fontSize = 12.5.sp, color = AmberAccent)
+                                }
+                                if (proposal.descriptionChanged) {
+                                    Text("• Descripción actualizada", fontSize = 12.5.sp, color = AmberAccent)
+                                }
+                                proposal.added.forEach {
+                                    val videoTag = if (it.mediaUrl.isNotEmpty()) " 🎥" else ""
+                                    Text("+ ${it.name} (${it.targetSets}×)$videoTag", fontSize = 12.5.sp, color = GreenAccent)
+                                }
+                                proposal.removed.forEach {
+                                    Text("− ${it.name}", fontSize = 12.5.sp, color = RedAccent)
+                                }
+                                proposal.modified.forEach {
+                                    Text("~ ${it.old.name}: ${it.summary}", fontSize = 12.5.sp, color = AmberAccent)
+                                }
+                            }
+                        }
                     }
                 },
                 confirmButton = {
-                    Button(
-                        onClick = { viewModel.dismissAnalysis() },
-                        colors = ButtonDefaults.buttonColors(containerColor = Primary)
-                    ) {
-                        Text("Cerrar", color = Color.White)
+                    if (proposal != null && proposal.hasChanges) {
+                        Button(
+                            onClick = { viewModel.applyRoutineSuggestion() },
+                            colors = ButtonDefaults.buttonColors(containerColor = GreenAccent)
+                        ) {
+                            Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Aplicar cambios", color = Color.White)
+                        }
+                    } else {
+                        Button(
+                            onClick = { viewModel.dismissAnalysis() },
+                            colors = ButtonDefaults.buttonColors(containerColor = Primary)
+                        ) {
+                            Text("Cerrar", color = Color.White)
+                        }
+                    }
+                },
+                dismissButton = {
+                    if (proposal != null && proposal.hasChanges) {
+                        TextButton(onClick = { viewModel.dismissAnalysis() }) {
+                            Text("Ahora no", color = PrimaryLight)
+                        }
                     }
                 },
                 containerColor = SurfaceModal
@@ -362,6 +423,50 @@ fun RoutineDetailScreen(
             )
         }
         else -> {}
+    }
+
+    // Feedback tras aplicar (o deshacer) una propuesta de la IA
+    when (val feedback = applyFeedback) {
+        is ApplyFeedback.Applied -> {
+            AlertDialog(
+                onDismissRequest = { viewModel.dismissApplyFeedback() },
+                title = { Text("Cambios aplicados", color = TextPrimary, fontWeight = FontWeight.Bold) },
+                text = { Text("Tu rutina se actualizó con la propuesta de la IA.", fontSize = 13.sp, color = TextSecondary) },
+                confirmButton = {
+                    TextButton(onClick = { viewModel.dismissApplyFeedback() }) { Text("OK", color = PrimaryLight) }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        viewModel.undoLastApply()
+                        viewModel.dismissApplyFeedback()
+                    }) { Text("Deshacer", color = RedAccent) }
+                },
+                containerColor = SurfaceModal
+            )
+        }
+        is ApplyFeedback.Undone -> {
+            AlertDialog(
+                onDismissRequest = { viewModel.dismissApplyFeedback() },
+                title = { Text("Cambios revertidos", color = TextPrimary, fontWeight = FontWeight.Bold) },
+                text = { Text("Tu rutina volvió a como estaba antes.", fontSize = 13.sp, color = TextSecondary) },
+                confirmButton = {
+                    TextButton(onClick = { viewModel.dismissApplyFeedback() }) { Text("OK", color = PrimaryLight) }
+                },
+                containerColor = SurfaceModal
+            )
+        }
+        is ApplyFeedback.Error -> {
+            AlertDialog(
+                onDismissRequest = { viewModel.dismissApplyFeedback() },
+                title = { Text("No se pudo aplicar", color = TextPrimary, fontWeight = FontWeight.Bold) },
+                text = { Text(feedback.message, fontSize = 13.sp, color = TextSecondary) },
+                confirmButton = {
+                    TextButton(onClick = { viewModel.dismissApplyFeedback() }) { Text("OK", color = PrimaryLight) }
+                },
+                containerColor = SurfaceModal
+            )
+        }
+        null -> {}
     }
 }
 
@@ -830,6 +935,54 @@ private fun ExerciseTypeSelector(
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RoutineAnalysisPromptDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var note by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Primary, modifier = Modifier.size(20.dp))
+                Text("Revisar rutina", fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, color = TextPrimary)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "¿Algo que la IA deba tener en cuenta? (opcional)",
+                    fontSize = 13.sp,
+                    color = TextSecondary
+                )
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    placeholder = { Text("Ej: quiero una rutina más corta los lunes, solo tengo 30 minutos") },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 3,
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Primary, focusedLabelColor = Primary, focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary)
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(note) },
+                colors = ButtonDefaults.buttonColors(containerColor = Primary)
+            ) {
+                Text("Analizar", color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar", color = PrimaryLight) }
+        },
+        containerColor = SurfaceModal
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

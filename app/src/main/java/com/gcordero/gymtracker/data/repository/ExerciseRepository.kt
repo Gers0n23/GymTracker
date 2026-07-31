@@ -57,4 +57,28 @@ class ExerciseRepository(
     suspend fun deleteExercise(exerciseId: String) {
         exercisesCollection.document(exerciseId).delete().await()
     }
+
+    /**
+     * Aplica altas/actualizaciones/bajas en una sola escritura atómica de Firestore.
+     * Se usa para aplicar de una vez una propuesta de rutina generada por IA: si algo falla,
+     * no queda la rutina a medio actualizar (algunos ejercicios nuevos y otros no).
+     */
+    suspend fun applyBatchChanges(
+        toAdd: List<Exercise>,
+        toUpdate: List<Exercise>,
+        toDeleteIds: List<String>
+    ) {
+        val batch = firestore.batch()
+        toAdd.forEach { exercise ->
+            val docRef = exercisesCollection.document()
+            batch.set(docRef, exercise.copy(id = docRef.id))
+        }
+        toUpdate.forEach { exercise ->
+            batch.set(exercisesCollection.document(exercise.id), exercise)
+        }
+        toDeleteIds.forEach { id ->
+            batch.delete(exercisesCollection.document(id))
+        }
+        batch.commit().await()
+    }
 }

@@ -2,6 +2,7 @@ package com.gcordero.gymtracker.ui.screens.metrics
 
 import android.app.Application
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.gcordero.gymtracker.data.health.HealthConnectAvailability
@@ -558,7 +559,10 @@ class BodyMetricsViewModel(application: Application) : AndroidViewModel(applicat
                 val response = consistencyModel.generateContent(content { text(buildConsistencyPrompt(datos)) })
                 parseConsistencyResponse(response.text?.trim() ?: throw Exception("Respuesta vacía"))
             }.onSuccess { _macroAnalysisState.value = MacroAnalysisState.Success(it) }
-             .onFailure { _macroAnalysisState.value = MacroAnalysisState.Error(friendlyAnalysisError(it)) }
+             .onFailure {
+                 Log.e("BodyMetricsViewModel", "checkMacroConsistency failed (model=$CONSISTENCY_MODEL)", it)
+                 _macroAnalysisState.value = MacroAnalysisState.Error(friendlyAnalysisError(it))
+             }
         }
     }
 
@@ -645,7 +649,8 @@ class BodyMetricsViewModel(application: Application) : AndroidViewModel(applicat
 
         // Texto: cruzar señales numéricas ya computadas y redactar el mensaje es una tarea de
         // razonamiento moderado, no de estimación desde cero → el tier barato basta.
-        private const val CONSISTENCY_MODEL = "gemini-2.5-flash-lite"
+        // gemini-2.5-flash-lite se apaga el 16-oct-2026 (Firebase AI Logic) → migrado a 3.5.
+        private const val CONSISTENCY_MODEL = "gemini-3.5-flash-lite"
         private val deterministicJson = generationConfig {
             temperature = 0f
             responseMimeType = "application/json"

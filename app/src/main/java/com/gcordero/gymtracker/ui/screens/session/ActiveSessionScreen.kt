@@ -43,6 +43,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gcordero.gymtracker.domain.model.Exercise
 import com.gcordero.gymtracker.domain.model.ExerciseType
 import com.gcordero.gymtracker.domain.model.SetRecord
+import com.gcordero.gymtracker.domain.model.TrainingLevel
+import com.gcordero.gymtracker.domain.util.DeloadSignal
+import com.gcordero.gymtracker.domain.util.ProgressionSuggestion
 import com.gcordero.gymtracker.ui.components.GlassCard
 import com.gcordero.gymtracker.ui.components.MusicControlBubble
 import com.gcordero.gymtracker.ui.theme.AmberAccent
@@ -115,8 +118,17 @@ fun ActiveSessionScreen(
     val restMessage by viewModel.restMessage.collectAsState()
     val isDraftRestored by viewModel.isDraftRestored.collectAsState()
     val restCompleted by viewModel.restCompleted.collectAsState()
+    val trainingLevel by viewModel.trainingLevel.collectAsState()
+    val progressionSuggestions by viewModel.progressionSuggestions.collectAsState()
+    val deloadSignals by viewModel.deloadSignals.collectAsState()
 
     val currentExercise = exercises.getOrNull(currentIndex)
+
+    // Roadmap §6: la sugerencia se calcula una vez por ejercicio, al entrar a él — nunca en
+    // Rutinas ("su momento es ActiveSession", rediseno-rutinas.md §3).
+    LaunchedEffect(currentExercise?.id) {
+        currentExercise?.let { viewModel.ensureProgressionSuggestion(it) }
+    }
     val currentExerciseSets = currentExercise?.let { sets[it.id] } ?: emptyList()
     val currentSet = currentExerciseSets.getOrNull(currentSetNum - 1)
 
@@ -291,6 +303,9 @@ fun ActiveSessionScreen(
                         currentSetRecord = currentSet,
                         previousSetRecord = previousSetRecord,
                         isLastExercise = isLastExercise,
+                        trainingLevel = trainingLevel,
+                        progressionSuggestion = progressionSuggestions[currentExercise.id],
+                        deloadSignal = deloadSignals[currentExercise.id],
                         modifier = Modifier.weight(1f),
                         onSelectSet = { viewModel.selectSet(it) },
                         onReturnToLatest = { viewModel.returnToLatestSet() },
@@ -388,6 +403,48 @@ fun ExerciseSelectorPill(
     }
 }
 
+/** Sugerencia del motor de progresión RIR (roadmap §6) — color según qué tan accionable es. */
+@Composable
+private fun ProgressionSuggestionBanner(suggestion: ProgressionSuggestion) {
+    val accent = when (suggestion) {
+        is ProgressionSuggestion.IncreaseWeight -> GreenAccent
+        is ProgressionSuggestion.IncreaseReps -> PrimaryLight
+        is ProgressionSuggestion.HoldWeight -> TextSecondary
+        is ProgressionSuggestion.NoHistory, is ProgressionSuggestion.TooFewSessions -> TextMuted
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(accent.copy(alpha = 0.08f))
+            .border(1.dp, accent.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(Icons.Outlined.Lightbulb, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+        Text(suggestion.message, fontSize = 12.sp, color = TextSecondary, lineHeight = 16.sp)
+    }
+}
+
+/** Señal de descarga (roadmap §6) — siempre ámbar, es una advertencia, no una sugerencia de carga. */
+@Composable
+private fun DeloadSignalBanner(signal: DeloadSignal) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(AmberAccent.copy(alpha = 0.1f))
+            .border(1.dp, AmberAccent.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(Icons.Outlined.Lightbulb, contentDescription = null, tint = AmberAccent, modifier = Modifier.size(16.dp))
+        Text(signal.message, fontSize = 12.sp, color = TextSecondary, lineHeight = 16.sp)
+    }
+}
+
 @Composable
 fun ActiveExerciseFocusCard(
     exercise: Exercise,
@@ -397,6 +454,9 @@ fun ActiveExerciseFocusCard(
     currentSetRecord: SetRecord?,
     previousSetRecord: SetRecord? = null,
     isLastExercise: Boolean = false,
+    trainingLevel: TrainingLevel = TrainingLevel.INTERMEDIATE,
+    progressionSuggestion: ProgressionSuggestion? = null,
+    deloadSignal: DeloadSignal? = null,
     modifier: Modifier = Modifier,
     onSelectSet: (Int) -> Unit = {},
     onReturnToLatest: () -> Unit = {},
@@ -423,7 +483,11 @@ fun ActiveExerciseFocusCard(
     var repsText by remember(exercise.id, setNumber) {
         mutableStateOf(if (initialReps > 0) initialReps.toString() else "")
     }
-    var rir by remember(exercise.id, setNumber) { mutableStateOf(currentSetRecord?.rir ?: 2) }
+    // Roadmap §6 / rediseno-rutinas.md §4: RIR oculto para BEGINNER — piden dato que no saben
+    // estimar todavía y eso envenenaría el propio motor de progresión.
+    var rir by remember(exercise.id, setNumber) {
+        mutableStateOf(if (trainingLevel == TrainingLevel.BEGINNER) null else (currentSetRecord?.rir ?: 2))
+    }
 
     // ---- Estado para TIMED ----
     val initialDuration = currentSetRecord?.durationSeconds
@@ -630,6 +694,16 @@ fun ActiveExerciseFocusCard(
                         Text(targetRepsLabel, fontSize = 12.sp, color = TextMuted, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(6.dp))
                     }
+                    // Roadmap §6: sugerencia del motor de progresión, solo antes de empezar la
+                    // serie 1 — no se repite en cada serie para no volverse ruido.
+                    if (setNumber == 1 && progressionSuggestion != null) {
+                        ProgressionSuggestionBanner(progressionSuggestion)
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    if (setNumber == 1 && deloadSignal != null) {
+                        DeloadSignalBanner(deloadSignal)
+                        Spacer(Modifier.height(8.dp))
+                    }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         FocusedInput(
                             label = "PESO (kg)",
@@ -650,27 +724,30 @@ fun ActiveExerciseFocusCard(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    // RIR
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("RIR — Esfuerzo sobrante", fontSize = 12.sp, color = TextSecondary)
-                            if (exercise.targetRir != null) {
-                                Spacer(Modifier.width(6.dp))
-                                Text("· objetivo ${exercise.targetRir}", fontSize = 12.sp, color = TextMuted, fontWeight = FontWeight.SemiBold)
+                    // RIR — oculto para BEGINNER (rediseno-rutinas.md §4: piden un dato que
+                    // todavía no saben estimar y eso envenenaría el motor de progresión).
+                    if (trainingLevel != TrainingLevel.BEGINNER) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("RIR — Esfuerzo sobrante", fontSize = 12.sp, color = TextSecondary)
+                                if (exercise.targetRir != null) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("· objetivo ${exercise.targetRir}", fontSize = 12.sp, color = TextMuted, fontWeight = FontWeight.SemiBold)
+                                }
                             }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(0, 1, 2, 3, 4).forEach { value ->
-                                RirFocusButton(
-                                    value = value,
-                                    isSelected = rir == value,
-                                    onClick = {
-                                        rir = value
-                                        onUpdateStrengthSet(weightText.toDoubleOrNull() ?: 0.0, repsText.toIntOrNull() ?: 0, value)
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
+                            Spacer(Modifier.height(8.dp))
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(0, 1, 2, 3, 4).forEach { value ->
+                                    RirFocusButton(
+                                        value = value,
+                                        isSelected = rir == value,
+                                        onClick = {
+                                            rir = value
+                                            onUpdateStrengthSet(weightText.toDoubleOrNull() ?: 0.0, repsText.toIntOrNull() ?: 0, value)
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
                             }
                         }
                     }

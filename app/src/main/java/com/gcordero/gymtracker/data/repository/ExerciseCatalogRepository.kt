@@ -69,14 +69,6 @@ class ExerciseCatalogRepository(
     }
 
     /**
-     * Verifica si el catálogo ya fue poblado (tiene al menos un documento).
-     */
-    suspend fun isCatalogPopulated(): Boolean {
-        val snapshot = catalogCollection.limit(1).get().await()
-        return !snapshot.isEmpty
-    }
-
-    /**
      * Añade un ejercicio al catálogo (solo para administradores / seeding).
      */
     suspend fun addExerciseToCatalog(exercise: CatalogExercise) {

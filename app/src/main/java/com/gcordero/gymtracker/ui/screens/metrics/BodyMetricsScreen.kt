@@ -4,6 +4,12 @@ import android.content.Intent
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -28,6 +34,7 @@ import androidx.compose.material.icons.outlined.DirectionsWalk
 import androidx.compose.material.icons.outlined.Grain
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.MonitorWeight
 import androidx.compose.material.icons.outlined.Restaurant
@@ -41,6 +48,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -66,8 +74,11 @@ import com.gcordero.gymtracker.data.health.HealthConnectAvailability
 import com.gcordero.gymtracker.data.health.TodayHealthData
 import com.gcordero.gymtracker.data.util.RestAlarmPreferences
 import com.gcordero.gymtracker.domain.model.BodyMetric
+import com.gcordero.gymtracker.ui.components.AiQuotaLimitContent
 import com.gcordero.gymtracker.ui.components.GlassCard
 import com.gcordero.gymtracker.ui.components.GradientHeroCard
+import com.gcordero.gymtracker.ui.components.QuotaLimitActions
+import com.gcordero.gymtracker.ui.components.aiQuotaBorder
 import com.gcordero.gymtracker.ui.components.SectionHeader
 import com.gcordero.gymtracker.ui.theme.AmberAccent
 import com.gcordero.gymtracker.ui.theme.Background
@@ -76,6 +87,7 @@ import com.gcordero.gymtracker.ui.theme.GreenAccent
 import com.gcordero.gymtracker.ui.theme.Primary
 import com.gcordero.gymtracker.ui.theme.PrimaryDim
 import com.gcordero.gymtracker.ui.theme.PrimaryLight
+import com.gcordero.gymtracker.ui.theme.PrimaryVariant
 import com.gcordero.gymtracker.ui.theme.RedAccent
 import com.gcordero.gymtracker.ui.theme.Secondary
 import com.gcordero.gymtracker.ui.theme.SpaceGrotesk
@@ -116,8 +128,12 @@ fun BodyMetricsScreen(
     viewModel: BodyMetricsViewModel = viewModel(),
     insightVm: ProgressInsightViewModel = viewModel(),
     bottomBar: @Composable () -> Unit = {},
-    onOpenCorrelation: () -> Unit = {}
+    onOpenCorrelation: () -> Unit = {},
+    onOpenPaywall: () -> Unit = {}
 ) {
+    val isPro        by viewModel.isPro.collectAsState()
+    val proExpiresAtLabel by viewModel.proExpiresAtLabel.collectAsState()
+    val aiQuotaRemaining by viewModel.aiQuotaRemaining.collectAsState()
     val metrics      by viewModel.metrics.collectAsState()
     val isLoading    by viewModel.isLoading.collectAsState()
     val heightCm     by viewModel.heightCm.collectAsState()
@@ -129,6 +145,9 @@ fun BodyMetricsScreen(
     val manualMacros by viewModel.manualMacros.collectAsState()
     val macroAnalysisState by viewModel.macroAnalysisState.collectAsState()
     val compositionProgress by viewModel.compositionProgress.collectAsState()
+    val devToolsMessage by viewModel.devToolsMessage.collectAsState()
+    val isDevToolsRunning by viewModel.isDevToolsRunning.collectAsState()
+    val promoCodes by viewModel.promoCodes.collectAsState()
 
     val insightState   by insightVm.insightState.collectAsState()
     val selectedWindow by insightVm.selectedWindow.collectAsState()
@@ -143,7 +162,10 @@ fun BodyMetricsScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) viewModel.loadHealthData()
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.loadHealthData()
+                viewModel.loadProStatus()
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -198,7 +220,9 @@ fun BodyMetricsScreen(
             onWindowSelect  = { insightVm.selectWindow(it) },
             onAnalyze       = { insightVm.analyze() },
             onBack          = { showAnalysis = false },
-            onOpenCorrelation = onOpenCorrelation
+            onOpenCorrelation = onOpenCorrelation,
+            onOpenPaywall   = onOpenPaywall,
+            proExpiresAtLabel = proExpiresAtLabel
         )
     } else {
         Scaffold(
@@ -270,6 +294,10 @@ fun BodyMetricsScreen(
                                 onDelete = { metricToDelete = it }
                             )
                             MetricsTab.CONFIG -> ConfigTabContent(
+                                isPro       = isPro,
+                                proExpiresAtLabel = proExpiresAtLabel,
+                                aiQuotaRemaining  = aiQuotaRemaining,
+                                onOpenPaywall = onOpenPaywall,
                                 heightCm    = heightCm,
                                 age         = age,
                                 isMale      = isMale,
@@ -293,7 +321,17 @@ fun BodyMetricsScreen(
                                 healthState    = healthState,
                                 onRequestHealthPermission = {
                                     permissionLauncher.launch(HEALTH_CONNECT_PERMISSIONS)
-                                }
+                                },
+                                isDevUser = viewModel.isDevUser,
+                                isDevToolsRunning = isDevToolsRunning,
+                                devToolsMessage = devToolsMessage,
+                                onSeedCatalogAndPrograms = { viewModel.seedCatalogAndPrograms() },
+                                onPopulateDemoRoutines = { viewModel.populateDemoRoutines() },
+                                onDismissDevToolsMessage = { viewModel.dismissDevToolsMessage() },
+                                promoCodes = promoCodes,
+                                onLoadPromoCodes = { viewModel.loadPromoCodes() },
+                                onCreatePromoCode = { code, days, max -> viewModel.createPromoCode(code, days, max) },
+                                onTogglePromoCode = { code, active -> viewModel.togglePromoCodeActive(code, active) }
                             )
                         }
                     }
@@ -398,6 +436,7 @@ fun BodyMetricsScreen(
     if (showMacroAnalysisSheet) {
         MacroAnalysisSheet(
             state = macroAnalysisState,
+            onOpenPaywall = onOpenPaywall,
             onDismiss = {
                 showMacroAnalysisSheet = false
                 viewModel.dismissMacroAnalysis()
@@ -1252,6 +1291,10 @@ private fun MetricHistoryItem(
 
 @Composable
 private fun ConfigTabContent(
+    isPro: Boolean,
+    proExpiresAtLabel: String?,
+    aiQuotaRemaining: Int?,
+    onOpenPaywall: () -> Unit,
     heightCm: Int,
     age: Int,
     isMale: Boolean,
@@ -1265,13 +1308,35 @@ private fun ConfigTabContent(
     onShowMacroInfo: () -> Unit,
     onAnalyzeConsistency: () -> Unit,
     healthState: HealthUiState,
-    onRequestHealthPermission: () -> Unit
+    onRequestHealthPermission: () -> Unit,
+    isDevUser: Boolean,
+    isDevToolsRunning: Boolean,
+    devToolsMessage: String?,
+    onSeedCatalogAndPrograms: () -> Unit,
+    onPopulateDemoRoutines: () -> Unit,
+    onDismissDevToolsMessage: () -> Unit,
+    promoCodes: List<com.gcordero.gymtracker.domain.model.PromoCodeInfo> = emptyList(),
+    onLoadPromoCodes: () -> Unit = {},
+    onCreatePromoCode: (String, Long, Long) -> Unit = { _, _, _ -> },
+    onTogglePromoCode: (String, Boolean) -> Unit = { _, _ -> }
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        // Roadmap §3: lo primero que se ve en Config — el usuario preguntó por esta tarjeta acá,
+        // no enterrada dentro de "Análisis" (Medidas → Análisis de medidas).
+        item {
+            AccountPlanCard(
+                isPro = isPro,
+                expiresAtLabel = proExpiresAtLabel,
+                aiQuotaRemaining = aiQuotaRemaining,
+                onClick = onOpenPaywall
+            )
+        }
+        item { Spacer(Modifier.height(2.dp)) }
+
         item { RegionFolderHeader("PERFIL") }
         item {
             SettingsRow(
@@ -1322,11 +1387,370 @@ private fun ConfigTabContent(
         item { RegionFolderHeader("ENTRENAMIENTO") }
         item { AlarmToneRow() }
 
+        if (isDevUser) {
+            item { Spacer(Modifier.height(6.dp)) }
+            item { RegionFolderHeader("HERRAMIENTAS DE DESARROLLO") }
+            item {
+                DevToolsSection(
+                    isRunning = isDevToolsRunning,
+                    message = devToolsMessage,
+                    onSeedCatalogAndPrograms = onSeedCatalogAndPrograms,
+                    onPopulateDemoRoutines = onPopulateDemoRoutines,
+                    onDismissMessage = onDismissDevToolsMessage,
+                    promoCodes = promoCodes,
+                    onLoadPromoCodes = onLoadPromoCodes,
+                    onCreatePromoCode = onCreatePromoCode,
+                    onTogglePromoCode = onTogglePromoCode
+                )
+            }
+        }
+
         item { Spacer(Modifier.height(6.dp)) }
         item { RegionFolderHeader("CUENTA") }
         item { SignOutRow() }
 
         item { Spacer(Modifier.height(8.dp)) }
+    }
+}
+
+// ── Tarjeta de plan (roadmap §3, Fase D) ────────────────────────────────────────
+// Antes el único punto de acceso al paywall vivía enterrado dentro de Medidas → "Análisis de
+// medidas" (ProEntryCard, más abajo) — el usuario la buscó donde cualquier app pone el estado
+// de suscripción (Perfil → Config) y no estaba ahí. Esta es esa tarjeta: siempre lo primero que
+// se ve en Config, con tratamiento visual muy distinto entre Free (neutra) y Pro (dorada, con
+// brillo animado) para que la categoría actual se entienda de un vistazo.
+
+@Composable
+private fun AccountPlanCard(
+    isPro: Boolean,
+    expiresAtLabel: String?,
+    aiQuotaRemaining: Int?,
+    onClick: () -> Unit
+) {
+    if (isPro) ProPlanCard(expiresAtLabel = expiresAtLabel, onClick = onClick)
+    else FreePlanCard(aiQuotaRemaining = aiQuotaRemaining, onClick = onClick)
+}
+
+@Composable
+private fun ProPlanCard(expiresAtLabel: String?, onClick: () -> Unit) {
+    // Brillo diagonal en loop, tipo "shine" de una tarjeta premium (Spotify Premium, Duolingo
+    // Super, YouTube Premium usan variantes del mismo recurso) — comunica "esto es especial",
+    // no un estado de carga.
+    val shimmer = rememberInfiniteTransition(label = "proShimmer")
+    val shimmerProgress by shimmer.animateFloat(
+        initialValue = -0.4f,
+        targetValue = 1.4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "proShimmerProgress"
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.linearGradient(listOf(PrimaryVariant, Primary, AmberAccent)))
+            .drawWithContent {
+                drawContent()
+                val bandWidth = size.width * 0.28f
+                val x = size.width * shimmerProgress
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.28f), Color.Transparent),
+                        start = Offset(x - bandWidth, 0f),
+                        end = Offset(x + bandWidth, size.height)
+                    )
+                )
+            }
+            .clickable(onClick = onClick)
+            .padding(16.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(
+                modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Outlined.WorkspacePremium, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("TU PLAN", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.75f))
+                    Box(
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.22f))
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                    ) {
+                        Text("PRO", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                }
+                Text(
+                    if (expiresAtLabel != null) "Análisis IA sin límite · vence el $expiresAtLabel"
+                    else "Análisis IA sin límite mensual",
+                    fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Bold
+                )
+            }
+            Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun FreePlanCard(aiQuotaRemaining: Int?, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(SurfaceElevated)
+            .border(1.dp, GlassBorder, RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(PrimaryDim),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Outlined.WorkspacePremium, contentDescription = null, tint = Primary, modifier = Modifier.size(22.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("TU PLAN", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TextMuted)
+                Box(
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(TextMuted.copy(alpha = 0.15f))
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                ) {
+                    Text("FREE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+                }
+            }
+            Text(
+                if (aiQuotaRemaining != null)
+                    "Te queda${if (aiQuotaRemaining == 1) "" else "n"} $aiQuotaRemaining de ${com.gcordero.gymtracker.data.repository.AiUsageRepository.MONTHLY_FREE_LIMIT} análisis IA este mes"
+                else "5 análisis IA gratis cada mes",
+                fontSize = 12.sp, color = TextPrimary, fontWeight = FontWeight.Bold
+            )
+            Text("Mejora a Pro para análisis sin límite", fontSize = 10.5.sp, color = TextSecondary)
+        }
+        Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = TextMuted, modifier = Modifier.size(20.dp))
+    }
+}
+
+// ── Herramientas de desarrollo (solo cuenta de Gerson) ─────────────────────────
+
+@Composable
+private fun DevToolsSection(
+    isRunning: Boolean,
+    message: String?,
+    onSeedCatalogAndPrograms: () -> Unit,
+    onPopulateDemoRoutines: () -> Unit,
+    onDismissMessage: () -> Unit,
+    promoCodes: List<com.gcordero.gymtracker.domain.model.PromoCodeInfo> = emptyList(),
+    onLoadPromoCodes: () -> Unit = {},
+    onCreatePromoCode: (String, Long, Long) -> Unit = { _, _, _ -> },
+    onTogglePromoCode: (String, Boolean) -> Unit = { _, _ -> }
+) {
+    var showDemoConfirm by remember { mutableStateOf(false) }
+    var showCreatePromoDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) { onLoadPromoCodes() }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        DevToolButton(
+            label = "Poblar catálogo y programas curados",
+            description = "Crea exercise_catalog/ y program_templates/ en Firestore si están vacíos.",
+            enabled = !isRunning,
+            onClick = onSeedCatalogAndPrograms
+        )
+        DevToolButton(
+            label = "Cargar rutinas demo (PDF)",
+            description = "Reemplaza tus rutinas actuales por las 5 del PDF. No se puede deshacer.",
+            enabled = !isRunning,
+            isDestructive = true,
+            onClick = { showDemoConfirm = true }
+        )
+        DevToolButton(
+            label = "Generar código de promo",
+            description = "Crea un código de acceso Pro para repartir a testers (maqueta de pago sin Play Console).",
+            enabled = !isRunning,
+            onClick = { showCreatePromoDialog = true }
+        )
+        if (promoCodes.isNotEmpty()) {
+            PromoCodesList(codes = promoCodes, onToggleActive = onTogglePromoCode)
+        }
+        if (isRunning) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Primary)
+                Text("Ejecutando…", fontSize = 12.sp, color = TextSecondary)
+            }
+        }
+    }
+
+    if (showDemoConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDemoConfirm = false },
+            containerColor = SurfaceModal,
+            title = { Text("¿Cargar rutinas demo?", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Esto borra tus rutinas y ejercicios actuales y los reemplaza por las 5 rutinas del PDF. Esta acción no se puede deshacer.",
+                    fontSize = 13.sp,
+                    color = TextSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showDemoConfirm = false; onPopulateDemoRoutines() }) {
+                    Text("Cargar", color = RedAccent, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDemoConfirm = false }) { Text("Cancelar", color = TextSecondary) }
+            }
+        )
+    }
+
+    if (showCreatePromoDialog) {
+        CreatePromoCodeDialog(
+            onCreate = { code, days, max ->
+                showCreatePromoDialog = false
+                onCreatePromoCode(code, days, max)
+            },
+            onDismiss = { showCreatePromoDialog = false }
+        )
+    }
+
+    if (message != null) {
+        AlertDialog(
+            onDismissRequest = onDismissMessage,
+            containerColor = SurfaceModal,
+            title = { Text("Herramientas de desarrollo", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(message, fontSize = 13.sp, color = TextSecondary)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onDismissMessage) { Text("Ok", color = Primary, fontWeight = FontWeight.SemiBold) }
+            }
+        )
+    }
+}
+
+@Composable
+private fun PromoCodesList(
+    codes: List<com.gcordero.gymtracker.domain.model.PromoCodeInfo>,
+    onToggleActive: (String, Boolean) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(SurfaceElevated)
+            .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text("CÓDIGOS DE PROMO", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TextMuted)
+        codes.forEach { info ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(info.code, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    Text(
+                        "${info.usageLabel} · ${info.durationDays}d" + if (!info.active) " · inactivo" else "",
+                        fontSize = 10.5.sp,
+                        color = if (info.active) TextSecondary else RedAccent
+                    )
+                }
+                androidx.compose.material3.Switch(
+                    checked = info.active,
+                    onCheckedChange = { onToggleActive(info.code, it) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CreatePromoCodeDialog(
+    onCreate: (code: String, durationDays: Long, maxRedemptions: Long) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var code by remember { mutableStateOf(randomPromoCode()) }
+    var durationDaysText by remember { mutableStateOf("30") }
+    var maxRedemptionsText by remember { mutableStateOf("1") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceModal,
+        title = { Text("Generar código de promo", color = TextPrimary, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                androidx.compose.material3.OutlinedTextField(
+                    value = code,
+                    onValueChange = { code = it.uppercase() },
+                    label = { Text("Código") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = durationDaysText,
+                    onValueChange = { durationDaysText = it.filter(Char::isDigit) },
+                    label = { Text("Duración del acceso (días)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = maxRedemptionsText,
+                    onValueChange = { maxRedemptionsText = it.filter(Char::isDigit) },
+                    label = { Text("Máximo de usos (0 = ilimitado)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onCreate(code, durationDaysText.toLongOrNull() ?: 30L, maxRedemptionsText.toLongOrNull() ?: 0L)
+            }) { Text("Crear", color = Primary, fontWeight = FontWeight.SemiBold) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar", color = TextSecondary) }
+        }
+    )
+}
+
+private fun randomPromoCode(): String {
+    val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // sin 0/O/1/I, se prestan a confusión al leerlos en voz alta
+    return "BETA" + (1..4).map { chars.random() }.joinToString("")
+}
+
+@Composable
+private fun DevToolButton(
+    label: String,
+    description: String,
+    enabled: Boolean,
+    isDestructive: Boolean = false,
+    onClick: () -> Unit
+) {
+    val accent = if (isDestructive) RedAccent else Primary
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(SurfaceElevated)
+            .border(1.dp, accent.copy(alpha = 0.18f), RoundedCornerShape(14.dp))
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = accent)
+        Text(description, fontSize = 11.sp, color = TextMuted, lineHeight = 15.sp)
     }
 }
 
@@ -1800,8 +2224,14 @@ private fun MacroInfoBullet(title: String, body: String) {
 @Composable
 private fun MacroAnalysisSheet(
     state: MacroAnalysisState,
+    onOpenPaywall: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    // Momento "llegaste al límite de IA de este mes" (ver AiQuotaBlock.kt) — cuando aplica,
+    // el título de "Análisis de consistencia" se reemplaza: anunciar un análisis para luego
+    // decir que no va a haber ninguno es la incoherencia que más se notaba en la versión anterior.
+    val quotaInfo = (state as? MacroAnalysisState.Error)?.quotaInfo
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = SurfaceModal
@@ -1813,7 +2243,10 @@ private fun MacroAnalysisSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text("Análisis de consistencia", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Text(
+                if (quotaInfo != null) "Cuota de análisis IA" else "Análisis de consistencia",
+                fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary
+            )
             when (state) {
                 is MacroAnalysisState.Loading, MacroAnalysisState.Idle -> {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1826,7 +2259,24 @@ private fun MacroAnalysisSheet(
                     }
                 }
                 is MacroAnalysisState.Error -> {
-                    Text(state.message, fontSize = 13.sp, color = RedAccent)
+                    if (quotaInfo != null) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(SurfaceElevated)
+                                .aiQuotaBorder(18.dp)
+                                .padding(16.dp)
+                        ) {
+                            AiQuotaLimitContent(
+                                used = quotaInfo.used,
+                                limit = quotaInfo.limit,
+                                resetDateLabel = quotaInfo.resetDateLabel
+                            )
+                        }
+                    } else {
+                        Text(state.message, fontSize = 13.sp, color = RedAccent)
+                    }
                 }
                 is MacroAnalysisState.Success -> {
                     val (bgColor, dotColor, label) = when (state.result.severity) {
@@ -1857,8 +2307,17 @@ private fun MacroAnalysisSheet(
                     }
                 }
             }
-            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
-                Text("Cerrar", color = TextSecondary)
+            if (quotaInfo != null) {
+                QuotaLimitActions(
+                    primaryLabel = "Ser Pro",
+                    onPrimary = { onDismiss(); onOpenPaywall() },
+                    secondaryLabel = "Cerrar",
+                    onSecondary = onDismiss
+                )
+            } else {
+                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
+                    Text("Cerrar", color = TextSecondary)
+                }
             }
         }
     }
@@ -1877,7 +2336,9 @@ private fun AnalysisScreen(
     onWindowSelect: (AnalysisWindow) -> Unit,
     onAnalyze: () -> Unit,
     onBack: () -> Unit,
-    onOpenCorrelation: () -> Unit = {}
+    onOpenCorrelation: () -> Unit = {},
+    onOpenPaywall: () -> Unit = {},
+    proExpiresAtLabel: String? = null
 ) {
     Scaffold(
         topBar = {
@@ -1925,10 +2386,13 @@ private fun AnalysisScreen(
                     insightState   = insightState,
                     selectedWindow = selectedWindow,
                     onWindowSelect = onWindowSelect,
-                    onAnalyze      = onAnalyze
+                    onAnalyze      = onAnalyze,
+                    onOpenPaywall  = onOpenPaywall
                 )
             }
             item { CorrelationEntryCard(onClick = onOpenCorrelation) }
+            item { Spacer(Modifier.height(8.dp)) }
+            item { ProEntryCard(onClick = onOpenPaywall, expiresAtLabel = proExpiresAtLabel) }
 
             item { Spacer(Modifier.height(8.dp)) }
         }
@@ -1960,6 +2424,45 @@ private fun CorrelationEntryCard(onClick: () -> Unit) {
             Text("Ver panorama cruzado", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
             Text(
                 "Tu volumen, tus calorías y tus medidas en tendencias paralelas",
+                fontSize = 10.5.sp, color = TextSecondary
+            )
+        }
+        Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
+    }
+}
+
+// ── Entrada al paywall (roadmap §2, Fase C) ────────────────────────────────────
+// Sin gating real todavía: es un punto de prueba manual del flujo de compra, no el
+// disparador de negocio (ese es agotar la cuota de IA, Fase D, que aún no existe).
+
+@Composable
+private fun ProEntryCard(onClick: () -> Unit, expiresAtLabel: String? = null) {
+    val isActive = expiresAtLabel != null
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(SurfaceElevated)
+            .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
+            .clickable { onClick() }
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(PrimaryDim),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Outlined.WorkspacePremium, contentDescription = null, tint = Primary, modifier = Modifier.size(15.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                if (isActive) "GymTracker Pro activo" else "GymTracker Pro",
+                fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = TextPrimary
+            )
+            Text(
+                if (isActive) "Tu acceso beta vence el $expiresAtLabel"
+                else "Análisis de IA sin límite mensual y tu historial completo",
                 fontSize = 10.5.sp, color = TextSecondary
             )
         }
@@ -2294,7 +2797,8 @@ private fun AiAnalysisSection(
     insightState: InsightState,
     selectedWindow: AnalysisWindow,
     onWindowSelect: (AnalysisWindow) -> Unit,
-    onAnalyze: () -> Unit
+    onAnalyze: () -> Unit,
+    onOpenPaywall: () -> Unit = {}
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
 
@@ -2349,7 +2853,7 @@ private fun AiAnalysisSection(
         when (insightState) {
             is InsightState.Idle          -> { /* nothing */ }
             is InsightState.Loading       -> InsightLoadingCard()
-            is InsightState.Error         -> InsightErrorCard(insightState.message)
+            is InsightState.Error         -> InsightErrorCard(insightState.message, insightState.quotaInfo, onOpenPaywall)
             is InsightState.NotEnoughData -> InsightNotEnoughDataCard(insightState.message)
             is InsightState.Success       -> InsightResultCards(insightState.insight)
         }
@@ -2407,7 +2911,41 @@ private fun InsightNotEnoughDataCard(message: String) {
 }
 
 @Composable
-private fun InsightErrorCard(message: String) {
+private fun InsightErrorCard(
+    message: String,
+    quotaInfo: com.gcordero.gymtracker.data.repository.AiQuotaInfo? = null,
+    onOpenPaywall: () -> Unit = {}
+) {
+    if (quotaInfo != null) {
+        // Variante "ambiente": esta tarjeta no interrumpió nada (el usuario pidió el análisis y
+        // se queda en la lista), así que el CTA es tonal y no lleva botón de descartar — no hay
+        // nada que descartar, se ignora con el scroll. Ver AiQuotaBlock.kt.
+        GlassCard(
+            modifier       = Modifier.fillMaxWidth(),
+            cornerRadius   = 16.dp,
+            containerColor = SurfaceElevated,
+            borderColor    = AmberAccent.copy(alpha = 0.28f)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                AiQuotaLimitContent(
+                    used = quotaInfo.used,
+                    limit = quotaInfo.limit,
+                    resetDateLabel = quotaInfo.resetDateLabel,
+                    dense = true
+                )
+                Button(
+                    onClick = onOpenPaywall,
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryDim, contentColor = PrimaryLight)
+                ) {
+                    Text("Ser Pro", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        return
+    }
+
     GlassCard(
         modifier       = Modifier.fillMaxWidth(),
         cornerRadius   = 16.dp,

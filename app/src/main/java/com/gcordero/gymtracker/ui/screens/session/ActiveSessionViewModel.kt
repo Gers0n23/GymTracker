@@ -12,13 +12,20 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
+import com.gcordero.gymtracker.data.repository.DashboardRepository
 import com.gcordero.gymtracker.data.repository.ExerciseRepository
 import com.gcordero.gymtracker.data.repository.RoutineRepository
 import com.gcordero.gymtracker.data.repository.WorkoutRepository
 import com.gcordero.gymtracker.domain.model.Exercise
+import com.gcordero.gymtracker.domain.model.ExerciseType
 import com.gcordero.gymtracker.domain.model.MuscleGroups
 import com.gcordero.gymtracker.domain.model.SetRecord
+import com.gcordero.gymtracker.domain.model.TrainingLevel
 import com.gcordero.gymtracker.domain.model.WorkoutSession
+import com.gcordero.gymtracker.domain.util.DeloadSignal
+import com.gcordero.gymtracker.domain.util.ExerciseSessionLog
+import com.gcordero.gymtracker.domain.util.ProgressionEngine
+import com.gcordero.gymtracker.domain.util.ProgressionSuggestion
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.Timestamp
 import com.gcordero.gymtracker.ui.navigation.SessionHolder
@@ -40,6 +47,7 @@ class ActiveSessionViewModel(
     private val exerciseRepository: ExerciseRepository = ExerciseRepository(),
     private val workoutRepository: WorkoutRepository = WorkoutRepository(),
     private val routineRepository: RoutineRepository = RoutineRepository(),
+    private val dashboardRepository: DashboardRepository = DashboardRepository(),
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
 ) : AndroidViewModel(application) {
 
@@ -95,6 +103,22 @@ class ActiveSessionViewModel(
     private val _isDraftRestored = MutableStateFlow(false)
     val isDraftRestored: StateFlow<Boolean> = _isDraftRestored.asStateFlow()
 
+    // Roadmap §6 (motor de progresión RIR). Default INTERMEDIATE: mismo criterio que
+    // User.trainingLevelEnum — nunca asumir BEGINNER por default, ocultaría RIR a alguien que ya
+    // entrena en serio solo por no haber pasado por el onboarding nuevo.
+    private val _trainingLevel = MutableStateFlow(TrainingLevel.INTERMEDIATE)
+    val trainingLevel: StateFlow<TrainingLevel> = _trainingLevel.asStateFlow()
+
+    private val _progressionSuggestions = MutableStateFlow<Map<String, ProgressionSuggestion>>(emptyMap())
+    val progressionSuggestions: StateFlow<Map<String, ProgressionSuggestion>> = _progressionSuggestions.asStateFlow()
+
+    private val _deloadSignals = MutableStateFlow<Map<String, DeloadSignal>>(emptyMap())
+    val deloadSignals: StateFlow<Map<String, DeloadSignal>> = _deloadSignals.asStateFlow()
+
+    // Evita repetir la lectura de Firestore si el usuario vuelve varias veces al mismo ejercicio
+    // dentro de la misma sesión activa.
+    private val requestedSuggestionExerciseIds = mutableSetOf<String>()
+
     private val motivationalMessages = listOf(
         "¡Extraordinario! 💥",
         "¡Sigue así, crack! 🔥",
@@ -147,6 +171,10 @@ class ActiveSessionViewModel(
 
         val userId = auth.currentUser?.uid ?: "test_user"
         viewModelScope.launch {
+            _trainingLevel.value = runCatching { dashboardRepository.getUser(userId)?.trainingLevelEnum }
+                .getOrNull() ?: TrainingLevel.INTERMEDIATE
+        }
+        viewModelScope.launch {
             val lastWeights = workoutRepository.getLastWeightsByRoutine(routineId, userId)
             _lastSessionWeights.value = lastWeights
 
@@ -171,6 +199,35 @@ class ActiveSessionViewModel(
             }
         }
         startTimer()
+    }
+
+    /**
+     * Calcula (una sola vez por ejercicio y por sesión activa) la sugerencia de carga y la señal
+     * de descarga del motor de progresión (roadmap §6). Solo aplica a STRENGTH — TIMED/CARDIO no
+     * tienen rango de reps ni RIR sobre los que progresar. Se llama de forma lazy desde la UI
+     * cuando el usuario entra a un ejercicio (nunca desde Rutinas — "su momento es ActiveSession",
+     * rediseno-rutinas.md §3).
+     */
+    fun ensureProgressionSuggestion(exercise: Exercise) {
+        if (exercise.type != ExerciseType.STRENGTH) return
+        if (!requestedSuggestionExerciseIds.add(exercise.id)) return
+
+        val userId = auth.currentUser?.uid ?: "test_user"
+        viewModelScope.launch {
+            val history = runCatching {
+                workoutRepository.getRecentSetsForExercise(userId, exercise.id)
+                    .groupBy { it.sessionId }
+                    .map { (_, sets) -> ExerciseSessionLog(sets.first().timestamp.toDate().time, sets) }
+                    .sortedByDescending { it.timestampMs }
+            }.getOrDefault(emptyList())
+
+            val level = _trainingLevel.value
+            _progressionSuggestions.value = _progressionSuggestions.value +
+                (exercise.id to ProgressionEngine.suggestNextLoad(exercise, history, level))
+            ProgressionEngine.detectDeload(history, level)?.let { signal ->
+                _deloadSignals.value = _deloadSignals.value + (exercise.id to signal)
+            }
+        }
     }
 
     private fun startTimer() {

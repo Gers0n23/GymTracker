@@ -26,16 +26,26 @@ import com.gcordero.gymtracker.domain.model.SkillLevel
 object ExerciseCatalogSeeder {
     private const val TAG = "ExerciseCatalogSeeder"
 
+    /**
+     * Agrega al catálogo global los ejercicios de [buildCatalog] que todavía no existen por
+     * nombre. No es un simple "si ya hay algo, no toques nada": el catálogo compartido en
+     * Firestore puede haberse sembrado en una versión anterior de este archivo (ej. la expansión
+     * de 64 a ~106 ejercicios, ver comentario de clase) y quedarse corto para siempre si solo se
+     * comprobara "¿hay al menos un documento?" — `ProgramTemplateSeeder` referencia ejercicios
+     * por nombre exacto, así que un catálogo incompleto rompe el seeding de programas.
+     */
     suspend fun seedIfEmpty(repository: ExerciseCatalogRepository): Result<Unit> {
         return try {
-            if (repository.isCatalogPopulated()) {
-                Log.d(TAG, "El catálogo ya está poblado. No se hace nada.")
+            val existingNames = repository.getAllExercises().map { it.name }.toSet()
+            val missing = buildCatalog().filterNot { it.name in existingNames }
+            if (missing.isEmpty()) {
+                Log.d(TAG, "El catálogo ya está completo. No se hace nada.")
                 return Result.success(Unit)
             }
-            Log.d(TAG, "Poblando catálogo de ejercicios...")
-            val exercises = buildCatalog()
-            exercises.forEach { repository.addExerciseToCatalog(it) }
-            Log.d(TAG, "Catálogo poblado con ${exercises.size} ejercicios.")
+            Log.d(TAG, "Agregando ${missing.size} ejercicios faltantes al catálogo...")
+            missing.forEach { repository.addExerciseToCatalog(it) }
+            repository.invalidateCache()
+            Log.d(TAG, "Catálogo actualizado.")
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e(TAG, "Error al poblar el catálogo: ${e.message}", e)

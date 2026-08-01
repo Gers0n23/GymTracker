@@ -42,12 +42,14 @@ import com.gcordero.gymtracker.ui.theme.Primary
 import com.gcordero.gymtracker.ui.theme.TextSecondary
 import com.google.firebase.auth.FirebaseAuth
 
+import com.gcordero.gymtracker.GymTrackerApp
 import com.gcordero.gymtracker.domain.model.WorkoutSession
 import com.gcordero.gymtracker.ui.components.AppBottomBar
 import com.gcordero.gymtracker.ui.components.AppTab
 import com.gcordero.gymtracker.ui.screens.auth.LoginScreen
 import com.gcordero.gymtracker.ui.screens.auth.RegisterScreen
 import com.gcordero.gymtracker.ui.screens.dashboard.DashboardScreen
+import com.gcordero.gymtracker.ui.screens.paywall.PaywallScreen
 import com.gcordero.gymtracker.ui.screens.routines.RoutinesScreen
 import com.gcordero.gymtracker.ui.screens.routines.RoutineDetailScreen
 import com.gcordero.gymtracker.ui.screens.routines.ExerciseLibraryScreen
@@ -92,6 +94,15 @@ fun NavGraph(
         }
         FirebaseAuth.getInstance().addAuthStateListener(listener)
         onDispose { FirebaseAuth.getInstance().removeAuthStateListener(listener) }
+    }
+
+    // Alinea el appUserID de RevenueCat con el uid de Firebase (roadmap §2, Fase C) — corre
+    // aparte del efecto de ruteo de abajo porque ese hace return temprano si el NavHost todavía
+    // no tiene una ruta actual, y esto debe correr siempre que cambie la sesión.
+    LaunchedEffect(currentUserId) {
+        val billingRepository = (context.applicationContext as GymTrackerApp).billingRepository
+        val uid = currentUserId
+        if (uid != null) billingRepository.identify(uid) else billingRepository.reset()
     }
 
     // React to auth state changes after initial composition
@@ -206,6 +217,11 @@ fun NavGraph(
                 onProgramClick = { programId ->
                     if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                         navController.navigate(Screen.ProgramDetail.createRoute(programId))
+                    }
+                },
+                onOpenPaywall = {
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.Paywall.route)
                     }
                 },
                 bottomBar = { AppBottomBar(navController = navController, current = AppTab.ROUTINES) }
@@ -333,11 +349,22 @@ fun NavGraph(
                     if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                         navController.navigate(Screen.CorrelationDashboard.route)
                     }
+                },
+                onOpenPaywall = {
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.Paywall.route)
+                    }
                 }
             )
         }
         composable(Screen.CorrelationDashboard.route) {
             CorrelationDashboardScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Screen.Paywall.route) {
+            PaywallScreen(
+                onDismiss = { navController.popBackStack() },
+                onPurchased = { navController.popBackStack() }
+            )
         }
         composable(
             route     = "nutrition?openAdd={openAdd}",
@@ -345,6 +372,11 @@ fun NavGraph(
         ) { backStackEntry ->
             NutritionScreen(
                 openAddOnStart = backStackEntry.arguments?.getBoolean("openAdd") ?: false,
+                onOpenPaywall = {
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.Paywall.route)
+                    }
+                },
                 bottomBar = { AppBottomBar(navController = navController, current = AppTab.NUTRITION) }
             )
         }

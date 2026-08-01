@@ -7,12 +7,16 @@ import android.graphics.Bitmap
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.gcordero.gymtracker.GymTrackerApp
 import com.gcordero.gymtracker.data.remote.OpenFoodFactsApi
+import com.gcordero.gymtracker.data.repository.AiQuotaExceededException
+import com.gcordero.gymtracker.data.repository.AiUsageRepository
 import com.gcordero.gymtracker.data.repository.NutritionRepository
 import com.gcordero.gymtracker.data.repository.WorkoutRepository
 import com.gcordero.gymtracker.data.widget.NutritionWidgetSync
 import com.gcordero.gymtracker.domain.model.MealType
 import com.gcordero.gymtracker.domain.model.NutritionLog
+import com.gcordero.gymtracker.domain.util.isCurrentUserPro
 import com.gcordero.gymtracker.ui.screens.metrics.ActivityLevel
 import com.gcordero.gymtracker.ui.screens.metrics.BodyMetricsViewModel
 import com.gcordero.gymtracker.ui.screens.metrics.MacroRecommendation
@@ -40,6 +44,7 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val repo = NutritionRepository()
     private val workoutRepo = WorkoutRepository()
+    private val aiUsageRepo = AiUsageRepository()
     private val auth = FirebaseAuth.getInstance()
     private val userId get() = auth.currentUser?.uid ?: "test_user"
 
@@ -63,6 +68,11 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _scanState = MutableStateFlow<ScanState>(ScanState.Idle)
     val scanState: StateFlow<ScanState> = _scanState.asStateFlow()
+
+    // Roadmap §3: null mientras no se sabe/usuario Pro (sin límite) — la UI solo muestra el
+    // contador cuando hay un número real que mostrar.
+    private val _aiQuotaRemaining = MutableStateFlow<Int?>(null)
+    val aiQuotaRemaining: StateFlow<Int?> = _aiQuotaRemaining.asStateFlow()
 
     private val _caloriesBurnedToday = MutableStateFlow(0)
     val caloriesBurnedToday: StateFlow<Int> = _caloriesBurnedToday.asStateFlow()
@@ -144,9 +154,20 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
         recalcGoals()
         loadCaloriesBurned()
         loadWeeklyCalories()
+        refreshAiQuota()
         // Pre-warm both models to avoid cold start on first use
         viewModelScope.launch { runCatching { textModel } }
         viewModelScope.launch { runCatching { visionModel } }
+    }
+
+    /** Refresca "te quedan N análisis IA este mes" — null si es Pro (sin límite) o si falla la lectura. */
+    private fun refreshAiQuota() {
+        viewModelScope.launch {
+            runCatching {
+                val app = getApplication<GymTrackerApp>()
+                if (app.isCurrentUserPro(userId)) null else aiUsageRepo.remainingQuota(userId)
+            }.onSuccess { _aiQuotaRemaining.value = it }
+        }
     }
 
     override fun onCleared() {
@@ -218,10 +239,18 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
         _pendingMealType.value = type
     }
 
-    fun scanFood(bitmap: Bitmap) {
+    /**
+     * [chargeQuota] = false solo para la demo del onboarding (roadmap §4 pantalla 8): no debe
+     * gastar uno de los análisis gratis del mes antes de que el usuario haya empezado a usar la
+     * app de verdad.
+     */
+    fun scanFood(bitmap: Bitmap, chargeQuota: Boolean = true) {
         _scanState.value = ScanState.Loading
         viewModelScope.launch {
             runCatching {
+                if (chargeQuota && !getApplication<GymTrackerApp>().isCurrentUserPro(userId)) {
+                    aiUsageRepo.consumeQuota(userId).getOrThrow()
+                }
                 val mealCtx = _pendingMealType.value.label
                 val prompt = """
                     Eres un nutricionista experto en estimación dietética por imagen. Contexto: esta comida se
@@ -253,8 +282,12 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
             }.onSuccess { _scanState.value = ScanState.Success(it) }
              .onFailure {
                  Log.e(TAG, "scanFood failed (model=$VISION_MODEL)", it)
-                 _scanState.value = ScanState.Error(friendlyError(it))
+                 _scanState.value = ScanState.Error(
+                     message = friendlyError(it),
+                     quotaInfo = (it as? AiQuotaExceededException)?.quotaInfo
+                 )
              }
+            if (chargeQuota) refreshAiQuota()
         }
     }
 
@@ -278,6 +311,9 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
         _scanState.value = ScanState.Loading
         viewModelScope.launch {
             runCatching {
+                if (!getApplication<GymTrackerApp>().isCurrentUserPro(userId)) {
+                    aiUsageRepo.consumeQuota(userId).getOrThrow()
+                }
                 val prompt = """
                     Eres un nutricionista experto. Estima los macronutrientes de: "$description".
                     Si la persona no indica cantidad, asume una porción individual estándar.
@@ -295,8 +331,12 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
             }.onSuccess { _scanState.value = ScanState.Success(it) }
              .onFailure {
                  Log.e(TAG, "analyzeText failed (model=$TEXT_MODEL)", it)
-                 _scanState.value = ScanState.Error(friendlyError(it))
+                 _scanState.value = ScanState.Error(
+                     message = friendlyError(it),
+                     quotaInfo = (it as? AiQuotaExceededException)?.quotaInfo
+                 )
              }
+            refreshAiQuota()
         }
     }
 

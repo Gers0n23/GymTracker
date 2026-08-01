@@ -28,7 +28,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gcordero.gymtracker.domain.model.MuscleGroups
 import com.gcordero.gymtracker.domain.model.Routine
+import com.gcordero.gymtracker.ui.components.AiQuotaLimitContent
 import com.gcordero.gymtracker.ui.components.GlassCard
+import com.gcordero.gymtracker.ui.components.QuotaLimitActions
 import com.gcordero.gymtracker.ui.theme.AmberAccent
 import com.gcordero.gymtracker.ui.theme.Background
 import com.gcordero.gymtracker.ui.theme.GlassBorder
@@ -56,6 +58,7 @@ fun RoutinesScreen(
     onWizardClick: () -> Unit = {},
     onProgramCatalogClick: () -> Unit = {},
     onProgramClick: (String) -> Unit = {},
+    onOpenPaywall: () -> Unit = {},
     viewModel: RoutinesViewModel = viewModel(),
     bottomBar: @Composable () -> Unit = {}
 ) {
@@ -68,6 +71,8 @@ fun RoutinesScreen(
     var isExploreTab by remember { mutableStateOf(false) }
     val routines by viewModel.routines.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val activePlan by viewModel.activePlan.collectAsState()
+    val deleteProgramState by viewModel.deleteProgramState.collectAsState()
     val importState by viewModel.importState.collectAsState()
     val programAnalysisState by viewModel.programAnalysisState.collectAsState()
     val applyFeedback by viewModel.applyFeedback.collectAsState()
@@ -78,6 +83,7 @@ fun RoutinesScreen(
     var showImportDialog by remember { mutableStateOf(false) }
     var routineToEdit by remember { mutableStateOf<Routine?>(null) }
     var routineToDelete by remember { mutableStateOf<Routine?>(null) }
+    var planToDelete by remember { mutableStateOf<String?>(null) }
     // Programa (plan) sobre el que se abrió el diálogo de "Mejorar programa"; null = todas las
     // rutinas (caso de un solo programa, sin agrupación visible).
     var showImproveDialog by remember { mutableStateOf(false) }
@@ -85,8 +91,9 @@ fun RoutinesScreen(
 
     // Filtro de plan: null = "Todas"; "" = grupo "General" (sin plan)
     var selectedPlan by remember { mutableStateOf<String?>(null) }
-    // Planes colapsados en la vista agrupada
-    var collapsedPlans by remember { mutableStateOf(setOf<String>()) }
+    // Planes expandidos en la vista agrupada — todos arrancan colapsados; el usuario
+    // los abre a propósito para ver las rutinas de día que contienen.
+    var expandedPlans by remember { mutableStateOf(setOf<String>()) }
 
     val sortedRoutines = remember(routines) {
         routines.sortedBy { it.daysOfWeek.firstOrNull() ?: 99 }
@@ -143,7 +150,10 @@ fun RoutinesScreen(
 
     Scaffold(
         bottomBar = bottomBar,
-        containerColor = Background
+        containerColor = Background,
+        floatingActionButton = {
+            RoutinesFab(onClick = { showAddDialog = true })
+        }
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
             RoutinesHeader(
@@ -157,8 +167,7 @@ fun RoutinesScreen(
                     showImproveDialog = true
                 },
                 onExport = { viewModel.prepareExportAll(effectivePlan) },
-                onImport = { showImportDialog = true },
-                onAdd = { showAddDialog = true }
+                onImport = { showImportDialog = true }
             )
             RoutinesSegmentedControl(
                 isExploreTab = isExploreTab,
@@ -203,21 +212,24 @@ fun RoutinesScreen(
                     ) {
                         if (hasMultiplePlans) {
                             groupedRoutines.forEach { (plan, routinesInPlan) ->
-                                val collapsed = plan in collapsedPlans
+                                val collapsed = plan !in expandedPlans
                                 item(key = "header_$plan") {
                                     PlanSectionHeader(
                                         plan = plan,
                                         count = routinesInPlan.size,
                                         collapsed = collapsed,
+                                        isActive = activePlan == plan,
                                         onToggle = {
-                                            collapsedPlans =
-                                                if (collapsed) collapsedPlans - plan
-                                                else collapsedPlans + plan
+                                            expandedPlans =
+                                                if (collapsed) expandedPlans + plan
+                                                else expandedPlans - plan
                                         },
                                         onImprove = {
                                             improveTargetPlan = plan
                                             showImproveDialog = true
-                                        }
+                                        },
+                                        onMarkActive = { viewModel.setActivePlan(plan) },
+                                        onDelete = { planToDelete = plan }
                                     )
                                 }
                                 if (!collapsed) {
@@ -305,6 +317,37 @@ fun RoutinesScreen(
             },
             dismissButton = {
                 TextButton(onClick = { routineToDelete = null }) {
+                    Text("Cancelar", color = PrimaryLight)
+                }
+            },
+            containerColor = SurfaceModal
+        )
+    }
+
+    if (planToDelete != null) {
+        val plan = planToDelete!!
+        val routineCount = sortedRoutines.count { it.plan == plan }
+        AlertDialog(
+            onDismissRequest = { planToDelete = null },
+            title = { Text("¿Eliminar programa?", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Se eliminará '${planLabel(plan)}' y ${if (routineCount == 1) "su única rutina" else "sus $routineCount rutinas"}, con todos sus ejercicios. Esta acción no se puede deshacer.",
+                    color = TextSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteProgram(plan)
+                        planToDelete = null
+                    }
+                ) {
+                    Text("Eliminar", color = RedAccent, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { planToDelete = null }) {
                     Text("Cancelar", color = PrimaryLight)
                 }
             },
@@ -409,17 +452,83 @@ fun RoutinesScreen(
             )
         }
         is ProgramAnalysisState.Error -> {
+            val quotaInfo = state.quotaInfo
+            if (quotaInfo != null) {
+                // Momento "llegaste al límite de IA de este mes" — ver AiQuotaBlock.kt.
+                AlertDialog(
+                    onDismissRequest = { viewModel.dismissProgramAnalysis() },
+                    shape = RoundedCornerShape(24.dp),
+                    text = {
+                        AiQuotaLimitContent(
+                            used = quotaInfo.used,
+                            limit = quotaInfo.limit,
+                            resetDateLabel = quotaInfo.resetDateLabel
+                        )
+                    },
+                    confirmButton = {
+                        QuotaLimitActions(
+                            primaryLabel = "Ser Pro",
+                            onPrimary = { viewModel.dismissProgramAnalysis(); onOpenPaywall() },
+                            secondaryLabel = "Ahora no",
+                            onSecondary = { viewModel.dismissProgramAnalysis() }
+                        )
+                    },
+                    containerColor = SurfaceModal
+                )
+            } else {
+                AlertDialog(
+                    onDismissRequest = { viewModel.dismissProgramAnalysis() },
+                    title = { Text("No se pudo mejorar el programa", color = TextPrimary, fontWeight = FontWeight.Bold) },
+                    text = { Text(state.message, fontSize = 13.sp, color = TextSecondary) },
+                    confirmButton = {
+                        TextButton(onClick = { viewModel.dismissProgramAnalysis() }) { Text("OK", color = PrimaryLight) }
+                    },
+                    containerColor = SurfaceModal
+                )
+            }
+        }
+        else -> {}
+    }
+
+    // Estado del borrado en cascada de un programa completo (rutinas + ejercicios)
+    when (val delState = deleteProgramState) {
+        is DeleteProgramState.Loading -> {
             AlertDialog(
-                onDismissRequest = { viewModel.dismissProgramAnalysis() },
-                title = { Text("No se pudo mejorar el programa", color = TextPrimary, fontWeight = FontWeight.Bold) },
-                text = { Text(state.message, fontSize = 13.sp, color = TextSecondary) },
+                onDismissRequest = {},
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = RedAccent, strokeWidth = 2.dp)
+                        Text("Eliminando programa…", color = TextPrimary)
+                    }
+                },
+                text = { Text("Borrando sus rutinas y ejercicios. Puede tardar unos segundos.", color = TextSecondary, fontSize = 13.sp) },
+                confirmButton = {},
+                containerColor = SurfaceModal
+            )
+        }
+        is DeleteProgramState.Success -> {
+            AlertDialog(
+                onDismissRequest = { viewModel.dismissDeleteProgramState() },
+                title = { Text("Programa eliminado", color = TextPrimary, fontWeight = FontWeight.Bold) },
+                text = { Text("Se eliminaron todas sus rutinas y ejercicios.", fontSize = 13.sp, color = TextSecondary) },
                 confirmButton = {
-                    TextButton(onClick = { viewModel.dismissProgramAnalysis() }) { Text("OK", color = PrimaryLight) }
+                    TextButton(onClick = { viewModel.dismissDeleteProgramState() }) { Text("OK", color = PrimaryLight) }
                 },
                 containerColor = SurfaceModal
             )
         }
-        else -> {}
+        is DeleteProgramState.Error -> {
+            AlertDialog(
+                onDismissRequest = { viewModel.dismissDeleteProgramState() },
+                title = { Text("No se pudo eliminar", color = TextPrimary, fontWeight = FontWeight.Bold) },
+                text = { Text(delState.message, fontSize = 13.sp, color = TextSecondary) },
+                confirmButton = {
+                    TextButton(onClick = { viewModel.dismissDeleteProgramState() }) { Text("OK", color = PrimaryLight) }
+                },
+                containerColor = SurfaceModal
+            )
+        }
+        DeleteProgramState.Idle -> {}
     }
 
     // Feedback tras aplicar (o deshacer) una mejora de programa
@@ -646,9 +755,9 @@ private fun MuscleGroupCard(
     }
 }
 
-// Título grande + fila de acciones, replicando .rt-title/.rt-sub + .icon-group/.btn-new
-// del mockup — vive en el contenido scrolleable (no en un TopAppBar comprimido) para
-// tener el mismo espacio de respiro que en la exploración.
+// Título grande + menú de overflow (⋮), replicando .rt-title/.rt-sub + el rediseño
+// "1 acción primaria (FAB) + 1 control de overflow" — vive en el contenido scrolleable
+// (no en un TopAppBar comprimido) para tener el mismo espacio de respiro que en la exploración.
 @Composable
 private fun RoutinesHeader(
     routineCount: Int,
@@ -658,99 +767,109 @@ private fun RoutinesHeader(
     showImproveAction: Boolean,
     onImprove: () -> Unit,
     onExport: () -> Unit,
-    onImport: () -> Unit,
-    onAdd: () -> Unit
+    onImport: () -> Unit
 ) {
-    Column(
+    var showMenu by remember { mutableStateOf(false) }
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .padding(top = 18.dp, bottom = 6.dp)
+            .padding(top = 18.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top
     ) {
-        Text(
-            "Mis Rutinas",
-            fontFamily = SpaceGrotesk,
-            fontSize = 23.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextPrimary
-        )
-        if (hasRoutines) {
-            val plansLabel = if (categoryCount > 0) " · $categoryCount categoría${if (categoryCount != 1) "s" else ""}" else ""
+        Column {
             Text(
-                "$routineCount rutina${if (routineCount != 1) "s" else ""}$plansLabel",
-                fontSize = 12.sp,
-                color = TextSecondary,
-                modifier = Modifier.padding(top = 3.dp)
+                "Mis Rutinas",
+                fontFamily = SpaceGrotesk,
+                fontSize = 23.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextPrimary
             )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
             if (hasRoutines) {
-                Row(
+                val plansLabel = if (categoryCount > 0) " · $categoryCount categoría${if (categoryCount != 1) "s" else ""}" else ""
+                Text(
+                    "$routineCount rutina${if (routineCount != 1) "s" else ""}$plansLabel",
+                    fontSize = 12.sp,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(top = 3.dp)
+                )
+            }
+        }
+        if (hasRoutines) {
+            Box {
+                Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(50))
                         .background(Color(0x0DFFFFFF))
-                        .padding(3.dp)
+                        .clickable { showMenu = true },
+                    contentAlignment = Alignment.Center
                 ) {
-                    if (showImproveAction) {
-                        HeaderIconTile(
-                            icon = Icons.Outlined.AutoAwesome,
-                            contentDescription = "Mejorar programa",
-                            tint = PrimaryLight.copy(alpha = 0.9f),
-                            onClick = onImprove
-                        )
-                    }
-                    HeaderIconTile(
-                        icon = Icons.Outlined.Upload,
-                        contentDescription = "Exportar plan semanal",
-                        tint = TextSecondary.copy(alpha = if (canRunPlanAction) 1f else 0.4f),
-                        onClick = onExport,
-                        enabled = canRunPlanAction
-                    )
-                    HeaderIconTile(
-                        icon = Icons.Outlined.Download,
-                        contentDescription = "Importar rutina",
-                        tint = TextSecondary,
-                        onClick = onImport
+                    Icon(
+                        Icons.Default.MoreVert,
+                        contentDescription = "Más opciones",
+                        tint = TextPrimary,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
-                Spacer(Modifier.width(9.dp))
-            }
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFF7276F3), Color(0xFF5457E0))))
-                    .clickable(onClick = onAdd)
-                    .padding(horizontal = 15.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "Añadir rutina", tint = Color.White, modifier = Modifier.size(15.dp))
-                Text("Nueva", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                DropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                    containerColor = SurfaceModal
+                ) {
+                    if (showImproveAction) {
+                        DropdownMenuItem(
+                            text = { Text("Mejorar programa", color = PrimaryLight) },
+                            leadingIcon = { Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = PrimaryLight) },
+                            onClick = {
+                                showMenu = false
+                                onImprove()
+                            }
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Exportar plan semanal", color = if (canRunPlanAction) TextPrimary else TextMuted) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Outlined.Upload,
+                                contentDescription = null,
+                                tint = if (canRunPlanAction) TextSecondary else TextMuted
+                            )
+                        },
+                        enabled = canRunPlanAction,
+                        onClick = {
+                            showMenu = false
+                            onExport()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Importar rutina", color = TextPrimary) },
+                        leadingIcon = { Icon(Icons.Outlined.Download, contentDescription = null, tint = TextSecondary) },
+                        onClick = {
+                            showMenu = false
+                            onImport()
+                        }
+                    )
+                }
             }
         }
     }
 }
 
+// Acción primaria única (crear rutina), siempre accesible mientras se scrollea —
+// reemplaza el botón "+ Nueva" fijo del header.
 @Composable
-private fun HeaderIconTile(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String,
-    tint: Color,
-    onClick: () -> Unit,
-    enabled: Boolean = true
-) {
+private fun RoutinesFab(onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(30.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
+            .size(56.dp)
+            .clip(RoundedCornerShape(50))
+            .background(Brush.verticalGradient(listOf(Color(0xFF7276F3), Color(0xFF5457E0))))
+            .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(14.dp))
+        Icon(Icons.Default.Add, contentDescription = "Nueva rutina", tint = Color.White, modifier = Modifier.size(24.dp))
     }
 }
 
@@ -1009,9 +1128,13 @@ private fun PlanSectionHeader(
     plan: String,
     count: Int,
     collapsed: Boolean,
+    isActive: Boolean,
     onToggle: () -> Unit,
-    onImprove: () -> Unit
+    onImprove: () -> Unit,
+    onMarkActive: () -> Unit,
+    onDelete: () -> Unit
 ) {
+    var showMenu by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -1048,25 +1171,76 @@ private fun PlanSectionHeader(
                 fontWeight = FontWeight.Medium,
                 color = TextSecondary
             )
-            Spacer(Modifier.weight(1f))
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(PrimaryDim)
-                    .clickable(onClick = onImprove)
-                    .padding(horizontal = 9.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.AutoAwesome,
-                    contentDescription = null,
-                    tint = PrimaryLight,
-                    modifier = Modifier.size(12.dp)
-                )
-                Text("Mejorar", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = PrimaryLight)
+            if (isActive) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(GreenAccent.copy(alpha = 0.15f))
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Star,
+                        contentDescription = null,
+                        tint = GreenAccent,
+                        modifier = Modifier.size(11.dp)
+                    )
+                    Text(
+                        text = "ACTIVO",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = GreenAccent,
+                        letterSpacing = 0.6.sp
+                    )
+                }
             }
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.weight(1f))
+            Box {
+                IconButton(
+                    onClick = { showMenu = true },
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = "Opciones de categoría",
+                        tint = TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                DropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                    containerColor = SurfaceModal
+                ) {
+                    if (!isActive) {
+                        DropdownMenuItem(
+                            text = { Text("Marcar como activa", color = TextPrimary) },
+                            leadingIcon = { Icon(Icons.Outlined.StarBorder, contentDescription = null, tint = TextSecondary) },
+                            onClick = {
+                                showMenu = false
+                                onMarkActive()
+                            }
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Mejorar con IA", color = PrimaryLight) },
+                        leadingIcon = { Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = PrimaryLight) },
+                        onClick = {
+                            showMenu = false
+                            onImprove()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Eliminar programa", color = RedAccent) },
+                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = RedAccent) },
+                        onClick = {
+                            showMenu = false
+                            onDelete()
+                        }
+                    )
+                }
+            }
             Icon(
                 imageVector = if (collapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
                 contentDescription = if (collapsed) "Expandir" else "Colapsar",

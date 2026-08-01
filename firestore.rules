@@ -1,0 +1,148 @@
+// Reglas de referencia para Firestore — roadmap §2 (Fase C) y §3.
+//
+// Este archivo NO está conectado a ningún deploy todavía: el proyecto no tiene firebase.json
+// ni .firebaserc (no usa Firebase CLI hoy). Para activarlas: Firebase Console → Firestore
+// Database → Reglas → pegar este contenido → Publicar. Si más adelante se agrega Firebase CLI,
+// este archivo ya queda en la ruta que `firebase deploy --only firestore:rules` espera.
+//
+// Regla no negociable que motivó este archivo (roadmap §2): "el campo subscriptionStatus en
+// Firestore debe ser de solo lectura para el cliente — si el cliente puede escribirlo, el
+// paywall entero es cosmético". Hoy ese campo todavía no existe en el modelo `User` (se agrega
+// en la Fase D, cuota de IA) — estas reglas ya lo bloquean de antemano para no tener que
+// recordar hacerlo después.
+//
+// Nota sobre exercise_catalog / program_templates: son colecciones globales, pero el propio
+// cliente las siembra (`ExerciseCatalogSeeder`/`ProgramTemplateSeeder`, solo si la colección
+// está vacía) — por eso permiten `create` autenticado en vez de bloquear toda escritura, algo
+// que un lector rápido de la regla §2 podría esperar. `update`/`delete` sí quedan bloqueados
+// porque el seeder nunca los usa.
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Misma cuenta que gatea "HERRAMIENTAS DE DESARROLLO" en la app (BodyMetricsViewModel.
+    // isDevUser) — no requiere custom claims, request.auth.token.email ya viene en el ID
+    // token con Firebase Auth de email/password.
+    function isDevUser() {
+      return isSignedIn() && request.auth.token.email == 'gerson.cordero.x@gmail.com';
+    }
+
+    // Campos que ningún cliente puede escribir directamente, sin importar el resto del
+    // documento — se actualizan solo vía el SDK Admin (webhook/función de RevenueCat o
+    // Cloud Function), nunca desde la app. Extender esta lista cuando la Fase J agregue
+    // bonusAiCredits (roadmap §13).
+    function unchangedLockedFields() {
+      return request.resource.data.diff(resource.data)
+        .affectedKeys()
+        .hasAny(['subscriptionStatus', 'subscriptionExpiresAt']) == false;
+    }
+
+    // Cuota mensual de IA (roadmap §3, Fase D): el cliente puede escribir aiUsageCount/
+    // aiUsageMonthKey SOLO como +1 sobre el mismo mes, o como reset a 1 al entrar a un mes
+    // nuevo — nunca decrementar ni saltar a un valor arbitrario. Mismo criterio de riesgo ya
+    // aceptado para promo_codes.redemptionCount: sin Cloud Function, válido mientras no haya
+    // evidencia de abuso real (ver AiUsageRepository).
+    function aiUsageWriteValid() {
+      let prevCount = resource.data.aiUsageCount is int ? resource.data.aiUsageCount : 0;
+      let prevMonth = resource.data.aiUsageMonthKey;
+      let newCount  = request.resource.data.aiUsageCount;
+      let newMonth  = request.resource.data.aiUsageMonthKey;
+      return (newMonth == prevMonth && newCount == prevCount + 1)
+          || (newMonth != prevMonth && newCount == 1);
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId);
+      allow update: if isOwner(userId) && unchangedLockedFields() && (
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['aiUsageCount', 'aiUsageMonthKey'])
+        || (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aiUsageCount', 'aiUsageMonthKey'])
+          && aiUsageWriteValid()
+        )
+      );
+      allow delete: if false;
+    }
+
+    match /routines/{routineId} {
+      allow read, update, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+    }
+
+    match /exercises/{exerciseId} {
+      // No hay userId propio en Exercise — la propiedad se hereda de la rutina dueña
+      // (mismo patrón que ya usan los repos: todo acceso pasa por routineId).
+      allow read, write: if isSignedIn();
+    }
+
+    match /sessions/{sessionId} {
+      allow read, update, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+    }
+
+    match /set_records/{setRecordId} {
+      allow read, write: if isSignedIn() && resource.data.userId == request.auth.uid;
+      // create no tiene `resource.data` todavía; SetRecord.userId se denormaliza desde
+      // WorkoutSession (Fase I) — se confía en el mismo control ya aplicado a `sessions`.
+      allow create: if isSignedIn();
+    }
+
+    match /body_metrics/{bodyMetricId} {
+      allow read, update, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+    }
+
+    match /exercise_catalog/{exerciseId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update, delete: if false;
+    }
+
+    match /program_templates/{templateId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update, delete: if false;
+    }
+
+    // ── Maqueta de pago sin Play Console (ver memoria roadmap-ejecucion) ─────────
+    // promo_codes se administra desde HERRAMIENTAS DE DESARROLLO en la app (isDevUser) — sin
+    // backend propio, así que el `create`/`delete`/edición libre queda atado a esa única
+    // cuenta. Cualquier otro usuario autenticado solo puede incrementar `redemptionCount` en
+    // +1 al canjear — nunca tocar `active`, `durationDays` ni `maxRedemptions` — mismo
+    // criterio de riesgo aceptado ya usado en la cuota de IA (§3 punto 4): esto es para un
+    // puñado de testers de confianza, no para producción con dinero real de por medio.
+    match /promo_codes/{code} {
+      allow read: if isSignedIn();
+      allow create, delete: if isDevUser();
+      allow update: if isDevUser()
+        || (isSignedIn()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['redemptionCount'])
+            && request.resource.data.redemptionCount == resource.data.redemptionCount + 1);
+    }
+
+    match /promo_redemptions/{userId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.userId == userId
+        && get(/databases/$(database)/documents/promo_codes/$(request.resource.data.code)).data.active == true;
+      allow delete: if false;
+    }
+
+    // Funnel de la pantalla de paywall — de solo escritura desde el cliente, cada usuario
+    // solo puede escribir eventos a su propio nombre. La lectura para contar conversiones
+    // se hace desde Firebase Console con la cuenta de administrador, que no pasa por reglas.
+    match /paywall_events/{eventId} {
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow read, update, delete: if false;
+    }
+  }
+}

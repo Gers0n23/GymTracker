@@ -9,5 +9,18 @@ package com.gcordero.gymtracker.domain.model
 enum class TrainingLevel {
     BEGINNER,
     INTERMEDIATE,
-    ADVANCED
+    ADVANCED;
+
+    companion object {
+        /**
+         * Bucketiza los meses de experiencia que ya se preguntan en la pantalla 4 del onboarding
+         * y en el wizard "Arma mi plan" (0/4/15/36 son los valores reales de esos botones) según
+         * los umbrales de rediseno-rutinas.md §4: "Novato (0-3 meses) | Intermedio (3-12) | Pro (12+)".
+         */
+        fun fromExperienceMonths(months: Int): TrainingLevel = when {
+            months < 3 -> BEGINNER
+            months < 12 -> INTERMEDIATE
+            else -> ADVANCED
+        }
+    }
 }

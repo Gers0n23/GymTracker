@@ -8,10 +8,18 @@ import androidx.lifecycle.viewModelScope
 import com.gcordero.gymtracker.data.health.HealthConnectAvailability
 import com.gcordero.gymtracker.data.health.HealthConnectRepository
 import com.gcordero.gymtracker.data.health.TodayHealthData
+import com.gcordero.gymtracker.data.repository.AiQuotaExceededException
+import com.gcordero.gymtracker.data.repository.AiUsageRepository
 import com.gcordero.gymtracker.data.repository.BodyMetricsRepository
+import com.gcordero.gymtracker.data.repository.ExerciseCatalogRepository
 import com.gcordero.gymtracker.data.repository.NutritionRepository
+import com.gcordero.gymtracker.data.repository.ProgramTemplateRepository
 import com.gcordero.gymtracker.data.repository.WorkoutRepository
+import com.gcordero.gymtracker.data.util.DataPopulator
+import com.gcordero.gymtracker.data.util.ExerciseCatalogSeeder
+import com.gcordero.gymtracker.data.util.ProgramTemplateSeeder
 import com.gcordero.gymtracker.domain.model.BodyMetric
+import com.gcordero.gymtracker.domain.util.isCurrentUserPro
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.ai.ai
@@ -77,7 +85,8 @@ sealed class MacroAnalysisState {
     data object Idle : MacroAnalysisState()
     data object Loading : MacroAnalysisState()
     data class Success(val result: MacroConsistencyResult) : MacroAnalysisState()
-    data class Error(val message: String) : MacroAnalysisState()
+    /** [quotaInfo] no nulo: se agotó la cuota mensual de IA (roadmap §3) — la UI muestra el medidor lleno, no el mensaje en rojo. */
+    data class Error(val message: String, val quotaInfo: com.gcordero.gymtracker.data.repository.AiQuotaInfo? = null) : MacroAnalysisState()
 }
 
 data class ScannedMacros(
@@ -99,7 +108,8 @@ sealed class ScanState {
     data object Idle : ScanState()
     data object Loading : ScanState()
     data class Success(val result: ScannedMacros) : ScanState()
-    data class Error(val message: String) : ScanState()
+    /** [quotaInfo] no nulo: se agotó la cuota mensual de IA (roadmap §3) — la UI muestra el medidor lleno, no el mensaje en rojo. */
+    data class Error(val message: String, val quotaInfo: com.gcordero.gymtracker.data.repository.AiQuotaInfo? = null) : ScanState()
 }
 
 // ── Body Analysis ─────────────────────────────────────────────────────────────
@@ -183,6 +193,7 @@ class BodyMetricsViewModel(application: Application) : AndroidViewModel(applicat
 
     private val prefs = application.getSharedPreferences("body_prefs_$userId", Context.MODE_PRIVATE)
     private val dateKeyFormatter = SimpleDateFormat("yyyyMMdd", Locale.getDefault())
+    private val dateOnlyFormatter = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
 
     // ── Health Connect ────────────────────────────────────────────────────────
     val healthRepo = HealthConnectRepository(application)
@@ -257,10 +268,49 @@ class BodyMetricsViewModel(application: Application) : AndroidViewModel(applicat
     private val _macroAnalysisState = MutableStateFlow<MacroAnalysisState>(MacroAnalysisState.Idle)
     val macroAnalysisState: StateFlow<MacroAnalysisState> = _macroAnalysisState.asStateFlow()
 
+    // ── Estado Pro (maqueta de pago, roadmap "Fase C") ─────────────────────────
+    // Cierra el loop de la maqueta: tras canjear un código en el paywall, el usuario vuelve
+    // acá y ve reflejado que de verdad quedó Pro, sin tener que confiar solo en lo que vio
+    // en la otra pantalla.
+    private val _isPro = MutableStateFlow(false)
+    val isPro: StateFlow<Boolean> = _isPro.asStateFlow()
+
+    private val _proExpiresAtLabel = MutableStateFlow<String?>(null)
+    val proExpiresAtLabel: StateFlow<String?> = _proExpiresAtLabel.asStateFlow()
+
+    // Roadmap §3: null mientras no se sabe/usuario Pro (sin límite) — la tarjeta de cuenta
+    // solo muestra el contador cuando hay un número real que mostrar.
+    private val _aiQuotaRemaining = MutableStateFlow<Int?>(null)
+    val aiQuotaRemaining: StateFlow<Int?> = _aiQuotaRemaining.asStateFlow()
+
     init {
         loadMetrics()
         loadHealthData()
         loadActivityLevel()
+        loadProStatus()
+    }
+
+    /**
+     * Refresca el estado de cuenta completo: Pro real o no (combinando RevenueCat + el canje de
+     * código promo de la maqueta — antes esta función solo miraba el canje, dejando afuera una
+     * suscripción real) y la cuota de IA restante. Se llama en init y en cada ON_RESUME de la
+     * pantalla (ver BodyMetricsScreen) para que volver de usar IA en otra pantalla, o de canjear
+     * un código en el paywall, siempre muestre el número/estado real, no uno resuelto una vez.
+     */
+    fun loadProStatus() {
+        viewModelScope.launch {
+            val app = getApplication<com.gcordero.gymtracker.GymTrackerApp>()
+            val billingStatus = app.billingRepository.subscriptionStatus.value
+            val redemption = if (billingStatus.isPro) null else app.promoCodeRepository.getActiveRedemption(userId)
+            _isPro.value = billingStatus.isPro || redemption != null
+            _proExpiresAtLabel.value = when {
+                billingStatus is com.gcordero.gymtracker.domain.model.SubscriptionStatus.Pro ->
+                    billingStatus.expirationDateMillis?.let { dateOnlyFormatter.format(java.util.Date(it)) }
+                redemption != null -> dateOnlyFormatter.format(redemption.expiresAt.toDate())
+                else -> null
+            }
+            _aiQuotaRemaining.value = if (_isPro.value) null else aiUsageRepo.remainingQuota(userId)
+        }
     }
 
     private fun loadManualMacrosFromPrefs(): MacroRecommendation? {
@@ -468,6 +518,8 @@ class BodyMetricsViewModel(application: Application) : AndroidViewModel(applicat
             .generativeModel(CONSISTENCY_MODEL, generationConfig = deterministicJson)
     }
 
+    private val aiUsageRepo = AiUsageRepository()
+
     fun dismissMacroAnalysis() {
         _macroAnalysisState.value = MacroAnalysisState.Idle
     }
@@ -556,13 +608,21 @@ class BodyMetricsViewModel(application: Application) : AndroidViewModel(applicat
                     appendLine("- ¿Los carbohidratos tuvieron que forzarse a un piso mínimo por falta de margen calórico?: ${if (calculatedMacros.isCarbsFloorApplied) "sí" else "no"}")
                 }
 
+                if (!getApplication<com.gcordero.gymtracker.GymTrackerApp>().isCurrentUserPro(uid)) {
+                    aiUsageRepo.consumeQuota(uid).getOrThrow()
+                }
                 val response = consistencyModel.generateContent(content { text(buildConsistencyPrompt(datos)) })
                 parseConsistencyResponse(response.text?.trim() ?: throw Exception("Respuesta vacía"))
             }.onSuccess { _macroAnalysisState.value = MacroAnalysisState.Success(it) }
              .onFailure {
                  Log.e("BodyMetricsViewModel", "checkMacroConsistency failed (model=$CONSISTENCY_MODEL)", it)
-                 _macroAnalysisState.value = MacroAnalysisState.Error(friendlyAnalysisError(it))
+                 val quotaInfo = (it as? AiQuotaExceededException)?.quotaInfo
+                 _macroAnalysisState.value = MacroAnalysisState.Error(
+                     message = friendlyAnalysisError(it),
+                     quotaInfo = quotaInfo
+                 )
              }
+            loadProStatus() // refresca el contador de cuota tras el intento (éxito o no)
         }
     }
 
@@ -642,6 +702,87 @@ class BodyMetricsViewModel(application: Application) : AndroidViewModel(applicat
             "network" in msg.lowercase() || "unable to resolve host" in msg.lowercase() ->
                 "Sin conexión. Revisa tu internet e inténtalo de nuevo."
             else -> "No se pudo completar el análisis. Inténtalo de nuevo más tarde."
+        }
+    }
+
+    // ── Herramientas de desarrollo (solo visibles para la cuenta de Gerson) ────────
+    // Antes esto solo se disparaba desde `OnboardingViewModel.loadTemplatesAndCatalog()`,
+    // así que cuentas que ya pasaron el onboarding antes de que existieran estas colecciones
+    // (`exercise_catalog`, `program_templates`) se quedaban sin forma de poblarlas.
+    val isDevUser: Boolean = auth.currentUser?.email == "gerson.cordero.x@gmail.com"
+
+    private val _devToolsMessage = MutableStateFlow<String?>(null)
+    val devToolsMessage: StateFlow<String?> = _devToolsMessage.asStateFlow()
+
+    private val _isDevToolsRunning = MutableStateFlow(false)
+    val isDevToolsRunning: StateFlow<Boolean> = _isDevToolsRunning.asStateFlow()
+
+    /** Puebla `exercise_catalog/` y luego `program_templates/` si están vacíos (el catálogo
+     * debe existir primero: los programas curados resuelven sus ejercicios por nombre contra
+     * él). Ambos `seedIfEmpty` son no-op si la colección ya tiene datos. */
+    fun seedCatalogAndPrograms() {
+        viewModelScope.launch {
+            _isDevToolsRunning.value = true
+            val catalogRepo = ExerciseCatalogRepository()
+            val templateRepo = ProgramTemplateRepository()
+            runCatching {
+                ExerciseCatalogSeeder.seedIfEmpty(catalogRepo).getOrThrow()
+                ProgramTemplateSeeder.seedIfEmpty(catalogRepo, templateRepo).getOrThrow()
+            }.onSuccess {
+                templateRepo.invalidateCache()
+                _devToolsMessage.value = "Catálogo y programas curados poblados (o ya estaban al día)."
+            }.onFailure {
+                _devToolsMessage.value = "Error al poblar: ${it.message}"
+            }
+            _isDevToolsRunning.value = false
+        }
+    }
+
+    /** Reemplaza las rutinas del usuario actual por las 5 del PDF vía `DataPopulator` — acción
+     * destructiva: borra rutinas y ejercicios propios existentes antes de insertar las demo. */
+    fun populateDemoRoutines() {
+        viewModelScope.launch {
+            _isDevToolsRunning.value = true
+            DataPopulator.populateInitialData(userId)
+                .onSuccess { _devToolsMessage.value = "Rutinas demo del PDF cargadas." }
+                .onFailure { _devToolsMessage.value = "Error al cargar rutinas demo: ${it.message}" }
+            _isDevToolsRunning.value = false
+        }
+    }
+
+    fun dismissDevToolsMessage() {
+        _devToolsMessage.value = null
+    }
+
+    // ── Generación de códigos de promo (maqueta de pago, roadmap "Fase C") ─────────
+    // Mismo gating que el resto de HERRAMIENTAS DE DESARROLLO (isDevUser) — reemplaza tener
+    // que crear cada código a mano en Firebase Console.
+    private val promoCodeRepo get() = getApplication<com.gcordero.gymtracker.GymTrackerApp>().promoCodeRepository
+
+    private val _promoCodes = MutableStateFlow<List<com.gcordero.gymtracker.domain.model.PromoCodeInfo>>(emptyList())
+    val promoCodes: StateFlow<List<com.gcordero.gymtracker.domain.model.PromoCodeInfo>> = _promoCodes.asStateFlow()
+
+    fun loadPromoCodes() {
+        viewModelScope.launch { _promoCodes.value = promoCodeRepo.listCodes() }
+    }
+
+    fun createPromoCode(code: String, durationDays: Long, maxRedemptions: Long) {
+        viewModelScope.launch {
+            _isDevToolsRunning.value = true
+            promoCodeRepo.createCode(code, durationDays, maxRedemptions)
+                .onSuccess {
+                    _devToolsMessage.value = "Código \"${code.trim().uppercase()}\" creado — $durationDays días, " +
+                        if (maxRedemptions > 0) "hasta $maxRedemptions usos." else "usos ilimitados."
+                    loadPromoCodes()
+                }
+                .onFailure { _devToolsMessage.value = it.message ?: "No se pudo crear el código." }
+            _isDevToolsRunning.value = false
+        }
+    }
+
+    fun togglePromoCodeActive(code: String, active: Boolean) {
+        viewModelScope.launch {
+            promoCodeRepo.setActive(code, active).onSuccess { loadPromoCodes() }
         }
     }
 

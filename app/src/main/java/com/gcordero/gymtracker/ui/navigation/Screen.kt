@@ -36,6 +36,9 @@ sealed class Screen(val route: String) {
     data object SessionDetail : Screen("session_detail/{sessionId}") {
         fun createRoute(sessionId: String) = "session_detail/$sessionId"
     }
+    // Roadmap §2 (Fase C): pantalla de paywall Pro. Sin gating real todavía — solo alcanzable
+    // manualmente hasta que exista la Fase D (cuota de IA), que es su gatillo real.
+    data object Paywall : Screen("paywall")
     data object Nutrition : Screen("nutrition") {
         /** [openAdd] = true abre directo la hoja de "Agregar comida" (usado por el widget). */
         fun createRoute(openAdd: Boolean = false): String =

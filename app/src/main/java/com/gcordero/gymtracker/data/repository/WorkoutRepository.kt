@@ -184,6 +184,30 @@ class WorkoutRepository(
     }
 
     /**
+     * Últimas [sessionLimit] sesiones donde el usuario registró series de este ejercicio (sin
+     * calentamiento), agrupables por `sessionId` — entrada del motor de progresión RIR (roadmap
+     * §6, [com.gcordero.gymtracker.domain.util.ProgressionEngine]). Mismo patrón
+     * whereEqualTo×2 + orderBy ya usado en [getPreviousSessionSets]/[getLastWeightsByRoutine],
+     * así que no requiere un índice compuesto nuevo. El límite es generoso en cantidad de *sets*
+     * (no de sesiones) porque Firestore no puede limitar por sesiones agrupadas directamente.
+     */
+    suspend fun getRecentSetsForExercise(userId: String, exerciseId: String, sessionLimit: Int = 6): List<SetRecord> {
+        val sets = setRecordsCollection
+            .whereEqualTo("userId", userId)
+            .whereEqualTo("exerciseId", exerciseId)
+            .orderBy("timestamp", Query.Direction.DESCENDING)
+            .limit(sessionLimit * 12L)
+            .get()
+            .await()
+            .documents
+            .mapNotNull { it.toObject(SetRecord::class.java) }
+            .filterNot { it.isWarmup }
+
+        val recentSessionIds = sets.map { it.sessionId }.distinct().take(sessionLimit).toSet()
+        return sets.filter { it.sessionId in recentSessionIds }
+    }
+
+    /**
      * Obtiene los sets de la sesión más reciente para una rutina dada.
      * Usado para prefill de pesos al iniciar una nueva sesión.
      * Retorna un mapa de exerciseId -> (peso de la última serie del ejercicio)

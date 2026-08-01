@@ -507,7 +507,9 @@ private fun StepNutritionDemo(
 
     val cameraLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicturePreview()
-    ) { bitmap -> bitmap?.let { demoExample = null; nutritionViewModel.scanFood(it) } }
+    // chargeQuota = false: la demo del onboarding no debe gastar uno de los análisis gratis del
+    // mes antes de que el usuario haya empezado a usar la app de verdad (roadmap §3/§4).
+    ) { bitmap -> bitmap?.let { demoExample = null; nutritionViewModel.scanFood(it, chargeQuota = false) } }
 
     val cameraPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()

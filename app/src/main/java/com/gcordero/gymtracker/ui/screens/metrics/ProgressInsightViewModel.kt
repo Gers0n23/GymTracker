@@ -5,9 +5,12 @@ import android.content.Context
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.gcordero.gymtracker.GymTrackerApp
 import com.gcordero.gymtracker.data.health.HealthConnectAvailability
 import com.gcordero.gymtracker.data.health.HealthConnectRepository
 import com.gcordero.gymtracker.data.health.PeriodHealthData
+import com.gcordero.gymtracker.data.repository.AiQuotaExceededException
+import com.gcordero.gymtracker.data.repository.AiUsageRepository
 import com.gcordero.gymtracker.data.repository.DashboardRepository
 import com.gcordero.gymtracker.data.repository.NutritionRepository
 import com.gcordero.gymtracker.domain.model.BodyMetric
@@ -17,6 +20,7 @@ import com.gcordero.gymtracker.domain.model.NutritionLog
 import com.gcordero.gymtracker.domain.model.ProgressInsight
 import com.gcordero.gymtracker.domain.model.SetRecord
 import com.gcordero.gymtracker.domain.model.WorkoutSession
+import com.gcordero.gymtracker.domain.util.isCurrentUserPro
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.ai.ai
@@ -52,7 +56,8 @@ sealed class InsightState {
     object Idle    : InsightState()
     object Loading : InsightState()
     data class Success(val insight: ProgressInsight) : InsightState()
-    data class Error(val message: String)            : InsightState()
+    /** [quotaInfo] no nulo: se agotó la cuota mensual de IA (roadmap §3) — la UI muestra el medidor lleno, no el mensaje en rojo. */
+    data class Error(val message: String, val quotaInfo: com.gcordero.gymtracker.data.repository.AiQuotaInfo? = null) : InsightState()
 
     /**
      * Aún no hay material suficiente para decir algo útil. No es un error: es una
@@ -69,6 +74,7 @@ class ProgressInsightViewModel(application: Application) : AndroidViewModel(appl
     private val nutritionRepo  = NutritionRepository()
     private val dashboardRepo  = DashboardRepository()
     private val healthRepo     = HealthConnectRepository(application)
+    private val aiUsageRepo    = AiUsageRepository()
     private val auth           = FirebaseAuth.getInstance()
     private val db             = FirebaseFirestore.getInstance()
     private val userId get()   = auth.currentUser?.uid ?: "test_user"
@@ -225,6 +231,9 @@ class ProgressInsightViewModel(application: Application) : AndroidViewModel(appl
                 )
 
                 // ── Call Gemini ───────────────────────────────────────────────
+                if (!getApplication<GymTrackerApp>().isCurrentUserPro(userId)) {
+                    aiUsageRepo.consumeQuota(userId).getOrThrow()
+                }
                 val response = analysisModel.generateContent(content { text(prompt) })
                 val raw      = response.text?.trim()
                     ?: throw Exception("Respuesta vacía del modelo.")
@@ -239,6 +248,8 @@ class ProgressInsightViewModel(application: Application) : AndroidViewModel(appl
                     e.message?.contains("No hay datos de peso") == true ||
                     e.message?.contains("No hay suficientes datos") == true ->
                         InsightState.NotEnoughData(NOT_ENOUGH_DATA_MESSAGE)
+                    e is AiQuotaExceededException ->
+                        InsightState.Error("Error al analizar. Intenta de nuevo.", quotaInfo = e.quotaInfo)
                     else -> InsightState.Error("Error al analizar. Intenta de nuevo.")
                 }
             }

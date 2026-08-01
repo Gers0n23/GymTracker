@@ -19,9 +19,11 @@ import com.gcordero.gymtracker.domain.model.ProgramMatcher
 import com.gcordero.gymtracker.domain.model.ProgramTemplate
 import com.gcordero.gymtracker.domain.model.Routine
 import com.gcordero.gymtracker.domain.model.TrainingGoal
+import com.gcordero.gymtracker.domain.model.TrainingLevel
 import com.gcordero.gymtracker.domain.model.WizardAnswers
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -248,6 +250,18 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 prefs.putStringSet("dietary_restrictions", s.dietaryRestrictions)
                 prefs.putBoolean("safety_exclusion", s.safetyExclusion)
                 prefs.apply()
+
+                // roadmap §6/rediseno-rutinas.md §4: el motor de progresión RIR y el gating de
+                // RIR en ActiveSession leen esto desde users/{uid} (no desde prefs locales, para
+                // que sea consistente entre dispositivos). merge() porque RegisterScreen ya creó
+                // el documento antes con name/email.
+                s.experienceMonths?.let { months ->
+                    runCatching {
+                        db.collection("users").document(userId)
+                            .set(mapOf("trainingLevel" to TrainingLevel.fromExperienceMonths(months).name), SetOptions.merge())
+                            .await()
+                    }
+                }
 
                 // "Solo llevar registro" (pantalla 1) preselecciona OnboardingPlan.NONE en la
                 // pantalla 7 (ver StepPlan) — este bloque no necesita un caso especial para eso.

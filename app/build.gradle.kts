@@ -41,6 +41,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -77,6 +78,9 @@ dependencies {
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.datastore.preferences)
+
+    // Billing / suscripciones Pro (roadmap §2, Fase C)
+    implementation(libs.revenuecat.purchases)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

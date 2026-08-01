@@ -51,7 +51,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gcordero.gymtracker.domain.model.MealType
 import com.gcordero.gymtracker.domain.model.NutritionLog
+import com.gcordero.gymtracker.ui.components.AiQuotaLimitContent
 import com.gcordero.gymtracker.ui.components.GradientHeroCard
+import com.gcordero.gymtracker.ui.components.QuotaLimitActions
 import com.gcordero.gymtracker.ui.screens.metrics.MacroSource
 import com.gcordero.gymtracker.ui.screens.metrics.ScannedMacros
 import com.gcordero.gymtracker.ui.screens.metrics.ScanState
@@ -125,6 +127,7 @@ private val MealType.tint: Color
 fun NutritionScreen(
     viewModel: NutritionViewModel = viewModel(),
     openAddOnStart: Boolean = false,
+    onOpenPaywall: () -> Unit = {},
     bottomBar: @Composable () -> Unit = {}
 ) {
     val context        = LocalContext.current
@@ -132,6 +135,7 @@ fun NutritionScreen(
     val goals          by viewModel.goals.collectAsState()
     val fiberGoal      by viewModel.fiberGoal.collectAsState()
     val scanState      by viewModel.scanState.collectAsState()
+    val aiQuotaRemaining by viewModel.aiQuotaRemaining.collectAsState()
     val pendingMeal    by viewModel.pendingMealType.collectAsState()
     val caloriesBurned by viewModel.caloriesBurnedToday.collectAsState()
     val weeklyCalories by viewModel.weeklyCalories.collectAsState()
@@ -273,6 +277,8 @@ fun NutritionScreen(
     if (showAddSheet) {
         AddMealBottomSheet(
             mealType = pendingMeal,
+            // Roadmap §3: "2 de 5 análisis gratis este mes" — null (Pro o sin cargar aún) no muestra nada.
+            quotaLabel = aiQuotaRemaining?.let { "Te queda${if (it == 1) "" else "n"} $it de ${com.gcordero.gymtracker.data.repository.AiUsageRepository.MONTHLY_FREE_LIMIT} análisis IA este mes" },
             onDismiss = { showAddSheet = false },
             onPhoto = { showAddSheet = false; showImageSourceSheet = true },
             onBarcode = {
@@ -319,51 +325,80 @@ fun NutritionScreen(
     }
 
     if (scanState is ScanState.Error) {
+        val quotaInfo = (scanState as ScanState.Error).quotaInfo
         var showRetryText by remember { mutableStateOf(false) }
         var retryInput    by remember { mutableStateOf("") }
 
-        AlertDialog(
-            onDismissRequest = { viewModel.dismissScan() },
-            containerColor = Modal,
-            icon = { Icon(Icons.Default.ErrorOutline, null, tint = Red) },
-            title = { Text("No se pudo analizar", color = Txt1, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text((scanState as ScanState.Error).message, color = Txt2, fontSize = 13.sp)
-                    OutlinedButton(
-                        onClick = { showRetryText = !showRetryText },
-                        modifier = Modifier.fillMaxWidth(),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Indigo.copy(alpha = 0.4f))
-                    ) { Text("Describir con texto", color = Indigo, fontSize = 13.sp) }
-                    AnimatedVisibility(visible = showRetryText) {
-                        OutlinedTextField(
-                            value = retryInput,
-                            onValueChange = { retryInput = it },
-                            label = { Text("Ej: 2 huevos revueltos con tostada") },
+        if (quotaInfo != null) {
+            // Momento "llegaste al límite de IA de este mes" (diseñado con product-design-expert
+            // tras feedback directo del usuario sobre la primera versión) — es un medidor lleno,
+            // no un error: sin icon/title del AlertDialog (fuerza centrado), todo alineado a la
+            // izquierda dentro del slot de texto, y los dos botones con el mismo peso visual
+            // viven juntos en confirmButton para que Material no los trate como rangos distintos.
+            AlertDialog(
+                onDismissRequest = { viewModel.dismissScan() },
+                containerColor = Modal,
+                shape = RoundedCornerShape(24.dp),
+                text = {
+                    AiQuotaLimitContent(
+                        used = quotaInfo.used,
+                        limit = quotaInfo.limit,
+                        resetDateLabel = quotaInfo.resetDateLabel
+                    )
+                },
+                confirmButton = {
+                    QuotaLimitActions(
+                        primaryLabel = "Ser Pro",
+                        onPrimary = { viewModel.dismissScan(); onOpenPaywall() },
+                        secondaryLabel = "Ahora no",
+                        onSecondary = { viewModel.dismissScan() }
+                    )
+                }
+            )
+        } else {
+            AlertDialog(
+                onDismissRequest = { viewModel.dismissScan() },
+                containerColor = Modal,
+                icon = { Icon(Icons.Default.ErrorOutline, null, tint = Red) },
+                title = { Text("No se pudo analizar", color = Txt1, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text((scanState as ScanState.Error).message, color = Txt2, fontSize = 13.sp)
+                        OutlinedButton(
+                            onClick = { showRetryText = !showRetryText },
                             modifier = Modifier.fillMaxWidth(),
-                            colors = fieldColors()
-                        )
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Indigo.copy(alpha = 0.4f))
+                        ) { Text("Describir con texto", color = Indigo, fontSize = 13.sp) }
+                        AnimatedVisibility(visible = showRetryText) {
+                            OutlinedTextField(
+                                value = retryInput,
+                                onValueChange = { retryInput = it },
+                                label = { Text("Ej: 2 huevos revueltos con tostada") },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = fieldColors()
+                            )
+                        }
                     }
+                },
+                confirmButton = {
+                    if (showRetryText) {
+                        Button(
+                            onClick = { if (retryInput.isNotBlank()) viewModel.analyzeText(retryInput) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Indigo),
+                            enabled = retryInput.isNotBlank()
+                        ) { Text("Analizar", color = Color.White) }
+                    } else {
+                        Button(
+                            onClick = { viewModel.dismissScan() },
+                            colors = ButtonDefaults.buttonColors(containerColor = Indigo)
+                        ) { Text("OK", color = Color.White) }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { viewModel.dismissScan() }) { Text("Cancelar", color = Txt2) }
                 }
-            },
-            confirmButton = {
-                if (showRetryText) {
-                    Button(
-                        onClick = { if (retryInput.isNotBlank()) viewModel.analyzeText(retryInput) },
-                        colors = ButtonDefaults.buttonColors(containerColor = Indigo),
-                        enabled = retryInput.isNotBlank()
-                    ) { Text("Analizar", color = Color.White) }
-                } else {
-                    Button(
-                        onClick = { viewModel.dismissScan() },
-                        colors = ButtonDefaults.buttonColors(containerColor = Indigo)
-                    ) { Text("OK", color = Color.White) }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.dismissScan() }) { Text("Cancelar", color = Txt2) }
-            }
-        )
+            )
+        }
     }
 
     logToEdit?.let { log ->
@@ -927,6 +962,7 @@ private fun AnalyzingDialog() {
 @Composable
 private fun AddMealBottomSheet(
     mealType: MealType,
+    quotaLabel: String? = null,
     onDismiss: () -> Unit,
     onPhoto: () -> Unit,
     onBarcode: () -> Unit,
@@ -942,6 +978,10 @@ private fun AddMealBottomSheet(
                 Text("Agregar a ${mealType.label}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Txt1)
             }
             Text("Elige cómo registrar tu comida:", fontSize = 12.sp, color = Txt2)
+            // El código de barras (Open Food Facts) no gasta cuota de IA — solo foto/texto la usan.
+            if (quotaLabel != null) {
+                Text(quotaLabel, fontSize = 11.sp, color = Txt3)
+            }
             Spacer(Modifier.height(4.dp))
             AddMethodRow(Icons.Default.CameraAlt, "Foto del plato", "Macros estimadas en segundos, siempre editables", true, onPhoto)
             AddMethodRow(Icons.Default.QrCodeScanner, "Código de barras", "Datos exactos de productos envasados", false, onBarcode)

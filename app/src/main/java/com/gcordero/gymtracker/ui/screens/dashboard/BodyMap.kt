@@ -1,24 +1,75 @@
 package com.gcordero.gymtracker.ui.screens.dashboard
 
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
+import com.gcordero.gymtracker.R
 
 // Muscle polygon coordinates below are sourced from react-body-highlighter
 // (c) 2020 GV79, MIT License — https://github.com/giavinh79/react-body-highlighter
 // Retain this notice per the license's terms if this data is copied elsewhere.
 
 private data class BodyPolygon(val muscleId: String?, val points: List<Offset>)
-private data class BodyFigure(val viewWidth: Float, val viewHeight: Float, val polygons: List<BodyPolygon>)
+
+/**
+ * [vx0]/[vy0]/[vx1]/[vy1] son la caja que ocupan TODOS los polígonos (incluidos los filler)
+ * dentro del viewBox; [vyEntrepierna]/[vyRodilla] son las referencias de muslo (de quads en el
+ * frontal, hamstrings en el dorsal). Son las mismas cuatro referencias que usa
+ * `herramientas/mascara_inpaint.py` para proyectar sobre el render — se recalculan aquí en vez
+ * de duplicarlas a mano para que un cambio de polígono no desalinee la ilustración.
+ */
+private class BodyFigure(val viewWidth: Float, val viewHeight: Float, val polygons: List<BodyPolygon>) {
+    val vx0: Float
+    val vy0: Float
+    val vx1: Float
+    val vy1: Float
+    val vyEntrepierna: Float
+    val vyRodilla: Float
+
+    init {
+        var minX = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE
+        var minY = Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
+        for (poly in polygons) for (p in poly.points) {
+            if (p.x < minX) minX = p.x
+            if (p.x > maxX) maxX = p.x
+            if (p.y < minY) minY = p.y
+            if (p.y > maxY) maxY = p.y
+        }
+        vx0 = minX; vy0 = minY; vx1 = maxX; vy1 = maxY
+
+        val muslo = polygons.filter { it.muscleId == "quads" || it.muscleId == "hamstrings" }
+            .flatMap { it.points }.map { it.y }
+        if (muslo.isEmpty()) {
+            vyEntrepierna = vy0 + 0.47f * (vy1 - vy0)
+            vyRodilla = vy0 + 0.73f * (vy1 - vy0)
+        } else {
+            vyEntrepierna = muslo.min()
+            vyRodilla = muslo.max()
+        }
+    }
+}
 
 private fun points(raw: String): List<Offset> =
     raw.trim().split(Regex("\\s+")).map { it.toFloat() }.chunked(2).map { Offset(it[0], it[1]) }
@@ -132,6 +183,97 @@ private val backBodyFigure = BodyFigure(
     )
 )
 
+// ── Anclas ilustradas de fondo (assets/anclas/, ver README.md) ────────────────────────────
+//
+// Los cuatro cuerpos están calibrados en `assets/anclas/calibracion.json` (fuente de verdad
+// para las herramientas Python). Estos valores son la MISMA calibración, portada a Kotlin
+// para proyectar los polígonos de arriba sobre la ilustración en tiempo de composición — no se
+// recorta la imagen matemáticamente, se transforma cada punto del polígono al espacio de
+// píxeles de la imagen con el mismo mapeo lineal por tramos que usa `mascara_inpaint.py`.
+// Si se recalibra el JSON, hay que replicar el cambio aquí a mano.
+
+private data class MuscleOverride(val escalaX: Float? = null, val separacion: Float? = null)
+
+private data class BodyCalibration(
+    @DrawableRes val drawableRes: Int,
+    val imgWidth: Float,
+    val imgHeight: Float,
+    val eje: Float,
+    val cabeza: Float,
+    val entrepierna: Float,
+    val rodilla: Float,
+    val pies: Float,
+    val escalaX: Float = 1f,
+    val separacion: Float = 1f,
+    val porMusculo: Map<String, MuscleOverride> = emptyMap()
+)
+
+// Las cuatro anclas se generaron a 864x1152; calibracion.json está anotado en ese mismo
+// espacio de píxeles, así que se usa aquí tal cual — el .webp final puede pesar menos y estar
+// reescalado (810x1080), pero conserva exactamente la misma proporción 3:4, así que la
+// relación entre estos números y el render sigue siendo válida.
+private val CALIB_MASCULINO_FRONTAL = BodyCalibration(
+    drawableRes = R.drawable.cuerpo_masculino_frontal,
+    imgWidth = 864f, imgHeight = 1152f,
+    eje = 432f, cabeza = 32f, entrepierna = 595f, rodilla = 810f, pies = 1130f,
+    escalaX = 1.20f, separacion = 1.0f
+)
+private val CALIB_MASCULINO_DORSAL = BodyCalibration(
+    drawableRes = R.drawable.cuerpo_masculino_dorsal,
+    imgWidth = 864f, imgHeight = 1152f,
+    eje = 432f, cabeza = 25f, entrepierna = 610f, rodilla = 810f, pies = 1120f,
+    escalaX = 1.20f, separacion = 1.0f
+)
+private val CALIB_FEMENINO_FRONTAL = BodyCalibration(
+    drawableRes = R.drawable.cuerpo_femenino_frontal,
+    imgWidth = 864f, imgHeight = 1152f,
+    eje = 432f, cabeza = 42f, entrepierna = 578f, rodilla = 775f, pies = 1085f,
+    escalaX = 1.05f, separacion = 1.0f
+)
+private val CALIB_FEMENINO_DORSAL = BodyCalibration(
+    drawableRes = R.drawable.cuerpo_femenino_dorsal,
+    imgWidth = 864f, imgHeight = 1152f,
+    eje = 432f, cabeza = 35f, entrepierna = 585f, rodilla = 790f, pies = 1075f,
+    escalaX = 1.35f, separacion = 0.72f,
+    porMusculo = mapOf(
+        "back" to MuscleOverride(escalaX = 1.00f, separacion = 1.0f),
+        "shoulders" to MuscleOverride(escalaX = 1.00f, separacion = 1.0f),
+        "triceps" to MuscleOverride(escalaX = 1.00f, separacion = 1.0f)
+    )
+)
+
+/** Interpolación lineal por tramos entre 4 puntos, igual a `np.interp` (clampa en los bordes). */
+private fun interpPiecewise(y: Float, xs: FloatArray, ys: FloatArray): Float {
+    if (y <= xs[0]) return ys[0]
+    if (y >= xs[xs.lastIndex]) return ys[ys.lastIndex]
+    for (i in 0 until xs.size - 1) {
+        if (y <= xs[i + 1]) {
+            val t = (y - xs[i]) / (xs[i + 1] - xs[i])
+            return ys[i] + t * (ys[i + 1] - ys[i])
+        }
+    }
+    return ys[ys.lastIndex]
+}
+
+/** Proyecta un polígono del viewBox 100x[fig.viewHeight] al espacio de píxeles de la imagen. */
+private fun projectPolygonToImage(polygon: BodyPolygon, fig: BodyFigure, calib: BodyCalibration): List<Offset> {
+    val xsMapa = floatArrayOf(fig.vy0, fig.vyEntrepierna, fig.vyRodilla, fig.vy1)
+    val ysImg = floatArrayOf(calib.cabeza, calib.entrepierna, calib.rodilla, calib.pies)
+
+    val override = polygon.muscleId?.let { calib.porMusculo[it] }
+    val escalaX = override?.escalaX ?: calib.escalaX
+    val separacion = override?.separacion ?: calib.separacion
+
+    val k = ((calib.rodilla - calib.entrepierna) / (fig.vyRodilla - fig.vyEntrepierna)) * escalaX
+    val cxMapa = (fig.vx0 + fig.vx1) / 2f
+    val cxPol = polygon.points.sumOf { it.x.toDouble() }.toFloat() / polygon.points.size
+    val cxImg = calib.eje + (cxPol - cxMapa) * k * separacion
+
+    return polygon.points.map { p ->
+        Offset(cxImg + (p.x - cxPol) * k, interpPiecewise(p.y, xsMapa, ysImg))
+    }
+}
+
 private fun pointInPolygon(point: Offset, polygon: List<Offset>): Boolean {
     var inside = false
     var j = polygon.size - 1
@@ -179,49 +321,115 @@ private fun polygonBrush(pxPoints: List<Offset>, hi: Color, lo: Color): Brush {
     )
 }
 
+// Con la ilustración detrás, un relleno opaco taparía el arte por completo — el brillo pasa a
+// ser un lavado translúcido que dibuja el calor por encima, no una silueta plana. "Sin dato"
+// casi no se nota (para que se lea como "aún no hay info", no como una región apagada más),
+// y TODAY usa el mismo rango pero modulado por el pulso de arriba.
+private const val WASH_SIN_DATO = 0.12f
+private const val WASH_ESTADO = 0.58f
+
 @Composable
 private fun BodyFigureCanvas(
     figure: BodyFigure,
     heightDp: Dp,
     muscleGroups: Map<String, MuscleGroup>,
-    onMuscleSelected: (MuscleGroup) -> Unit
+    onMuscleSelected: (MuscleGroup) -> Unit,
+    calibracion: BodyCalibration
 ) {
-    val widthDp = heightDp * (figure.viewWidth / figure.viewHeight)
-    Canvas(
-        modifier = Modifier
-            .height(heightDp)
-            .width(widthDp)
-            .pointerInput(figure) {
-                detectTapGestures { tap ->
-                    val scale = size.height / figure.viewHeight
-                    val local = Offset(tap.x / scale, tap.y / scale)
-                    val hitId = figure.polygons.firstOrNull {
-                        it.muscleId != null && pointInPolygon(local, it.points)
-                    }?.muscleId
-                    hitId?.let { muscleGroups[it]?.let(onMuscleSelected) }
+    // La caja del composable sigue la proporción real de la ilustración (3:4), no la del
+    // viewBox del SVG original (más angosto): si no, el cuerpo se estira al llenar el marco.
+    val widthDp = heightDp * (calibracion.imgWidth / calibracion.imgHeight)
+
+    // El grupo entrenado hoy (TODAY) respira: un pulso sutil de intensidad, no de tamaño,
+    // para no desalinear el polígono con el punto de tap. READY/RECOVERING/FATIGUED se
+    // quedan estáticos como antes — el pulso es la señal de "esto es lo que trabajaste hoy".
+    val todayTransition = rememberInfiniteTransition(label = "todayMusclePulse")
+    val todayPulse by todayTransition.animateFloat(
+        initialValue = 0.72f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "todayPulseAlpha"
+    )
+
+    // Los polígonos ya proyectados al espacio de píxeles de la imagen (no cambian entre
+    // recomposiciones si la calibración es la misma), listos para reusarse en el tap y el draw.
+    val projected = remember(figure, calibracion) {
+        figure.polygons.map { it to projectPolygonToImage(it, figure, calibracion) }
+    }
+
+    Box(modifier = Modifier.height(heightDp).width(widthDp)) {
+        Image(
+            painter = painterResource(calibracion.drawableRes),
+            contentDescription = null,
+            modifier = Modifier.matchParentSize(),
+            contentScale = ContentScale.FillBounds
+        )
+        Canvas(
+            modifier = Modifier
+                .matchParentSize()
+                .pointerInput(figure, calibracion) {
+                    detectTapGestures { tap ->
+                        val scale = size.height / calibracion.imgHeight
+                        val local = Offset(tap.x / scale, tap.y / scale)
+                        val hitId = projected.firstOrNull { (polygon, pts) ->
+                            polygon.muscleId != null && pointInPolygon(local, pts)
+                        }?.first?.muscleId
+                        hitId?.let { muscleGroups[it]?.let(onMuscleSelected) }
+                    }
                 }
+        ) {
+            val scale = size.height / calibracion.imgHeight
+            projected.forEach { (polygon, imgPoints) ->
+                // Las regiones sin músculo (cabeza, antebrazos, huecos de encuadre…) no se
+                // pintan: es exactamente lo que deja ver la ilustración detrás sin taparla.
+                val muscleId = polygon.muscleId ?: return@forEach
+                val status = muscleGroups[muscleId]?.status
+                val pxPoints = imgPoints.map { Offset(it.x * scale, it.y * scale) }
+                val (hi, lo) = gradientColors(status)
+                val path = Path().apply {
+                    moveTo(pxPoints[0].x, pxPoints[0].y)
+                    for (i in 1 until pxPoints.size) lineTo(pxPoints[i].x, pxPoints[i].y)
+                    close()
+                }
+                val alpha = when (status) {
+                    MuscleStatus.TODAY -> WASH_ESTADO * todayPulse
+                    null -> WASH_SIN_DATO
+                    else -> WASH_ESTADO
+                }
+                drawPath(path, brush = polygonBrush(pxPoints, hi, lo), alpha = alpha)
             }
-    ) {
-        val scale = size.height / figure.viewHeight
-        figure.polygons.forEach { polygon ->
-            val pxPoints = polygon.points.map { Offset(it.x * scale, it.y * scale) }
-            val (hi, lo) = gradientColors(polygon.muscleId?.let { muscleGroups[it]?.status })
-            val path = Path().apply {
-                moveTo(pxPoints[0].x, pxPoints[0].y)
-                for (i in 1 until pxPoints.size) lineTo(pxPoints[i].x, pxPoints[i].y)
-                close()
-            }
-            drawPath(path, brush = polygonBrush(pxPoints, hi, lo))
         }
     }
 }
 
 @Composable
-fun FrontBodyFigure(heightDp: Dp, muscleGroups: Map<String, MuscleGroup>, onMuscleSelected: (MuscleGroup) -> Unit) {
-    BodyFigureCanvas(frontBodyFigure, heightDp, muscleGroups, onMuscleSelected)
+fun FrontBodyFigure(
+    heightDp: Dp,
+    muscleGroups: Map<String, MuscleGroup>,
+    onMuscleSelected: (MuscleGroup) -> Unit,
+    isMale: Boolean = true
+) {
+    BodyFigureCanvas(
+        figure = frontBodyFigure,
+        heightDp = heightDp,
+        muscleGroups = muscleGroups,
+        onMuscleSelected = onMuscleSelected,
+        calibracion = if (isMale) CALIB_MASCULINO_FRONTAL else CALIB_FEMENINO_FRONTAL
+    )
 }
 
 @Composable
-fun BackBodyFigure(heightDp: Dp, muscleGroups: Map<String, MuscleGroup>, onMuscleSelected: (MuscleGroup) -> Unit) {
-    BodyFigureCanvas(backBodyFigure, heightDp, muscleGroups, onMuscleSelected)
+fun BackBodyFigure(
+    heightDp: Dp,
+    muscleGroups: Map<String, MuscleGroup>,
+    onMuscleSelected: (MuscleGroup) -> Unit,
+    isMale: Boolean = true
+) {
+    BodyFigureCanvas(
+        figure = backBodyFigure,
+        heightDp = heightDp,
+        muscleGroups = muscleGroups,
+        onMuscleSelected = onMuscleSelected,
+        calibracion = if (isMale) CALIB_MASCULINO_DORSAL else CALIB_FEMENINO_DORSAL
+    )
 }

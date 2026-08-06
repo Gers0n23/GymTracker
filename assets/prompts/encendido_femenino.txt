@@ -1,0 +1,10 @@
+Anatomical illustration of a dark sculpted mannequin. Illuminate only the masked region, where the {MUSCULO} glows from within, with a soft bloom around it. {FIBRAS}. The palette is turquoise: deep teal at the outer edge rising to bright aqua at the hottest core, fully saturated turquoise at its brightest. Every other part of the mannequin keeps its plain dark charcoal surface.
+
+---
+{MUSCULO}: nombre anatomico en ingles, ej. "quadriceps femoris muscle group".
+{FIBRAS}: la frase que corresponda en direccion_fibras.md. NO se omite: sin ella el modelo
+se inventa la direccion y puede quedar anatomicamente al reves.
+
+Registro clinico obligatorio en este cuerpo: el filtro de contenido de OpenAI rechaza el
+cuerpo femenino con vocabulario que si pasa en el masculino ("thighs", "hips") y con nombres
+de color cercanos al tono de piel ("coral peach", "rose red", "orchid").

@@ -1,0 +1,6 @@
+Relight this anatomical figure so the heat sits only in the masked area: the {MUSCULO} glow from within, keeping exactly this image's own ember palette, contrast and glow texture — deep saturated orange with warm amber cores. {FIBRAS}. Every other part of the figure — the joints, the limbs outside the mask and the whole torso — is plain dark charcoal, unlit.
+
+---
+{MUSCULO}: nombre anatomico en ingles, ej. "quadriceps of both thighs".
+{FIBRAS}: la frase que corresponda en direccion_fibras.md. NO se omite: sin ella el modelo
+se inventa la direccion y puede quedar anatomicamente al reves.

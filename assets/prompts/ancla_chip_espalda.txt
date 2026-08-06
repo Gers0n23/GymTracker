@@ -1,0 +1,27 @@
+Using the attached reference image as the absolute authority on style, material, lighting and colour, create a new illustration in the SAME "LUMINOUS ANATOMY" style. Inherit the exact body material, the exact glow treatment and the exact background from the reference.
+
+PURPOSE OF THIS IMAGE
+This is the reference for small square thumbnails that represent a muscle group in a list. It will be displayed very small — around 96 pixels wide on a phone. Everything about it must therefore be simplified and bold: it has to read instantly at thumbnail size. This is the hardest constraint and it outranks detail.
+
+SUBJECT
+A cropped BACK view of the torso of the same androgynous, featureless anatomical figure from the reference — from the base of the neck down to just below the waist, including the upper arms only to the shoulder. No head, no forearms, no legs. Centred and symmetrical, filling the square frame generously with a small margin.
+
+Same rules as the reference: NO face, NO hair, NO clothing, NO skin texture. Smooth sculpted mannequin in dark translucent smoked-glass graphite (#1C2028 to #2A2F3A) with a thin cool rim light (#3A4250) on the silhouette edges.
+
+WHICH MUSCLES GLOW
+The BACK muscles — the latissimus dorsi spreading in its wide fan across both sides of the back, and the trapezius across the upper back — glow at FULL intensity: near-white warm core (#FFF3DE) falling off through amber (#FDBA4A) to orange (#F97316) to deep ember (#C2410C) dissolving softly into the graphite, with real bloom. The glow follows the real anatomical shape and fibre direction of these muscles.
+
+Nothing else glows: the shoulders, the arms, the lower back and the waist stay cold, inert graphite.
+
+SIMPLIFICATION FOR SMALL SIZE
+Compared to a full-size illustration, deliberately reduce fine anatomical detail and increase the boldness of the glowing shape. The lit region should read as one strong, confident, recognisable form — the unmistakable V-fan of the back — rather than many small separate highlights. Fine striations that would turn to mush at 96 pixels must be left out. Slightly stronger contrast between the lit muscle and the dark body than in the full-size reference, so the shape survives being shrunk.
+
+BACKGROUND
+Identical to the reference: a nearly black #0D0D0D void, flat and clean, with a very soft warm radial halo behind the glowing back. No floor, no shadow, no horizon, no grid, no particles, no environment, no props.
+
+HARD RULES
+- NO text, NO numbers, NO labels, NO arrows, NO logos, NO watermarks.
+- NO flayed muscle, NO exposed red muscle fibre, NO medical-textbook dissection look.
+- NOT photorealistic skin, NOT cartoon, NOT comic book.
+- Only two colour families: cold blue-grey inert body, warm amber-orange lit muscle. No greens, no purples, no cyan, no pure red.
+- Perfectly square composition, subject centred.

@@ -43,6 +43,7 @@ import com.gcordero.gymtracker.ui.theme.TextSecondary
 import com.google.firebase.auth.FirebaseAuth
 
 import com.gcordero.gymtracker.GymTrackerApp
+import com.gcordero.gymtracker.domain.model.MealType
 import com.gcordero.gymtracker.domain.model.WorkoutSession
 import com.gcordero.gymtracker.ui.components.AppBottomBar
 import com.gcordero.gymtracker.ui.components.AppTab
@@ -64,6 +65,7 @@ import com.gcordero.gymtracker.ui.screens.progress.CorrelationDashboardScreen
 import com.gcordero.gymtracker.ui.screens.history.WorkoutHistoryScreen
 import com.gcordero.gymtracker.ui.screens.history.SessionDetailScreen
 import com.gcordero.gymtracker.ui.screens.onboarding.OnboardingScreen
+import com.gcordero.gymtracker.ui.screens.nutrition.NutritionDayScreen
 import com.gcordero.gymtracker.ui.screens.nutrition.NutritionScreen
 import com.gcordero.gymtracker.ui.screens.splash.SplashScreen
 
@@ -354,6 +356,13 @@ fun NavGraph(
                     if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                         navController.navigate(Screen.Paywall.route)
                     }
+                },
+                // Herramienta de desarrollo (Perfil → Config, solo isDevUser): reabre el onboarding
+                // apilado sobre Perfil, así Atrás en el primer paso vuelve acá sin tocar el perfil.
+                onOpenOnboarding = {
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.Onboarding.route)
+                    }
                 }
             )
         }
@@ -377,7 +386,28 @@ fun NavGraph(
                         navController.navigate(Screen.Paywall.route)
                     }
                 },
+                onOpenDay = { meal ->
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.NutritionDay.createRoute(meal?.name))
+                    }
+                },
                 bottomBar = { AppBottomBar(navController = navController, current = AppTab.NUTRITION) }
+            )
+        }
+        composable(
+            route     = Screen.NutritionDay.route,
+            arguments = listOf(navArgument("meal") { type = NavType.StringType; defaultValue = "" })
+        ) { backStackEntry ->
+            val mealArg = backStackEntry.arguments?.getString("meal")
+            NutritionDayScreen(
+                initialMeal = mealArg?.takeIf { it.isNotBlank() }
+                    ?.let { runCatching { MealType.valueOf(it) }.getOrNull() },
+                onBack = { navController.popBackStack() },
+                onOpenPaywall = {
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.Paywall.route)
+                    }
+                }
             )
         }
 

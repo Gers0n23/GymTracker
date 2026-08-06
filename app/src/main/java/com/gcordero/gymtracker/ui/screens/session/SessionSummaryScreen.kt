@@ -114,68 +114,114 @@ fun SessionSummaryScreen(
         ) {
             if (!showResults) {
                 item {
+                    // El hero llevaba un icono, "¡Buen Trabajo!" y CERO datos: el premio estaba en
+                    // una card gris más abajo, y los PR y la racha no se mostraban en ninguna parte
+                    // (la racha se cargaba en el ViewModel solo para la tarjeta compartible). Es el
+                    // último frame de la sesión y determina si el usuario vuelve.
+                    val prs = remember(sets) { sets.filter { it.isPersonalBest } }
+                    val effectiveSets = remember(sets) { sets.count { it.hasRealWork && !it.isWarmup } }
+                    val durationMinutes = remember(session) {
+                        session.endTime?.let {
+                            ((it.toDate().time - session.startTime.toDate().time) / 60000L).toInt()
+                        } ?: 0
+                    }
+
                     GradientHeroCard(modifier = Modifier.fillMaxWidth()) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                            Icon(
-                                Icons.Outlined.EmojiEvents,
-                                contentDescription = null,
-                                tint = AmberAccent,
-                                modifier = Modifier.size(34.dp)
-                            )
-                            Spacer(Modifier.height(8.dp))
                             Text(
-                                text = "¡Buen Trabajo!",
+                                text = session.routineName.ifEmpty { "Entrenamiento" }.uppercase(),
                                 fontFamily = SpaceGrotesk,
-                                fontSize = 24.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = Color.White,
+                                letterSpacing = 1.sp,
+                                textAlign = TextAlign.Center
                             )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = "Has completado tu sesión de hoy.",
-                                fontSize = 13.sp,
-                                color = TextSecondary
-                            )
+                            Spacer(Modifier.height(16.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                HeroStat("$durationMinutes", "MIN")
+                                HeroStat("$effectiveSets", "SERIES")
+                                HeroStat("${session.totalWeightLifted.toInt()}", "KG")
+                            }
+
+                            if (prs.isNotEmpty()) {
+                                Spacer(Modifier.height(16.dp))
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(AmberAccent.copy(alpha = 0.15f))
+                                        .border(1.dp, AmberAccent.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.EmojiEvents,
+                                            contentDescription = null,
+                                            tint = AmberAccent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            "${prs.size} récord${if (prs.size == 1) "" else "s"} personal${if (prs.size == 1) "" else "es"}",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = AmberAccent
+                                        )
+                                    }
+                                    prs.take(3).forEach { pr ->
+                                        Text(
+                                            "${pr.exerciseName} · ${pr.weight.toInt()} kg × ${pr.reps}",
+                                            fontSize = 12.sp,
+                                            color = TextPrimary
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (streak > 0) {
+                                Spacer(Modifier.height(12.dp))
+                                Text(
+                                    "🔥 $streak ${if (streak == 1) "semana" else "semanas"} seguidas",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary
+                                )
+                            }
                         }
                     }
                 }
 
-                item {
-                    GlassCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        containerColor = Surface
-                    ) {
-                        Row(
+                // Volumen y duración ya están en el hero; aquí solo queda el gasto estimado.
+                if (session.caloriesBurned > 0) {
+                    item {
+                        GlassCard(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly
+                            containerColor = Surface
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("VOLUMEN TOTAL", fontSize = 11.sp, color = TextSecondary)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                // "~" a propósito: el MET de 5.0 para pesas es una aproximación
+                                // gruesa y presentarla como medición es el riesgo de credibilidad
+                                // que el roadmap §9 veta.
+                                Text("GASTO ESTIMADO", fontSize = 11.sp, color = TextSecondary)
+                                Spacer(Modifier.width(12.dp))
                                 Text(
-                                    "${session.totalWeightLifted.toInt()} kg",
+                                    "~${session.caloriesBurned} kcal",
                                     fontFamily = SpaceGrotesk,
-                                    fontSize = 30.sp,
+                                    fontSize = 24.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Primary
+                                    color = AmberAccent
                                 )
-                            }
-                            if (session.caloriesBurned > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .height(56.dp)
-                                        .width(1.dp)
-                                        .background(GlassBorder)
-                                )
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("CALORÍAS", fontSize = 11.sp, color = TextSecondary)
-                                    Text(
-                                        "${session.caloriesBurned} kcal",
-                                        fontFamily = SpaceGrotesk,
-                                        fontSize = 30.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = AmberAccent
-                                    )
-                                }
                             }
                         }
                     }
@@ -295,7 +341,26 @@ fun SessionSummaryScreen(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text("Serie ${set.setNumber}", fontSize = 12.sp, color = TextSecondary)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            if (set.isWarmup) "Calentamiento" else "Serie ${set.setNumber}",
+                                            fontSize = 12.sp,
+                                            color = TextSecondary
+                                        )
+                                        // `isPersonalBest` se calculaba correctamente al guardar
+                                        // pero no se marcaba en ninguna parte de esta pantalla.
+                                        if (set.isPersonalBest) {
+                                            Icon(
+                                                Icons.Outlined.EmojiEvents,
+                                                contentDescription = "Récord personal",
+                                                tint = AmberAccent,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                    }
                                     when {
                                         // CARDIO: velocidad + inclinación + distancia
                                         set.speedKmh != null -> {
@@ -419,6 +484,21 @@ private fun formatDuration(seconds: Int): String {
         h > 0  -> "${h}h ${m}m"
         m > 0  -> "${m}m ${s}s"
         else   -> "${s}s"
+    }
+}
+
+/** Número grande + etiqueta, para los tres datos del hero de cierre. */
+@Composable
+private fun HeroStat(value: String, label: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            value,
+            fontFamily = SpaceGrotesk,
+            fontSize = 26.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = Color.White
+        )
+        Text(label, fontSize = 10.sp, color = TextSecondary, letterSpacing = 1.sp)
     }
 }
 

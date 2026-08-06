@@ -85,6 +85,17 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
     private val _weeklyCalories = MutableStateFlow(List(7) { 0 })
     val weeklyCalories: StateFlow<List<Int>> = _weeklyCalories.asStateFlow()
 
+    // Promedios de macros de los últimos 7 días. Salen de la MISMA consulta que ya
+    // alimentaba el gráfico — antes se traían todos los logs y se descartaban los
+    // macros al sumar solo calorías, así que la tendencia semanal no cuesta nada extra.
+    private val _weeklySummary = MutableStateFlow(WeeklyMacroAverages())
+    val weeklySummary: StateFlow<WeeklyMacroAverages> = _weeklySummary.asStateFlow()
+
+    // Avisos descartados hoy (ids de regla). Se persisten por fecha para que un "×" no
+    // se deshaga al cambiar de pestaña ni al reabrir la app.
+    private val _dismissedInsights = MutableStateFlow<Set<String>>(emptySet())
+    val dismissedInsights: StateFlow<Set<String>> = _dismissedInsights.asStateFlow()
+
     companion object {
         private const val TAG = "NutritionViewModel"
 
@@ -153,7 +164,8 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
         loadLogs()
         recalcGoals()
         loadCaloriesBurned()
-        loadWeeklyCalories()
+        loadWeeklySummary()
+        loadDismissedInsights()
         refreshAiQuota()
         // Pre-warm both models to avoid cold start on first use
         viewModelScope.launch { runCatching { textModel } }
@@ -181,8 +193,14 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    /** Suma las calorías registradas cada uno de los últimos 7 días (hoy incluido). */
-    private fun loadWeeklyCalories() {
+    /**
+     * Una sola consulta de 7 días alimenta el gráfico de calorías Y los promedios de macros
+     * de la tendencia semanal.
+     *
+     * Solo cuentan como "día válido" los días con ≥2 registros: un día con un único log no
+     * representa lo que la persona comió, y promediarlo ensuciaría el patrón.
+     */
+    private fun loadWeeklySummary() {
         viewModelScope.launch {
             runCatching {
                 val today = java.util.Calendar.getInstance()
@@ -191,13 +209,68 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
                     c.add(java.util.Calendar.DAY_OF_YEAR, -daysAgo)
                     dateFormatter.format(c.time)
                 }
-                val logsInRange = repo.getLogsForPeriod(userId, keys.first(), keys.last())
-                val caloriesByDate = logsInRange
+                val logsByDate = repo.getLogsForPeriod(userId, keys.first(), keys.last())
                     .groupBy { it.dateKey }
-                    .mapValues { (_, logsOfDay) -> logsOfDay.sumOf { it.calories } }
-                keys.map { caloriesByDate[it] ?: 0 }
-            }.onSuccess { _weeklyCalories.value = it }
+
+                val calories = keys.map { key -> logsByDate[key]?.sumOf { it.calories } ?: 0 }
+
+                val validDays = logsByDate.values.filter { it.size >= 2 }
+                val summary = if (validDays.isEmpty()) {
+                    WeeklyMacroAverages()
+                } else {
+                    val n = validDays.size
+                    WeeklyMacroAverages(
+                        validDays  = n,
+                        avgCalories = validDays.sumOf { day -> day.sumOf { it.calories } } / n,
+                        avgProtein  = validDays.sumOf { day -> day.sumOf { it.proteinG } } / n,
+                        avgCarbs    = validDays.sumOf { day -> day.sumOf { it.carbsG } } / n,
+                        avgFat      = validDays.sumOf { day -> day.sumOf { it.fatG } } / n,
+                        avgFiber    = validDays.sumOf { day -> day.sumOf { it.fiberG } } / n
+                    )
+                }
+                calories to summary
+            }.onSuccess { (calories, summary) ->
+                _weeklyCalories.value = calories
+                _weeklySummary.value = summary
+            }
         }
+    }
+
+    // ── Descarte de avisos ─────────────────────────────────────────────────────
+
+    private val coachPrefs get() = getApplication<Application>()
+        .getSharedPreferences("nutrition_coach_$userId", Context.MODE_PRIVATE)
+
+    private fun dismissKey() = "dismissed_${_selectedDate.value}"
+
+    private fun loadDismissedInsights() {
+        // copia defensiva: getStringSet devuelve la instancia interna de SharedPreferences.
+        _dismissedInsights.value = coachPrefs.getStringSet(dismissKey(), emptySet())?.toSet() ?: emptySet()
+    }
+
+    /** "No me sirve" del usuario: esa regla no vuelve a aparecer hoy. */
+    fun dismissInsight(ruleId: String) {
+        val updated = _dismissedInsights.value + ruleId
+        coachPrefs.edit().putStringSet(dismissKey(), updated).apply()
+        _dismissedInsights.value = updated
+    }
+
+    /**
+     * true cuando advertir por "exceso" empujaría en la dirección equivocada: el objetivo
+     * tuvo que subirse al piso de seguridad calórica, o la semana viene claramente por
+     * debajo de la meta. En ese estado solo quedan los avisos de proteína y los positivos.
+     */
+    fun shouldSuppressExcessWarnings(): Boolean {
+        if (_goals.value.isSafetyFloorApplied) return true
+        val week = _weeklySummary.value
+        val target = _goals.value.calories
+        return week.validDays >= 3 && target > 0 && week.avgCalories < target * 0.85
+    }
+
+    /** Comida asumida al pulsar "Agregar" — la hora decide, el usuario puede cambiarla. */
+    fun setPendingMealTypeFromClock() {
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        _pendingMealType.value = mealTypeForHour(hour)
     }
 
     private fun loadLogs() {
@@ -430,9 +503,14 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    /** Refresca el widget de pantalla principal justo después de un cambio en el día. */
+    /**
+     * Todo lo que hay que rehacer cuando cambia un registro: el widget de la pantalla
+     * principal y los promedios de 7 días (los logs del día viven en un snapshot listener,
+     * pero la ventana semanal es una consulta puntual y no se entera sola).
+     */
     private fun refreshWidget() {
         NutritionWidgetSync.requestImmediate(getApplication())
+        loadWeeklySummary()
     }
 
     fun dismissScan() { _scanState.value = ScanState.Idle }

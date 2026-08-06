@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.HorizontalRule
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.PriorityHigh
+import androidx.compose.material.icons.outlined.TrendingDown
 import androidx.compose.material.icons.outlined.TrendingFlat
 import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material3.HorizontalDivider
@@ -94,6 +95,7 @@ private fun MuscleRegionCard(region: MuscleRegionProgress) {
         RegionTrend.IMPROVING -> Triple(Icons.Outlined.TrendingUp,     "Mejorando", GreenAccent)
         RegionTrend.STABLE    -> Triple(Icons.Outlined.TrendingFlat,   "Estable",   PrimaryLight)
         RegionTrend.STAGNANT  -> Triple(Icons.Outlined.PriorityHigh,   "Estancado", AmberAccent)
+        RegionTrend.DECLINING -> Triple(Icons.Outlined.TrendingDown,   "Bajando",   RedAccent)
         RegionTrend.NO_DATA   -> Triple(Icons.Outlined.HorizontalRule, "Sin datos", TextMuted)
     }
 

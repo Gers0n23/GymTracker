@@ -566,7 +566,7 @@ object ExerciseCatalogSeeder {
             secondaryMuscles = listOf("Braquiorradial", "Braquial"),
             equipment = "Mancuernas",
             exerciseType = ExerciseType.STRENGTH.name,
-            notes = "Agarre neutro (palmas enfrentadas) durante todo el movimiento. Trabaja more el braquiorradial. Sin balanceo.",
+            notes = "Agarre neutro (palmas enfrentadas) durante todo el movimiento. Trabaja más el braquiorradial. Sin balanceo.",
             aliases = listOf("Hammer Curl", "Curl neutro", "Hammers", "Curl hammer", "Martillo bíceps"),
             equipmentCategory = EquipmentCategory.MANCUERNAS.name,
             movementPattern = MovementPattern.AISLAMIENTO.name,

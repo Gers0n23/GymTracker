@@ -73,9 +73,13 @@ object MuscleGroups {
         // Glúteos
         "gluteo" to Muscle.GLUTES, "gluteos" to Muscle.GLUTES, "glute" to Muscle.GLUTES,
         "glutes" to Muscle.GLUTES,
-        // Abductores
-        "abductor" to Muscle.ABDUCTORS, "aductores" to Muscle.ABDUCTORS,
-        "aductor" to Muscle.ABDUCTORS,
+        // Abductores.
+        // "aductores" / "aductor" NO van aquí: son la cara interna del muslo, el
+        // antagonista de los abductores. Mapearlos aquí encendía la cadera lateral y los
+        // glúteos cuando el usuario había trabajado el aductor. No hay grupo propio para
+        // ellos todavía, y por la misma razón que "piernas" o "tren inferior", es mejor
+        // que resuelvan a null que a su opuesto.
+        "abductor" to Muscle.ABDUCTORS,
         // Gemelos
         "pantorrilla" to Muscle.CALVES, "pantorrillas" to Muscle.CALVES,
         "gemelo" to Muscle.CALVES, "soleo" to Muscle.CALVES, "calves" to Muscle.CALVES,

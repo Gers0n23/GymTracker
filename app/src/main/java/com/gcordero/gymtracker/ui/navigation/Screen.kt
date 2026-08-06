@@ -44,4 +44,10 @@ sealed class Screen(val route: String) {
         fun createRoute(openAdd: Boolean = false): String =
             if (openAdd) "nutrition?openAdd=true" else "nutrition"
     }
+    // Detalle del día: las comidas registradas franja por franja. Salió del resumen de
+    // Nutrición para dejarle el espacio a los avisos. [meal] preabre una franja concreta.
+    data object NutritionDay : Screen("nutrition_day?meal={meal}") {
+        fun createRoute(meal: String? = null): String =
+            if (meal.isNullOrBlank()) "nutrition_day?meal=" else "nutrition_day?meal=$meal"
+    }
 }

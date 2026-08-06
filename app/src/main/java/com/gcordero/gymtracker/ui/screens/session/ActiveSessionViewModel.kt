@@ -13,9 +13,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.gcordero.gymtracker.data.repository.DashboardRepository
+import com.gcordero.gymtracker.data.repository.ExerciseCatalogRepository
 import com.gcordero.gymtracker.data.repository.ExerciseRepository
 import com.gcordero.gymtracker.data.repository.RoutineRepository
 import com.gcordero.gymtracker.data.repository.WorkoutRepository
+import com.gcordero.gymtracker.data.repository.personalBestScore
+import com.gcordero.gymtracker.domain.model.CatalogExercise
 import com.gcordero.gymtracker.domain.model.Exercise
 import com.gcordero.gymtracker.domain.model.ExerciseType
 import com.gcordero.gymtracker.domain.model.MuscleGroups
@@ -42,12 +45,37 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Date
 
+/**
+ * Récord personal detectado en caliente. [previousBest] y [newBest] están en la unidad que
+ * corresponde al tipo: kg para STRENGTH, segundos para TIMED, km para CARDIO.
+ */
+data class PersonalRecord(
+    val exerciseId: String,
+    val exerciseName: String,
+    val type: ExerciseType,
+    val previousBest: Double,
+    val newBest: Double
+) {
+    /** Texto ya formateado del salto, con su unidad. Ej: "22.5 kg → 24 kg". */
+    val deltaLabel: String
+        get() {
+            val unit = when (type) {
+                ExerciseType.STRENGTH -> "kg"
+                ExerciseType.TIMED -> "s"
+                ExerciseType.CARDIO -> "km"
+            }
+            fun fmt(v: Double) = if (v % 1.0 == 0.0) v.toInt().toString() else "%.1f".format(v)
+            return "${fmt(previousBest)} $unit  →  ${fmt(newBest)} $unit"
+        }
+}
+
 class ActiveSessionViewModel(
     application: Application,
     private val exerciseRepository: ExerciseRepository = ExerciseRepository(),
     private val workoutRepository: WorkoutRepository = WorkoutRepository(),
     private val routineRepository: RoutineRepository = RoutineRepository(),
     private val dashboardRepository: DashboardRepository = DashboardRepository(),
+    private val catalogRepository: ExerciseCatalogRepository = ExerciseCatalogRepository(),
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
 ) : AndroidViewModel(application) {
 
@@ -78,11 +106,64 @@ class ActiveSessionViewModel(
     private val _restTimerSeconds = MutableStateFlow(0)
     val restTimerSeconds: StateFlow<Int> = _restTimerSeconds.asStateFlow()
 
+    /** Duración total del descanso en curso — sin ella no hay contra qué dibujar el progreso. */
+    private val _restTotalSeconds = MutableStateFlow(0)
+    val restTotalSeconds: StateFlow<Int> = _restTotalSeconds.asStateFlow()
+
+    /**
+     * Cronómetro del ejercicio en curso (TIMED y CARDIO).
+     *
+     * Antes la app le pedía al usuario que ESCRIBIERA a mano los segundos de una plancha que
+     * acababa de hacer, mirando qué reloj. La app ya tenía cronómetro de sesión y timer de
+     * descanso, pero ninguno para el ejercicio. Es la misma queja documentada contra Gymshark.
+     */
+    private val _exerciseTimerSeconds = MutableStateFlow(0)
+    val exerciseTimerSeconds: StateFlow<Int> = _exerciseTimerSeconds.asStateFlow()
+
+    private val _isExerciseTimerRunning = MutableStateFlow(false)
+    val isExerciseTimerRunning: StateFlow<Boolean> = _isExerciseTimerRunning.asStateFlow()
+
     private val _routineName = MutableStateFlow("")
     val routineName: StateFlow<String> = _routineName.asStateFlow()
 
     private val _lastSessionWeights = MutableStateFlow<Map<String, Double>>(emptyMap())
     val lastSessionWeights: StateFlow<Map<String, Double>> = _lastSessionWeights.asStateFlow()
+
+    /** Series de la última sesión de esta rutina, por ejercicio. Alimenta la línea "Última vez". */
+    private val _lastSessionSets = MutableStateFlow<Map<String, List<SetRecord>>>(emptyMap())
+    val lastSessionSets: StateFlow<Map<String, List<SetRecord>>> = _lastSessionSets.asStateFlow()
+
+    /** Fecha de esa última sesión, para poder decir "Última vez (28 jul)". */
+    private val _lastSessionDate = MutableStateFlow<Date?>(null)
+    val lastSessionDate: StateFlow<Date?> = _lastSessionDate.asStateFlow()
+
+    /** Últimas sesiones (hasta 6) del ejercicio abierto en el modal de historial. */
+    private val _exerciseHistory = MutableStateFlow<List<ExerciseSessionLog>>(emptyList())
+    val exerciseHistory: StateFlow<List<ExerciseSessionLog>> = _exerciseHistory.asStateFlow()
+
+    private val _isLoadingHistory = MutableStateFlow(false)
+    val isLoadingHistory: StateFlow<Boolean> = _isLoadingHistory.asStateFlow()
+
+    // Evita re-consultar Firestore si el usuario abre y cierra el modal varias veces sobre el
+    // mismo ejercicio dentro de la misma sesión activa.
+    private val exerciseHistoryCache = mutableMapOf<String, List<ExerciseSessionLog>>()
+
+    /**
+     * Mejor marca histórica por ejercicio, precargada al iniciar la sesión.
+     *
+     * La detección de PR ya existía en `WorkoutRepository.saveWorkoutSession`, pero ocurría al
+     * guardar: el usuario se enteraba —si acaso— tres pantallas después. Precargarla permite
+     * celebrar el récord en el instante en que se consigue, que es cuando significa algo.
+     */
+    private val _personalBests = MutableStateFlow<Map<String, Double>>(emptyMap())
+    val personalBests: StateFlow<Map<String, Double>> = _personalBests.asStateFlow()
+
+    /** Se emite cuando la serie recién cerrada supera la mejor marca histórica del ejercicio. */
+    private val _personalRecordEvent = MutableSharedFlow<PersonalRecord>(extraBufferCapacity = 1)
+    val personalRecordEvent: SharedFlow<PersonalRecord> = _personalRecordEvent.asSharedFlow()
+
+    /** Récords ya celebrados en esta sesión, para no repetir la animación en cada serie. */
+    private val celebratedRecords = mutableMapOf<String, Double>()
 
     private val _isSessionSaved = MutableStateFlow(false)
     val isSessionSaved: StateFlow<Boolean> = _isSessionSaved.asStateFlow()
@@ -115,6 +196,10 @@ class ActiveSessionViewModel(
     private val _deloadSignals = MutableStateFlow<Map<String, DeloadSignal>>(emptyMap())
     val deloadSignals: StateFlow<Map<String, DeloadSignal>> = _deloadSignals.asStateFlow()
 
+    /** Alternativas del catálogo para sustituir el ejercicio actual (máquina ocupada). */
+    private val _substitutes = MutableStateFlow<List<CatalogExercise>>(emptyList())
+    val substitutes: StateFlow<List<CatalogExercise>> = _substitutes.asStateFlow()
+
     // Evita repetir la lectura de Firestore si el usuario vuelve varias veces al mismo ejercicio
     // dentro de la misma sesión activa.
     private val requestedSuggestionExerciseIds = mutableSetOf<String>()
@@ -132,8 +217,51 @@ class ActiveSessionViewModel(
         _restNextAction.value = action
     }
 
+    /**
+     * Se llama al cerrar una serie, en cualquiera de los caminos ("LISTO", "TERMINAR CARDIO",
+     * "FIN ENTRENAMIENTO"). Compara la marca recién registrada contra el máximo histórico y emite
+     * el evento de récord si lo supera.
+     *
+     * Se evalúa contra [personalBests] precargado y contra lo ya celebrado en esta sesión, así que
+     * mejorar tres veces el mismo ejercicio celebra una vez por marca superada, no una por serie.
+     */
+    fun onSetCompleted(exerciseId: String) {
+        val exercise = _exercises.value.firstOrNull { it.id == exerciseId } ?: return
+        val sets = _sets.value[exerciseId] ?: return
+        val best = sets.mapNotNull { personalBestScore(it) }.maxOrNull() ?: return
+
+        val previous = _personalBests.value[exerciseId] ?: 0.0
+        // Sin historial no hay récord que batir: el "PR" de la primera vez que haces un ejercicio
+        // es ruido, no logro.
+        if (previous <= 0.0 || best <= previous) return
+        if ((celebratedRecords[exerciseId] ?: 0.0) >= best) return
+
+        celebratedRecords[exerciseId] = best
+        _personalRecordEvent.tryEmit(
+            PersonalRecord(
+                exerciseId = exerciseId,
+                exerciseName = exercise.name,
+                type = exercise.type,
+                previousBest = previous,
+                newBest = best
+            )
+        )
+    }
+
     // Identificador de la rutina actual (necesario para persistencia del borrador)
     private var currentRoutineId: String = ""
+
+    /**
+     * true una vez que la sesión se abandonó o se terminó.
+     *
+     * `ActiveSessionScreen` escucha `ON_PAUSE` del propio `NavBackStackEntry` (no de la Activity)
+     * para forzar `flushDraft()` y no perder datos si Android mata el proceso. Pero salir de la
+     * pantalla vía `popBackStack()` —lo que hacen tanto abandonar como terminar— también dispara
+     * ese mismo `ON_PAUSE` en el entry que se está quitando de la pila. Sin esta bandera,
+     * `flushDraft()` volvía a escribir el borrador justo después de que `abandonSession()` (o
+     * `finishSession()`) lo borrara, "resucitándolo" para la próxima vez que se abría esa rutina.
+     */
+    private var sessionEnded = false
 
     // Timestamp de inicio real de la sesión (ms desde epoch). Se restaura del borrador si existe.
     private var startTimeMs: Long = System.currentTimeMillis()
@@ -141,8 +269,16 @@ class ActiveSessionViewModel(
     // Tiempo objetivo exacto de finalización del descanso
     private var targetRestEndTimeMs: Long = 0L
 
+    // Ejercicio sobre el que se inició el descanso actual. El usuario puede navegar a otro
+    // ejercicio mientras descansa (hoy es la única forma de hacer una superserie), y sin esto
+    // `advanceAfterRest` le agregaba la serie siguiente al ejercicio equivocado.
+    private var restingExerciseId: String = ""
+
     private var timerJob: Job? = null
     private var restTimerJob: Job? = null
+    private var draftJob: Job? = null
+    private var exerciseTimerJob: Job? = null
+    private var exerciseTimerStartMs: Long = 0L
 
     fun startSession(routineId: String) {
         // Si el ViewModel sobrevivió (e.g., volvió de YouTube), el estado sigue intacto
@@ -175,26 +311,65 @@ class ActiveSessionViewModel(
                 .getOrNull() ?: TrainingLevel.INTERMEDIATE
         }
         viewModelScope.launch {
-            val lastWeights = workoutRepository.getLastWeightsByRoutine(routineId, userId)
-            _lastSessionWeights.value = lastWeights
+            val lastSets = runCatching {
+                workoutRepository.getLastSessionSetsByRoutine(routineId, userId)
+            }.getOrDefault(emptyMap())
+            _lastSessionSets.value = lastSets
+            _lastSessionWeights.value = lastSets
+                .mapValues { (_, sets) -> sets.maxOf { it.weight } }
+                .filterValues { it > 0.0 }
+            _lastSessionDate.value = lastSets.values.flatten()
+                .minByOrNull { it.timestamp.toDate().time }
+                ?.timestamp?.toDate()
 
             exerciseRepository.getExercisesByRoutine(routineId).collect { exerciseList ->
                 _exercises.value = exerciseList
-                // Solo inicializar sets si no se restauró borrador ni sobrevivió el VM
-                if (_sets.value.isEmpty()) {
-                    val initialSets = mutableMapOf<String, List<SetRecord>>()
-                    exerciseList.forEach { exercise ->
-                        val lastWeight = lastWeights[exercise.id] ?: 0.0
-                        initialSets[exercise.id] = listOf(
+
+                // Mejores marcas históricas, para poder celebrar el PR en el momento.
+                viewModelScope.launch {
+                    _personalBests.value = runCatching {
+                        workoutRepository.getHistoricalBests(userId, exerciseList.map { it.id to it.name })
+                    }.getOrDefault(emptyMap())
+                }
+
+                // Reconcilia `_sets` contra la lista real de ejercicios de la rutina, tanto en el
+                // arranque en frío como al restaurar un borrador. Sin esto, un ejercicio que se
+                // eliminó de la rutina después de guardarse un borrador seguía viviendo en `_sets`
+                // para siempre (el borrador solo se limpia al terminar/abandonar la sesión), y
+                // `finishSession` lo volvía a guardar como si el usuario lo hubiera registrado en
+                // la sesión actual.
+                val validIds = exerciseList.map { it.id }.toSet()
+                val reconciledSets = _sets.value.toMutableMap()
+                reconciledSets.keys.retainAll(validIds)
+                exerciseList.forEach { exercise ->
+                    if (reconciledSets[exercise.id].isNullOrEmpty()) {
+                        // Prellenado serie-contra-serie: antes se usaba el peso MÁXIMO de la
+                        // última sesión para todas las series, lo que en un esquema de serie top
+                        // + back-offs inflaba el volumen registrado en las series ligeras.
+                        // Fallback por nombre: mismo motivo que en `_lastSessionSets` — el ID del
+                        // ejercicio no sobrevive a una edición de la rutina, el nombre sí.
+                        val lastFirstSet = (lastSets[exercise.id] ?: lastSets[exercise.name])?.firstOrNull()
+                        reconciledSets[exercise.id] = listOf(
                             SetRecord(
                                 exerciseId = exercise.id,
                                 exerciseName = exercise.name,
                                 setNumber = 1,
-                                weight = lastWeight
+                                weight = lastFirstSet?.weight ?: 0.0
                             )
                         )
                     }
-                    _sets.value = initialSets
+                }
+                _sets.value = reconciledSets
+
+                // El índice/número de serie puede venir de un borrador anterior a que se eliminara
+                // un ejercicio: sin este ajuste, apuntaban fuera de rango y la card principal
+                // quedaba en blanco.
+                _currentExerciseIndex.value =
+                    _currentExerciseIndex.value.coerceIn(0, (exerciseList.size - 1).coerceAtLeast(0))
+                val currentExerciseAfterReconcile = exerciseList.getOrNull(_currentExerciseIndex.value)
+                if (currentExerciseAfterReconcile != null) {
+                    val setCount = reconciledSets[currentExerciseAfterReconcile.id]?.size ?: 1
+                    _currentSetNumber.value = _currentSetNumber.value.coerceIn(1, setCount.coerceAtLeast(1))
                 }
             }
         }
@@ -209,13 +384,15 @@ class ActiveSessionViewModel(
      * rediseno-rutinas.md §3).
      */
     fun ensureProgressionSuggestion(exercise: Exercise) {
-        if (exercise.type != ExerciseType.STRENGTH) return
+        // CARDIO queda fuera: su progresión depende de la modalidad y de la zona, no de una regla
+        // de doble progresión. TIMED sí progresa (por tiempo) — ver `suggestTimedProgression`.
+        if (exercise.type == ExerciseType.CARDIO) return
         if (!requestedSuggestionExerciseIds.add(exercise.id)) return
 
         val userId = auth.currentUser?.uid ?: "test_user"
         viewModelScope.launch {
             val history = runCatching {
-                workoutRepository.getRecentSetsForExercise(userId, exercise.id)
+                workoutRepository.getRecentSetsForExercise(userId, exercise.id, exercise.name)
                     .groupBy { it.sessionId }
                     .map { (_, sets) -> ExerciseSessionLog(sets.first().timestamp.toDate().time, sets) }
                     .sortedByDescending { it.timestampMs }
@@ -228,6 +405,67 @@ class ActiveSessionViewModel(
                 _deloadSignals.value = _deloadSignals.value + (exercise.id to signal)
             }
         }
+    }
+
+    /**
+     * Historial de sesiones pasadas del ejercicio, para el modal de "Historial del ejercicio".
+     * Se dispara al tocar el ícono/fila de historial, no al entrar al ejercicio: es una consulta
+     * que trae más datos que `ensureProgressionSuggestion` (hasta 6 sesiones completas) y no vale
+     * pagarla si el usuario nunca abre el modal.
+     */
+    fun loadExerciseHistory(exercise: Exercise) {
+        exerciseHistoryCache[exercise.id]?.let {
+            _exerciseHistory.value = it
+            return
+        }
+        val userId = auth.currentUser?.uid ?: "test_user"
+        viewModelScope.launch {
+            _isLoadingHistory.value = true
+            val history = runCatching {
+                workoutRepository.getRecentSetsForExercise(userId, exercise.id, exercise.name)
+                    .groupBy { it.sessionId }
+                    .map { (_, sets) -> ExerciseSessionLog(sets.first().timestamp.toDate().time, sets) }
+                    .sortedByDescending { it.timestampMs }
+            }.getOrDefault(emptyList())
+            exerciseHistoryCache[exercise.id] = history
+            _exerciseHistory.value = history
+            _isLoadingHistory.value = false
+        }
+    }
+
+    // ── Cronómetro de ejercicio (TIMED / CARDIO) ──────────────────────────────
+
+    /**
+     * Arranca el cronómetro del ejercicio. Se ancla a `elapsedRealtime` en vez de contar ticks,
+     * igual que el descanso, para que no derive ni se detenga si el proceso se pausa.
+     */
+    fun startExerciseTimer() {
+        exerciseTimerJob?.cancel()
+        exerciseTimerStartMs = SystemClock.elapsedRealtime() - _exerciseTimerSeconds.value * 1000L
+        _isExerciseTimerRunning.value = true
+        exerciseTimerJob = viewModelScope.launch {
+            while (true) {
+                _exerciseTimerSeconds.value =
+                    ((SystemClock.elapsedRealtime() - exerciseTimerStartMs) / 1000).toInt()
+                delay(200)
+            }
+        }
+    }
+
+    /** Detiene el cronómetro y devuelve los segundos acumulados, para volcarlos en la serie. */
+    fun stopExerciseTimer(): Int {
+        exerciseTimerJob?.cancel()
+        exerciseTimerJob = null
+        _isExerciseTimerRunning.value = false
+        return _exerciseTimerSeconds.value
+    }
+
+    /** Pone el cronómetro a cero. Se llama al cambiar de serie o de ejercicio. */
+    fun resetExerciseTimer() {
+        exerciseTimerJob?.cancel()
+        exerciseTimerJob = null
+        _isExerciseTimerRunning.value = false
+        _exerciseTimerSeconds.value = 0
     }
 
     private fun startTimer() {
@@ -269,11 +507,13 @@ class ActiveSessionViewModel(
         _isResting.value = true
 
         val exercise = _exercises.value.getOrNull(_currentExerciseIndex.value)
+        restingExerciseId = exercise?.id ?: ""
         // Roadmap §16.4 paso 1: antes 90s fijo para todo ejercicio; ahora respeta el descanso
         // prescrito por ejercicio cuando existe (`Exercise.restSeconds`), con el mismo 90s de
         // siempre como fallback para ejercicios sin ese dato.
         val restSeconds = exercise?.effectiveRestSeconds ?: 90
         _restTimerSeconds.value = restSeconds
+        _restTotalSeconds.value = restSeconds
         val completedSetNum = _currentSetNumber.value
         val targetSets = (exercise?.targetSets ?: 3).coerceAtLeast(1)
 
@@ -313,9 +553,11 @@ class ActiveSessionViewModel(
         if (!_isResting.value) return
         val currentRemainingSeconds = _restTimerSeconds.value
         val newRemaining = (currentRemainingSeconds + deltaSeconds).coerceAtLeast(5)
-        
+
         targetRestEndTimeMs = SystemClock.elapsedRealtime() + newRemaining * 1000L
         _restTimerSeconds.value = newRemaining
+        // El total crece con el ajuste para que la barra no se pase de 100% al sumar tiempo.
+        _restTotalSeconds.value = maxOf(_restTotalSeconds.value, newRemaining)
         
         cancelRestAlarm()
         scheduleRestAlarm(newRemaining)
@@ -361,13 +603,22 @@ class ActiveSessionViewModel(
     }
 
     private fun advanceAfterRest() {
+        val exercise = _exercises.value.getOrNull(_currentExerciseIndex.value) ?: return
+
+        // El usuario se movió a otro ejercicio durante el descanso (superserie, o la máquina
+        // estaba ocupada). Su navegación manda: avanzar aquí crearía una serie fantasma en un
+        // ejercicio que no es el que acaba de entrenar.
+        if (restingExerciseId.isNotEmpty() && exercise.id != restingExerciseId) {
+            _restNextAction.value = "serie"
+            return
+        }
+
         if (_restNextAction.value == "ejercicio") {
             nextExercise()
             _restNextAction.value = "serie"
             return
         }
 
-        val exercise = _exercises.value.getOrNull(_currentExerciseIndex.value) ?: return
         val currentSets = _sets.value[exercise.id] ?: emptyList()
         val lastSet = currentSets.lastOrNull()
 
@@ -385,30 +636,27 @@ class ActiveSessionViewModel(
             )
         }
 
-        saveDraft(currentRoutineId)
+        flushDraft()
     }
 
     fun nextExercise() {
         if (_currentExerciseIndex.value < _exercises.value.size - 1) {
             _currentExerciseIndex.value += 1
             returnToLatestSet()
-            saveDraft(currentRoutineId)
+            flushDraft()
         }
     }
 
+    /**
+     * Cambia de ejercicio. Si hay un descanso corriendo se deja correr a propósito: es lo que
+     * permite hacer una superserie (A → B mientras A descansa). `advanceAfterRest` detecta el
+     * cambio vía [restingExerciseId] y no avanza la serie del ejercicio equivocado.
+     */
     fun selectExercise(index: Int) {
         if (index in _exercises.value.indices) {
-            val isRestingBefore = _isResting.value
             _currentExerciseIndex.value = index
             returnToLatestSet()
-            saveDraft(currentRoutineId)
-            
-            // Si estaba descansando o no, no deberíamos cancelar el descanso al cambiar de ejercicio.
-            // Pero si queremos que al tocar otro ejercicio cancele el descanso:
-            if (isRestingBefore) {
-                // skipRest()
-                // Por ahora lo dejaremos seguir corriendo el descanso en background a menos que se quiera saltar.
-            }
+            flushDraft()
         }
     }
 
@@ -425,6 +673,130 @@ class ActiveSessionViewModel(
         val currentSets = _sets.value[exercise.id] ?: emptyList()
         // El último elemento añadido en la lista de sets es precisamente el set actual en progreso
         _currentSetNumber.value = maxOf(1, currentSets.size)
+    }
+
+    /**
+     * Agrega una serie extra al ejercicio actual sin pasar por el descanso.
+     *
+     * Antes el ÚNICO camino a la serie N+1 era `advanceAfterRest`, así que el círculo "+" del
+     * selector de series —que todo el mundo lee como "añadir serie"— no hacía nada cuando ya
+     * estabas en la última: prometía la función más pedida y no la entregaba.
+     */
+    fun addSetManually() {
+        val exercise = _exercises.value.getOrNull(_currentExerciseIndex.value) ?: return
+        val currentSets = _sets.value[exercise.id] ?: emptyList()
+        val lastSet = currentSets.lastOrNull()
+        addSet(
+            exerciseId = exercise.id,
+            exerciseName = exercise.name,
+            initialWeight = lastSet?.weight ?: 0.0,
+            initialReps = 0,
+            initialRir = null,
+            initialDurationSeconds = null,
+            initialSpeedKmh = lastSet?.speedKmh,
+            initialInclinePercent = lastSet?.inclinePercent
+        )
+        _currentSetNumber.value = (_sets.value[exercise.id] ?: emptyList()).size
+        flushDraft()
+    }
+
+    /**
+     * Alternativas para sustituir el ejercicio actual: la máquina está ocupada.
+     *
+     * Es el escenario más cotidiano del gimnasio a las 19:00 y hoy la única salida era saltar el
+     * ejercicio y perder el registro. Se filtra por mismo grupo muscular, se excluye el propio
+     * ejercicio y se priorizan los que comparten equipamiento distinto (que es justamente lo que
+     * necesitas cuando la máquina está tomada).
+     */
+    fun loadSubstitutes(exercise: Exercise) {
+        viewModelScope.launch {
+            _substitutes.value = runCatching {
+                catalogRepository.getAllExercises()
+                    .filter {
+                        it.muscleGroup.equals(exercise.muscleGroup, ignoreCase = true) &&
+                            !it.name.equals(exercise.name, ignoreCase = true)
+                    }
+                    .sortedBy { it.equipment.equals(exercise.equipment, ignoreCase = true) }
+                    .take(20)
+            }.getOrDefault(emptyList())
+        }
+    }
+
+    /**
+     * Sustituye el ejercicio actual por otro del catálogo, **solo para esta sesión**.
+     *
+     * No toca la rutina en Firestore a propósito: cambiar de máquina un martes no significa que
+     * quieras reescribir tu programa. Conserva la prescripción del original (series, rango de
+     * reps, descanso, RIR objetivo) porque el hueco que rellena es el mismo.
+     */
+    fun replaceCurrentExercise(substitute: CatalogExercise) {
+        val index = _currentExerciseIndex.value
+        val original = _exercises.value.getOrNull(index) ?: return
+
+        val replacement = original.copy(
+            catalogExerciseId = substitute.id,
+            name = substitute.name,
+            muscleGroup = substitute.muscleGroup.ifEmpty { original.muscleGroup },
+            secondaryMuscles = substitute.secondaryMuscles.ifEmpty { original.secondaryMuscles },
+            equipment = substitute.equipment,
+            mediaUrl = substitute.mediaUrl,
+            notes = substitute.notes.ifEmpty { original.notes },
+            exerciseType = substitute.exerciseType,
+            isUnilateral = substitute.isUnilateral
+        )
+        _exercises.value = _exercises.value.toMutableList().also { it[index] = replacement }
+
+        // Las series ya registradas pertenecían al ejercicio anterior: se descartan y se empieza
+        // limpio. Guardarlas bajo el nombre nuevo sería inventar datos.
+        _sets.value = _sets.value + (original.id to listOf(
+            SetRecord(
+                exerciseId = original.id,
+                exerciseName = replacement.name,
+                setNumber = 1
+            )
+        ))
+        _currentSetNumber.value = 1
+        requestedSuggestionExerciseIds.remove(original.id)
+        _progressionSuggestions.value = _progressionSuggestions.value - original.id
+        _deloadSignals.value = _deloadSignals.value - original.id
+        _substitutes.value = emptyList()
+        flushDraft()
+    }
+
+    /** Elimina una serie y renumera las siguientes. Sin esto, un toque de más quedaba para siempre. */
+    fun removeSet(exerciseId: String, index: Int) {
+        val currentSets = _sets.value.toMutableMap()
+        val exerciseSets = currentSets[exerciseId]?.toMutableList() ?: return
+        if (index !in exerciseSets.indices) return
+        // Nunca dejar el ejercicio sin ninguna fila: la UI necesita dónde escribir.
+        if (exerciseSets.size <= 1) return
+
+        exerciseSets.removeAt(index)
+        currentSets[exerciseId] = exerciseSets.mapIndexed { i, set -> set.copy(setNumber = i + 1) }
+        _sets.value = currentSets
+
+        if (exerciseId == _exercises.value.getOrNull(_currentExerciseIndex.value)?.id) {
+            _currentSetNumber.value = _currentSetNumber.value.coerceIn(1, exerciseSets.size)
+        }
+        flushDraft()
+    }
+
+    /**
+     * Marca o desmarca una serie como calentamiento.
+     *
+     * `SetRecord.isWarmup` ya lo consumían el ProgressionEngine, el conteo de volumen por grupo
+     * muscular y el Dashboard — pero ninguna UI lo escribía, así que era siempre `false`. Sin
+     * poder marcar las aproximaciones, tres series ligeras de press banca inflaban el volumen
+     * semanal, el mapa de recuperación y la propia sugerencia de carga.
+     */
+    fun toggleWarmup(exerciseId: String, index: Int) {
+        val currentSets = _sets.value.toMutableMap()
+        val exerciseSets = currentSets[exerciseId]?.toMutableList() ?: return
+        if (index !in exerciseSets.indices) return
+        exerciseSets[index] = exerciseSets[index].copy(isWarmup = !exerciseSets[index].isWarmup)
+        currentSets[exerciseId] = exerciseSets
+        _sets.value = currentSets
+        flushDraft()
     }
 
     fun addSet(
@@ -483,15 +855,20 @@ class ActiveSessionViewModel(
         index: Int,
         speedKmh: Double,
         inclinePercent: Double,
-        durationSeconds: Int
+        durationSeconds: Int,
+        cardioZone: Int? = null
     ) {
         val currentSets = _sets.value.toMutableMap()
         val exerciseSets = currentSets[exerciseId]?.toMutableList() ?: return
         if (index < exerciseSets.size) {
             exerciseSets[index] = exerciseSets[index].copy(
-                speedKmh = speedKmh,
-                inclinePercent = inclinePercent,
-                durationSeconds = durationSeconds
+                // `speedKmh` solo tiene sentido en cinta. En bici/elíptica/remo se guarda `null`
+                // en vez de 0.0 para no marcar el set como cardio con velocidad cero, que era lo
+                // que hacía que `calculateCaloriesBurned` diera ~0 kcal por 30 min de trabajo.
+                speedKmh = speedKmh.takeIf { it > 0.0 },
+                inclinePercent = inclinePercent.takeIf { it > 0.0 },
+                durationSeconds = durationSeconds,
+                cardioZone = cardioZone ?: exerciseSets[index].cardioZone
             )
             currentSets[exerciseId] = exerciseSets
             _sets.value = currentSets
@@ -501,6 +878,8 @@ class ActiveSessionViewModel(
 
     /** Abandona la sesión sin guardar: limpia el borrador y cancela timers. */
     fun abandonSession() {
+        sessionEnded = true
+        draftJob?.cancel()
         clearDraft(currentRoutineId)
         timerJob?.cancel()
         restTimerJob?.cancel()
@@ -520,15 +899,34 @@ class ActiveSessionViewModel(
         totalDurationMinutes: Double
     ): Int {
         var calories = 0.0
-        val cardioSets = allSets.filter { it.speedKmh != null && it.durationSeconds != null }
-        val timedSets  = allSets.filter { it.speedKmh == null && it.durationSeconds != null }
+        // Cardio de cinta: hay velocidad, así que aplica ACSM.
+        val treadmillSets = allSets.filter { it.speedKmh != null && it.durationSeconds != null }
+        // Cardio sin velocidad (bici, elíptica, remo, escaladora): se estima por zona percibida.
+        val zoneCardioSets = allSets.filter {
+            it.speedKmh == null && it.cardioZone != null && it.durationSeconds != null
+        }
+        val timedSets = allSets.filter {
+            it.speedKmh == null && it.cardioZone == null && it.durationSeconds != null
+        }
 
-        // CARDIO — fórmula ACSM: VO2 (mL/kg/min) = 0.1*speed_m_min + 1.8*speed_m_min*grade + 3.5
-        cardioSets.forEach { set ->
+        // CARDIO en cinta — ACSM: VO2 (mL/kg/min) = 0.1*speed_m_min + 1.8*speed_m_min*grade + 3.5
+        treadmillSets.forEach { set ->
             val speedMMin = (set.speedKmh!! * 1000.0) / 60.0
             val grade     = (set.inclinePercent ?: 0.0) / 100.0
             val vo2       = 0.1 * speedMMin + 1.8 * speedMMin * grade + 3.5
             val met       = vo2 / 3.5
+            calories += met * bodyWeightKg * (set.durationSeconds!! / 3600.0)
+        }
+        // CARDIO por zona — MET aproximado por intensidad percibida (Z1 muy suave → Z5 máximo).
+        // Sin esto, una sesión de bici sin velocidad daba ~0 kcal por 30 minutos de trabajo real.
+        zoneCardioSets.forEach { set ->
+            val met = when (set.cardioZone) {
+                1 -> 3.5
+                2 -> 5.5
+                3 -> 7.5
+                4 -> 10.0
+                else -> 12.5
+            }
             calories += met * bodyWeightKg * (set.durationSeconds!! / 3600.0)
         }
         // TIMED — plancha/isométrico: MET 3.5
@@ -536,7 +934,7 @@ class ActiveSessionViewModel(
             calories += 3.5 * bodyWeightKg * (set.durationSeconds!! / 3600.0)
         }
         // STRENGTH — MET 5.0 para el tiempo restante de la sesión
-        val cardioMinutes   = cardioSets.sumOf { it.durationSeconds!! } / 60.0
+        val cardioMinutes   = (treadmillSets + zoneCardioSets).sumOf { it.durationSeconds!! } / 60.0
         val timedMinutes    = timedSets.sumOf  { it.durationSeconds!! } / 60.0
         val strengthMinutes = (totalDurationMinutes - cardioMinutes - timedMinutes).coerceAtLeast(0.0)
         calories += 5.0 * bodyWeightKg * (strengthMinutes / 60.0)
@@ -545,9 +943,15 @@ class ActiveSessionViewModel(
     }
 
     fun finishSession(routineId: String) {
+        sessionEnded = true
         val userId = auth.currentUser?.uid ?: "test_user"
         val exerciseById = _exercises.value.associateBy { it.id }
-        val allSets = _sets.value.values.flatten().map { set ->
+        // `startSession` siembra una serie placeholder por cada ejercicio de la rutina para que la
+        // UI tenga dónde escribir. Si el usuario hizo 3 de 8 ejercicios, las 5 restantes siguen en
+        // el mapa con reps=0 y sin duración: guardarlas contamina el historial, el mapa de
+        // recuperación muscular y —lo más grave— el ProgressionEngine, que las leería como una
+        // sesión válida del ejercicio. Solo persiste lo que tiene trabajo real registrado.
+        val allSets = _sets.value.values.flatten().filter { it.hasRealWork }.map { set ->
             val exercise = exerciseById[set.exerciseId]
             set.copy(
                 // Se guarda ya canonizado para que el mapa de recuperación no
@@ -579,6 +983,7 @@ class ActiveSessionViewModel(
             caloriesBurned = caloriesBurned
         )
 
+        draftJob?.cancel()
         viewModelScope.launch {
             val sessionId = workoutRepository.saveWorkoutSession(session, allSets)
             clearDraft(routineId)
@@ -600,8 +1005,35 @@ class ActiveSessionViewModel(
         val sets: Map<String, List<SetRecord>>
     )
 
+    /**
+     * Guardado diferido del borrador. `onValueChange` dispara en cada tecla, y [writeDraft]
+     * serializa el mapa completo de series a JSON: escribir "62.5" costaba 4 serializaciones
+     * completas + 4 `apply()` mientras el usuario teclea. El debounce agrupa esas escrituras.
+     *
+     * La garantía anti-muerte-de-proceso no se debilita: [flushDraft] escribe de inmediato y se
+     * llama desde `ON_PAUSE`, que es el momento en que Android puede matar el proceso.
+     */
     private fun saveDraft(routineId: String) {
         if (routineId.isEmpty()) return
+        draftJob?.cancel()
+        draftJob = viewModelScope.launch {
+            delay(DRAFT_DEBOUNCE_MS)
+            writeDraft(routineId)
+        }
+    }
+
+    /** Escribe el borrador ya, sin esperar al debounce (cambios de ejercicio, `ON_PAUSE`). */
+    fun flushDraft() {
+        draftJob?.cancel()
+        writeDraft(currentRoutineId)
+    }
+
+    private fun writeDraft(routineId: String) {
+        // Punto único de bloqueo: tanto el debounce de `saveDraft` como el `flushDraft` inmediato
+        // (disparado por `ON_PAUSE` del `NavBackStackEntry` al salir de la pantalla) pasan por
+        // acá. Sin este freno, salir después de abandonar o terminar la sesión resucitaba el
+        // borrador que `abandonSession`/`finishSession` ya habían borrado.
+        if (routineId.isEmpty() || sessionEnded) return
         val prefs = getApplication<Application>()
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         try {
@@ -619,6 +1051,8 @@ class ActiveSessionViewModel(
                         if (set.durationSeconds != null) put("durationSeconds", set.durationSeconds)
                         if (set.speedKmh != null) put("speedKmh", set.speedKmh)
                         if (set.inclinePercent != null) put("inclinePercent", set.inclinePercent)
+                        if (set.isWarmup) put("isWarmup", true)
+                        if (set.cardioZone != null) put("cardioZone", set.cardioZone)
                     })
                 }
                 setsJson.put(exerciseId, setArray)
@@ -668,7 +1102,9 @@ class ActiveSessionViewModel(
                             rir = if (s.has("rir")) s.getInt("rir") else null,
                             durationSeconds = if (s.has("durationSeconds")) s.getInt("durationSeconds") else null,
                             speedKmh = if (s.has("speedKmh")) s.getDouble("speedKmh") else null,
-                            inclinePercent = if (s.has("inclinePercent")) s.getDouble("inclinePercent") else null
+                            inclinePercent = if (s.has("inclinePercent")) s.getDouble("inclinePercent") else null,
+                            isWarmup = s.optBoolean("isWarmup", false),
+                            cardioZone = if (s.has("cardioZone")) s.getInt("cardioZone") else null
                         )
                     )
                 }
@@ -689,6 +1125,7 @@ class ActiveSessionViewModel(
 
     companion object {
         private const val PREFS_NAME = "gymtracker_session_drafts"
+        private const val DRAFT_DEBOUNCE_MS = 800L
 
         val Factory: ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")

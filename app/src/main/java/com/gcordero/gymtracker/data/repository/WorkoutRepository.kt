@@ -18,8 +18,9 @@ class WorkoutRepository(
     private val setRecordsCollection = firestore.collection("set_records")
 
     suspend fun saveWorkoutSession(session: WorkoutSession, sets: List<SetRecord>): String {
-        val exerciseIds = sets.map { it.exerciseId }.filter { it.isNotBlank() }.distinct()
-        val historicalBests = getHistoricalBests(session.userId, exerciseIds)
+        val exercises = sets.map { it.exerciseId to it.exerciseName }
+            .filter { it.first.isNotBlank() }.distinct()
+        val historicalBests = getHistoricalBests(session.userId, exercises)
 
         // Mejor marca de esta propia sesión por ejercicio: si supera el histórico,
         // esa marca (y solo esa) queda etiquetada como PR — no cada set que la iguale.
@@ -60,14 +61,27 @@ class WorkoutRepository(
     /**
      * Máximo histórico por ejercicio para un usuario (roadmap §12: base compartida
      * con la detección de PR de la tarjeta compartible, el sistema de hitos §13 y
-     * el futuro motor de progresión RIR §6). `exerciseId` ya identifica al usuario
-     * de forma implícita (cada ejercicio pertenece a una sola rutina de un solo
-     * usuario), así que no hace falta un índice compuesto para el `whereIn`.
+     * el motor de progresión RIR §6).
+     *
+     * Recibe pares (id, nombre) en vez de solo IDs porque `Exercise.id` no es estable: se
+     * regenera cada vez que la rutina se recrea o edita (wizard, aplicar sugerencias de IA), y
+     * los `SetRecord` históricos quedan con el ID viejo. Buscar solo por ID hacía que el motor
+     * de progresión y la detección de PR mostraran "sin historial" para ejercicios que el
+     * usuario sí había entrenado — el nombre es el identificador que sobrevive a esa edición.
+     * El resultado se indexa por el ID **actual** que se pasó, no por el que tenga el registro
+     * histórico, para que el caller pueda seguir consultando por `exercise.id` de hoy.
      */
-    private suspend fun getHistoricalBests(userId: String, exerciseIds: List<String>): Map<String, Double> {
-        if (exerciseIds.isEmpty()) return emptyMap()
+    suspend fun getHistoricalBests(userId: String, exercises: List<Pair<String, String>>): Map<String, Double> {
+        if (exercises.isEmpty()) return emptyMap()
+        val idByName = exercises.associate { (id, name) -> name to id }
         val bests = mutableMapOf<String, Double>()
-        exerciseIds.chunked(30).forEach { chunk ->
+
+        fun credit(currentId: String, score: Double) {
+            val current = bests[currentId]
+            if (current == null || score > current) bests[currentId] = score
+        }
+
+        exercises.map { it.first }.distinct().chunked(30).forEach { chunk ->
             setRecordsCollection
                 .whereEqualTo("userId", userId)
                 .whereIn("exerciseId", chunk)
@@ -75,10 +89,21 @@ class WorkoutRepository(
                 .await()
                 .documents
                 .mapNotNull { it.toObject(SetRecord::class.java) }
+                .forEach { set -> personalBestScore(set)?.let { credit(set.exerciseId, it) } }
+        }
+        // Fallback por nombre: cubre los registros cuyo `exerciseId` ya no existe porque el
+        // ejercicio se recreó al editar la rutina.
+        idByName.keys.chunked(30).forEach { chunk ->
+            setRecordsCollection
+                .whereEqualTo("userId", userId)
+                .whereIn("exerciseName", chunk)
+                .get()
+                .await()
+                .documents
+                .mapNotNull { it.toObject(SetRecord::class.java) }
                 .forEach { set ->
-                    val score = personalBestScore(set) ?: return@forEach
-                    val current = bests[set.exerciseId]
-                    if (current == null || score > current) bests[set.exerciseId] = score
+                    val currentId = idByName[set.exerciseName] ?: return@forEach
+                    personalBestScore(set)?.let { credit(currentId, it) }
                 }
         }
         return bests
@@ -186,13 +211,20 @@ class WorkoutRepository(
     /**
      * Últimas [sessionLimit] sesiones donde el usuario registró series de este ejercicio (sin
      * calentamiento), agrupables por `sessionId` — entrada del motor de progresión RIR (roadmap
-     * §6, [com.gcordero.gymtracker.domain.util.ProgressionEngine]). Mismo patrón
-     * whereEqualTo×2 + orderBy ya usado en [getPreviousSessionSets]/[getLastWeightsByRoutine],
-     * así que no requiere un índice compuesto nuevo. El límite es generoso en cantidad de *sets*
-     * (no de sesiones) porque Firestore no puede limitar por sesiones agrupadas directamente.
+     * §6, [com.gcordero.gymtracker.domain.util.ProgressionEngine]).
+     *
+     * Busca por `exerciseId` **y** por `exerciseName`: `Exercise.id` se regenera cada vez que la
+     * rutina se recrea (wizard, aplicar sugerencias de IA), así que buscar solo por ID hacía que
+     * el banner de progresión mostrara "sin historial" para ejercicios que el usuario ya había
+     * entrenado varias veces bajo el ID anterior.
      */
-    suspend fun getRecentSetsForExercise(userId: String, exerciseId: String, sessionLimit: Int = 6): List<SetRecord> {
-        val sets = setRecordsCollection
+    suspend fun getRecentSetsForExercise(
+        userId: String,
+        exerciseId: String,
+        exerciseName: String,
+        sessionLimit: Int = 6
+    ): List<SetRecord> {
+        val byId = setRecordsCollection
             .whereEqualTo("userId", userId)
             .whereEqualTo("exerciseId", exerciseId)
             .orderBy("timestamp", Query.Direction.DESCENDING)
@@ -201,7 +233,23 @@ class WorkoutRepository(
             .await()
             .documents
             .mapNotNull { it.toObject(SetRecord::class.java) }
+
+        val byName = if (exerciseName.isNotBlank()) {
+            setRecordsCollection
+                .whereEqualTo("userId", userId)
+                .whereEqualTo("exerciseName", exerciseName)
+                .orderBy("timestamp", Query.Direction.DESCENDING)
+                .limit(sessionLimit * 12L)
+                .get()
+                .await()
+                .documents
+                .mapNotNull { it.toObject(SetRecord::class.java) }
+        } else emptyList()
+
+        val sets = (byId + byName)
+            .distinctBy { it.id }
             .filterNot { it.isWarmup }
+            .sortedByDescending { it.timestamp.toDate().time }
 
         val recentSessionIds = sets.map { it.sessionId }.distinct().take(sessionLimit).toSet()
         return sets.filter { it.sessionId in recentSessionIds }
@@ -212,7 +260,24 @@ class WorkoutRepository(
      * Usado para prefill de pesos al iniciar una nueva sesión.
      * Retorna un mapa de exerciseId -> (peso de la última serie del ejercicio)
      */
-    suspend fun getLastWeightsByRoutine(routineId: String, userId: String): Map<String, Double> {
+    suspend fun getLastWeightsByRoutine(routineId: String, userId: String): Map<String, Double> =
+        getLastSessionSetsByRoutine(routineId, userId)
+            .mapValues { (_, exerciseSets) -> exerciseSets.maxOf { it.weight } }
+            .filterValues { it > 0.0 }
+
+    /**
+     * Series completas de la última sesión de esta rutina, por ejercicio y en orden de serie.
+     *
+     * [getLastWeightsByRoutine] colapsa esto a un solo número (el peso máximo), que se usaba para
+     * prellenar TODAS las series: quien hace una serie top pesada + back-offs recibía el peso top
+     * en las tres. Con la lista completa se puede prellenar serie-contra-serie y, sobre todo,
+     * mostrarle al usuario qué hizo la última vez —el dato que un entrenador mira antes de cargar
+     * la barra y que la app ya tenía cargado pero solo usaba como prellenado invisible.
+     */
+    suspend fun getLastSessionSetsByRoutine(
+        routineId: String,
+        userId: String
+    ): Map<String, List<SetRecord>> {
         val lastSession = sessionsCollection
             .whereEqualTo("userId", userId)
             .whereEqualTo("routineId", routineId)
@@ -224,13 +289,12 @@ class WorkoutRepository(
             .firstOrNull()
             ?.toObject(WorkoutSession::class.java) ?: return emptyMap()
 
-        val sets = getSetsBySession(lastSession.id)
-        // Para cada ejercicio, guardamos el peso más alto de la última sesión
-        return sets
-            .groupBy { it.exerciseId }
-            .mapValues { (_, exerciseSets) ->
-                exerciseSets.maxOf { it.weight }
-            }
+        val sets = getSetsBySession(lastSession.id).filter { it.hasRealWork }
+        // Indexado por ID y por nombre: si la rutina se editó entre esa sesión y ahora, el
+        // ejercicio actual tiene un ID nuevo que no calza con el de la sesión guardada, y la
+        // única forma de encontrar "qué hiciste la última vez" es por el nombre.
+        return (sets.groupBy { it.exerciseId } + sets.groupBy { it.exerciseName })
+            .mapValues { (_, exerciseSets) -> exerciseSets.sortedBy { it.setNumber } }
     }
 }
 
@@ -239,7 +303,7 @@ class WorkoutRepository(
  * cardio, duración para series cronometradas, peso para fuerza. `null` si el
  * set no tiene trabajo real (placeholder en cero) y por tanto no puede ser PR.
  */
-private fun personalBestScore(set: SetRecord): Double? = when {
+fun personalBestScore(set: SetRecord): Double? = when {
     set.speedKmh != null && (set.durationSeconds ?: 0) > 0 -> set.distanceKm?.takeIf { it > 0.0 }
     set.durationSeconds != null && set.speedKmh == null -> set.durationSeconds.toDouble().takeIf { it > 0.0 }
     set.reps > 0 && set.weight > 0.0 -> set.weight

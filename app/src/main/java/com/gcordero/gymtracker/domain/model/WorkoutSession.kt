@@ -43,12 +43,32 @@ data class SetRecord(
     // CARDIO (trotadora, elíptica)
     val speedKmh: Double? = null,
     val inclinePercent: Double? = null,
+    /**
+     * Zona de intensidad percibida del bloque de cardio, 1–5.
+     *
+     * Sin esto no se puede distinguir un LISS de recuperación de un cardio duro: la rutina puede
+     * decir "intensidad moderada, debes poder mantener una conversación" y no había dónde
+     * registrar si eso se cumplió. Es RPE aplicado a cardio, así que no requiere pulsómetro; si
+     * más adelante entra Health Connect, la FC media puede autocompletarlo.
+     */
+    val cardioZone: Int? = null,
     val isPersonalBest: Boolean = false,
     // Roadmap §16.4 paso 1b: para que el conteo de volumen (Fase F) excluya series de
     // calentamiento — sin este campo, un warm-up ligero infla el volumen "efectivo" registrado.
     val isWarmup: Boolean = false,
     val timestamp: Timestamp = Timestamp.now()
 ) {
+    /**
+     * `true` si la serie tiene trabajo realmente registrado por el usuario.
+     *
+     * ActiveSessionViewModel siembra una serie vacía por cada ejercicio de la rutina al iniciar
+     * la sesión, así que "existe un SetRecord" NO significa "el usuario hizo el ejercicio". Sin
+     * este filtro se guardan series de 0 reps que el historial, el conteo de volumen y el
+     * ProgressionEngine leen como una sesión válida.
+     */
+    val hasRealWork: Boolean
+        get() = reps > 0 || (durationSeconds ?: 0) > 0
+
     /** Distancia estimada en km (solo para CARDIO). */
     val distanceKm: Double?
         get() = if (speedKmh != null && durationSeconds != null)

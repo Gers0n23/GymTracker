@@ -129,7 +129,8 @@ fun BodyMetricsScreen(
     insightVm: ProgressInsightViewModel = viewModel(),
     bottomBar: @Composable () -> Unit = {},
     onOpenCorrelation: () -> Unit = {},
-    onOpenPaywall: () -> Unit = {}
+    onOpenPaywall: () -> Unit = {},
+    onOpenOnboarding: () -> Unit = {}
 ) {
     val isPro        by viewModel.isPro.collectAsState()
     val proExpiresAtLabel by viewModel.proExpiresAtLabel.collectAsState()
@@ -327,6 +328,7 @@ fun BodyMetricsScreen(
                                 devToolsMessage = devToolsMessage,
                                 onSeedCatalogAndPrograms = { viewModel.seedCatalogAndPrograms() },
                                 onPopulateDemoRoutines = { viewModel.populateDemoRoutines() },
+                                onOpenOnboarding = onOpenOnboarding,
                                 onDismissDevToolsMessage = { viewModel.dismissDevToolsMessage() },
                                 promoCodes = promoCodes,
                                 onLoadPromoCodes = { viewModel.loadPromoCodes() },
@@ -1314,6 +1316,7 @@ private fun ConfigTabContent(
     devToolsMessage: String?,
     onSeedCatalogAndPrograms: () -> Unit,
     onPopulateDemoRoutines: () -> Unit,
+    onOpenOnboarding: () -> Unit,
     onDismissDevToolsMessage: () -> Unit,
     promoCodes: List<com.gcordero.gymtracker.domain.model.PromoCodeInfo> = emptyList(),
     onLoadPromoCodes: () -> Unit = {},
@@ -1396,6 +1399,7 @@ private fun ConfigTabContent(
                     message = devToolsMessage,
                     onSeedCatalogAndPrograms = onSeedCatalogAndPrograms,
                     onPopulateDemoRoutines = onPopulateDemoRoutines,
+                    onOpenOnboarding = onOpenOnboarding,
                     onDismissMessage = onDismissDevToolsMessage,
                     promoCodes = promoCodes,
                     onLoadPromoCodes = onLoadPromoCodes,
@@ -1544,6 +1548,7 @@ private fun DevToolsSection(
     message: String?,
     onSeedCatalogAndPrograms: () -> Unit,
     onPopulateDemoRoutines: () -> Unit,
+    onOpenOnboarding: () -> Unit,
     onDismissMessage: () -> Unit,
     promoCodes: List<com.gcordero.gymtracker.domain.model.PromoCodeInfo> = emptyList(),
     onLoadPromoCodes: () -> Unit = {},
@@ -1568,6 +1573,14 @@ private fun DevToolsSection(
             enabled = !isRunning,
             isDestructive = true,
             onClick = { showDemoConfirm = true }
+        )
+        DevToolButton(
+            label = "Ver el onboarding otra vez",
+            description = "Abre el flujo de bienvenida sobre la pantalla actual, sin borrar tu perfil. " +
+                "Sal con Atrás para revisarlo sin consecuencias — si lo terminas, se crean las rutinas " +
+                "del plan que elijas (usa \"Empezar desde cero\" para no duplicar).",
+            enabled = !isRunning,
+            onClick = onOpenOnboarding
         )
         DevToolButton(
             label = "Generar código de promo",

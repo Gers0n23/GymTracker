@@ -1,6 +1,9 @@
 package com.gcordero.gymtracker.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -41,11 +44,14 @@ fun ProgressRing(
     val target = progress.coerceIn(0f, 1f)
     // La cuenta atrás del descanso ya se actualiza cada 200 ms: animar entre valores encadenaría
     // interpolaciones y el anillo iría por detrás del número.
-    val sweep by animateFloatAsState(
-        targetValue = target,
-        animationSpec = tween(if (animated) 600 else 0),
-        label = "ring"
-    )
+    // Animado: se llena desde 0 al aparecer (y luego entre valores) — el anillo "se carga" en
+    // vez de aparecer ya pintado. Sin animar (cuenta atrás) parte directo del valor.
+    val anim = remember { Animatable(if (animated) 0f else target) }
+    LaunchedEffect(target, animated) {
+        if (animated) anim.animateTo(target, spring(dampingRatio = 0.9f, stiffness = 60f))
+        else anim.snapTo(target)
+    }
+    val sweep = anim.value
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = strokeWidth.toPx()

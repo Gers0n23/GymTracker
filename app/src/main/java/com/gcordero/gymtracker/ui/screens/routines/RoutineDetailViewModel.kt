@@ -302,7 +302,8 @@ class RoutineDetailViewModel(
         repMax: Int? = null,
         restSeconds: Int? = null,
         targetRir: Int? = null,
-        isUnilateral: Boolean = false
+        isUnilateral: Boolean = false,
+        durationSeconds: Int? = null
     ) {
         val newExercise = Exercise(
             routineId = routineId,
@@ -323,7 +324,8 @@ class RoutineDetailViewModel(
             repMax = repMax,
             restSeconds = restSeconds,
             targetRir = targetRir,
-            isUnilateral = isUnilateral
+            isUnilateral = isUnilateral,
+            durationSeconds = durationSeconds
         )
         viewModelScope.launch {
             exerciseRepository.addExercise(newExercise)
@@ -333,8 +335,7 @@ class RoutineDetailViewModel(
     fun addExerciseFromCatalog(
         routineId: String,
         catalogExercise: CatalogExercise,
-        targetSets: Int,
-        initialWeight: Double
+        config: ExerciseConfig
     ) {
         addExercise(
             routineId = routineId,
@@ -342,17 +343,18 @@ class RoutineDetailViewModel(
             muscleGroup = catalogExercise.muscleGroup,
             secondaryMuscles = catalogExercise.secondaryMuscles,
             mediaUrl = catalogExercise.mediaUrl,
-            targetSets = targetSets,
+            targetSets = config.targetSets,
             exerciseType = catalogExercise.exerciseType,
             catalogExerciseId = catalogExercise.id,
-            initialWeight = initialWeight,
+            initialWeight = config.initialWeight,
             equipment = catalogExercise.equipment,
             notes = catalogExercise.notes,
-            repMin = catalogExercise.repMin,
-            repMax = catalogExercise.repMax,
+            repMin = config.repMin ?: catalogExercise.repMin,
+            repMax = config.repMax ?: catalogExercise.repMax,
             restSeconds = catalogExercise.restSeconds,
             targetRir = catalogExercise.targetRir,
-            isUnilateral = catalogExercise.isUnilateral
+            isUnilateral = catalogExercise.isUnilateral,
+            durationSeconds = config.durationSeconds
         )
     }
 

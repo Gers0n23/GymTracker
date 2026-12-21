@@ -22,7 +22,10 @@ data class User(
     // los dos campos se trata como "aún no ha usado nada este mes", nunca como bloqueado — ver
     // AiUsageRepository.
     val aiUsageCount: Int? = null,
-    val aiUsageMonthKey: String? = null
+    val aiUsageMonthKey: String? = null,
+    // Minutos que el usuario tiene para entrenar por sesión. null = sin límite. Las rutinas que
+    // se pasan se marcan en Rutinas y la sesión activa ofrece una versión ajustada (fitToBudget).
+    val sessionBudgetMinutes: Int? = null
 ) {
     /**
      * Nivel efectivo, con el default de rediseno-rutinas.md §4: "los usuarios existentes no se

@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-
-    <style name="Theme.GymTracker" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- La app es siempre oscura (Compose pinta todo sobre Background #0D0D0D). El tema de
+         ventana tiene que serlo también: con Theme.Material.Light el arranque mostraba un
+         flash blanco antes del primer frame de Compose. -->
+    <style name="Theme.GymTracker" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/app_background</item>
+        <item name="android:colorBackground">@color/app_background</item>
+    </style>
 </resources>

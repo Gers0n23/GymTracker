@@ -1,5 +1,6 @@
 package com.gcordero.gymtracker.ui.screens.dashboard
 
+import com.gcordero.gymtracker.domain.util.formatWeight
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
@@ -13,6 +14,7 @@ import com.gcordero.gymtracker.domain.model.Exercise
 import com.gcordero.gymtracker.domain.model.ExerciseType
 import com.gcordero.gymtracker.domain.model.MuscleGroups
 import com.gcordero.gymtracker.domain.model.Routine
+import com.gcordero.gymtracker.domain.util.DurationCalibration
 import com.gcordero.gymtracker.domain.model.SetRecord
 import com.gcordero.gymtracker.domain.model.TrainingLevel
 import com.gcordero.gymtracker.domain.model.WorkoutSession
@@ -30,14 +32,18 @@ import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Date
 
+// Las claves son los `bodyMapId` de Muscle.kt: deben cubrirlos todos, porque un id sin
+// entrada aquí se dibuja apagado en el mapa corporal y su volumen deja de contarse.
 private val MUSCLE_DISPLAY_NAMES = mapOf(
     "back"       to "Espalda",
+    "lumbar"     to "Lumbar",
     "biceps"     to "Bíceps",
     "core"       to "Core / Abdomen",
     "quads"      to "Cuádriceps",
     "hamstrings" to "Isquiotibiales",
     "calves"     to "Gemelos",
     "glutes"     to "Glúteos",
+    "abductors"  to "Abductores",
     "shoulders"  to "Hombros",
     "chest"      to "Pecho",
     "triceps"    to "Tríceps"
@@ -87,13 +93,6 @@ class DashboardViewModel(
         get() = getApplication<Application>()
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    // Mismo archivo y misma clave que `BodyMetricsViewModel` ("body_prefs_$userId" / "is_male"),
-    // para que el cuerpo del mapa de recuperación coincida con el sexo biológico declarado en
-    // el onboarding sin duplicar el dato en Firestore.
-    private val bodyPrefs
-        get() = getApplication<Application>()
-            .getSharedPreferences("body_prefs_$userId", Context.MODE_PRIVATE)
-
     // ── Dashboard data state ──────────────────────────────────────────────────
     private val _uiState = MutableStateFlow(DashboardUiState())
     val uiState: StateFlow<DashboardUiState> = _uiState.asStateFlow()
@@ -133,7 +132,9 @@ class DashboardViewModel(
 
             val now = Calendar.getInstance()
             val calDow = now.get(Calendar.DAY_OF_WEEK)  // Calendar.MONDAY = 2
-            val routineDow = calDow - 1  // DataPopulator: 1=Mon … 5=Fri
+            // ISO como Routine.daysOfWeek: 1=Lun … 7=Dom. Antes era `calDow - 1`, que daba 0 el
+            // domingo — una rutina asignada al domingo nunca aparecía como la de hoy.
+            val routineDow = if (calDow == Calendar.SUNDAY) 7 else calDow - 1
 
             // 1. User name
             // Firestore puede tardar en crearse tras el primer login con Google,
@@ -249,11 +250,28 @@ class DashboardViewModel(
                 else                                   -> HeroState.TRAIN
             }
 
+            // Día 1 sin sesiones: las rutinas que crea el onboarding (o un programa del
+            // catálogo) no traen días asignados, así que no hay "rutina de hoy" y el hero
+            // pedía "Crea o elige una rutina" a alguien que ya tiene 4. Se sugiere la primera.
+            val heroRoutine = todayRoutine
+                ?: if (heroState == HeroState.ONBOARDING)
+                    routines.sortedWith(compareBy<Routine>({ it.dayIndex }, { it.name })).firstOrNull()
+                else null
+            val heroExercises = if (heroRoutine === todayRoutine) todayExercises
+                else allExercises.filter { it.routineId == heroRoutine?.id }.sortedBy { it.order }
+
             val todayWorkout = buildTodayWorkout(
                 calDow      = calDow,
-                routine     = todayRoutine,
-                exercises   = todayExercises,
-                setRecords  = allSetRecords
+                routine     = heroRoutine,
+                exercises   = heroExercises,
+                setRecords  = allSetRecords,
+                // Mismos datos ya cargados (4 semanas): la duración del hero sale calibrada con
+                // tu ritmo real, igual que en Rutinas.
+                calibration = DurationCalibration.compute(
+                    recentSessions,
+                    allSetRecords,
+                    allExercises.groupBy { it.routineId }.mapValues { (_, l) -> l.sortedBy { it.order } }
+                )
             )
 
             val smartTip = computeSmartTip(
@@ -294,8 +312,7 @@ class DashboardViewModel(
                 muscleGroups        = muscleGroups,
                 smartTip            = smartTip,
                 regionProgress      = regionProgress,
-                showCorrelationBanner = showCorrelationBanner,
-                isMale              = bodyPrefs.getBoolean("is_male", true)
+                showCorrelationBanner = showCorrelationBanner
             )
         }
     }
@@ -483,7 +500,8 @@ class DashboardViewModel(
         calDow: Int,
         routine: Routine?,
         exercises: List<Exercise>,
-        setRecords: List<SetRecord>
+        setRecords: List<SetRecord>,
+        calibration: DurationCalibration
     ): TodayWorkout? {
         if (routine == null) return null
         val dayNames = mapOf(
@@ -506,35 +524,9 @@ class DashboardViewModel(
             routineName      = routine.name,
             exercises        = shown,
             extraCount       = extra,
-            estimatedMinutes = estimateMinutes(exercises),
+            estimatedMinutes = calibration.estimate(routine.id, exercises).minutes,
             firstSetHint     = buildFirstSetHint(exercises, setRecords)
         )
-    }
-
-    /**
-     * Antes eran 7 min fijos por ejercicio, así que 4 ejercicios pesados con 180 s
-     * de descanso "duraban" lo mismo que 4 accesorios con 60 s. Se estima con la
-     * prescripción real (series × (descanso + trabajo)) + calentamiento.
-     *
-     * Dos huecos que hacían que esto subestimara sistemáticamente:
-     * 1) CARDIO usaba un bloque fijo de 8 min sin mirar la duración real prescrita
-     *    (ej. "Trotadora: 15–20 minutos" terminaba contando como si fueran 8).
-     * 2) No sumaba nada por caminar a la máquina, ajustar peso/asiento o esperar
-     *    turno entre un ejercicio y el siguiente — con 7-9 ejercicios por rutina
-     *    eso son varios minutos reales que no existían en la cuenta.
-     */
-    private fun estimateMinutes(exercises: List<Exercise>): Int {
-        if (exercises.isEmpty()) return 30
-        val transitionSeconds = 60 // cambio de máquina/ajuste de peso entre ejercicios
-        val seconds = exercises.sumOf { ex ->
-            val sets = ex.targetSets.coerceAtLeast(1)
-            transitionSeconds + when (ex.type) {
-                ExerciseType.CARDIO -> ex.effectiveDurationSeconds ?: (15 * 60)
-                ExerciseType.TIMED  -> sets * (ex.effectiveRestSeconds + (ex.effectiveDurationSeconds ?: 45))
-                else                -> sets * (ex.effectiveRestSeconds + 40)
-            }
-        }
-        return (seconds / 60 + 5).coerceAtLeast(15)
     }
 
     /**
@@ -913,7 +905,7 @@ class DashboardViewModel(
     }
 
     private fun formatKg(w: Double): String =
-        if (w % 1.0 == 0.0) "${w.toInt()} kg" else "%.1f kg".format(w)
+        "${formatWeight(w)} kg"
 
     /**
      * Progreso de cada ejercicio con su músculo principal, calculado una sola vez

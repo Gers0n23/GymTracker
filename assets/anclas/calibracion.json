@@ -27,7 +27,14 @@
     "rodilla": 810,
     "pies": 1120,
     "escala_x": 1.20,
-    "separacion": 1.0
+    "separacion": 1.0,
+    "por_musculo": {
+      "abductors": {
+        "_nota": "La cadera lateral es el borde del cuerpo: con la separacion base la cuna se sale al fondo por los dos lados y el bloom termina brillando sobre el fondo en vez de sobre el musculo. Se acerca al eje y se ensancha hacia dentro.",
+        "escala_x": 1.30,
+        "separacion": 0.80
+      }
+    }
   },
   "cuerpo_femenino_frontal.png": {
     "_nota": "ANCLA OFICIAL. Apagado, 0,000% de pixeles calidos. Validado encendiendo quads.",

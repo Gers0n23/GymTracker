@@ -9,6 +9,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DirectionsRun
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -103,7 +105,7 @@ fun RoutineDetailScreen(
                         if (day.isNotEmpty()) {
                             Text(
                                 text = day,
-                                fontSize = 10.5.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = PrimaryLight,
                                 letterSpacing = 1.2.sp
@@ -113,7 +115,7 @@ fun RoutineDetailScreen(
                             routine?.name ?: "Cargando...",
                             fontFamily = SpaceGrotesk,
                             color = TextPrimary,
-                            fontSize = 20.sp,
+                            fontSize = 19.sp,
                             fontWeight = FontWeight.Bold
                         )
                         if (routine?.description?.isNotEmpty() == true) {
@@ -148,7 +150,7 @@ fun RoutineDetailScreen(
                             containerColor = SurfaceModal
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Editar Rutina", color = TextPrimary) },
+                                text = { Text("Editar rutina", color = TextPrimary) },
                                 leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null, tint = TextSecondary) },
                                 onClick = {
                                     showHeaderMenu = false
@@ -173,7 +175,7 @@ fun RoutineDetailScreen(
                             )
                             HorizontalDivider(color = GlassBorder)
                             DropdownMenuItem(
-                                text = { Text("Eliminar Rutina", color = RedAccent) },
+                                text = { Text("Eliminar rutina", color = RedAccent) },
                                 leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = RedAccent) },
                                 onClick = {
                                     showHeaderMenu = false
@@ -206,7 +208,7 @@ fun RoutineDetailScreen(
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White)
                         Spacer(Modifier.width(8.dp))
-                        Text("EMPEZAR ENTRENAMIENTO", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
+                        Text("Empezar entrenamiento", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
                     }
                 }
             }
@@ -253,8 +255,8 @@ fun RoutineDetailScreen(
             muscleGroups = catalogMuscleGroups,
             isLoading = isCatalogLoading,
             onDismiss = { showExercisePicker = false },
-            onConfirm = { catalogExercise, targetSets, initialWeight ->
-                viewModel.addExerciseFromCatalog(routineId, catalogExercise, targetSets, initialWeight)
+            onConfirm = { catalogExercise, config ->
+                viewModel.addExerciseFromCatalog(routineId, catalogExercise, config)
                 showExercisePicker = false
             }
         )
@@ -363,20 +365,20 @@ fun RoutineDetailScreen(
                             )
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (proposal.nameChanged) {
-                                    Text("• Nombre: \"${proposal.proposedName}\"", fontSize = 12.5.sp, color = AmberAccent)
+                                    Text("• Nombre: \"${proposal.proposedName}\"", fontSize = 13.sp, color = AmberAccent)
                                 }
                                 if (proposal.descriptionChanged) {
-                                    Text("• Descripción actualizada", fontSize = 12.5.sp, color = AmberAccent)
+                                    Text("• Descripción actualizada", fontSize = 13.sp, color = AmberAccent)
                                 }
                                 proposal.added.forEach {
                                     val videoTag = if (it.mediaUrl.isNotEmpty()) " 🎥" else ""
-                                    Text("+ ${it.name} (${it.targetSets}×)$videoTag", fontSize = 12.5.sp, color = GreenAccent)
+                                    Text("+ ${it.name} (${it.targetSets}×)$videoTag", fontSize = 13.sp, color = GreenAccent)
                                 }
                                 proposal.removed.forEach {
-                                    Text("− ${it.name}", fontSize = 12.5.sp, color = RedAccent)
+                                    Text("− ${it.name}", fontSize = 13.sp, color = RedAccent)
                                 }
                                 proposal.modified.forEach {
-                                    Text("~ ${it.old.name}: ${it.summary}", fontSize = 12.5.sp, color = AmberAccent)
+                                    Text("~ ${it.old.name}: ${it.summary}", fontSize = 13.sp, color = AmberAccent)
                                 }
                             }
                         }
@@ -476,9 +478,19 @@ fun RoutineDetailScreen(
  * (ver [Exercise.effectiveRepMin]) — nunca destruye `notes`, solo lo complementa.
  */
 private fun prescriptionBadgeText(exercise: Exercise): String {
+    // TIMED/CARDIO se prescriben por tiempo: antes la insignia decía "3×" a secas para la
+    // plancha y el cardio no mostraba nada.
+    val duration = exercise.effectiveDurationSeconds
+    when (exercise.type) {
+        ExerciseType.TIMED ->
+            return if (duration != null) "${exercise.targetSets} × ${duration}s" else "${exercise.targetSets}×"
+        ExerciseType.CARDIO ->
+            return if (duration != null) "${(duration + 59) / 60} min" else "Cardio"
+        else -> Unit
+    }
     val min = exercise.effectiveRepMin
     val max = exercise.effectiveRepMax
-    if (exercise.type != ExerciseType.STRENGTH || min == null || max == null) {
+    if (min == null || max == null) {
         return "${exercise.targetSets}×"
     }
     val repsLabel = if (min == max) "$min" else "$min-$max"
@@ -543,44 +555,37 @@ private fun ExerciseItem(
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary,
-                        maxLines = 2,
+                        // 3 líneas + elipsis: con fuente grande y 2 líneas a secas,
+                        // "Elevaciones Laterales con Mancuernas" se mostraba como
+                        // "Elevaciones Laterales con", sin señal de que faltaba texto.
+                        maxLines = 3,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         lineHeight = 19.sp
                     )
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (exercise.muscleGroup.isNotEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .size(5.dp)
-                                    .clip(CircleShape)
-                                    .background(GreenAccent)
-                            )
-                            Text(
-                                text = exercise.muscleGroup,
-                                fontSize = 12.sp,
-                                color = TextSecondary
-                            )
+                        // Una sola línea de meta, monocroma: antes un punto verde en todos los
+                        // ejercicios (no significaba nada) y chips "⏱ Tiempo"/"🏃 Cardio" con
+                        // emoji y colores propios; en cardio se leía "Cardio · Cardio".
+                        val typeSuffix = when (exercise.type) {
+                            ExerciseType.TIMED -> "por tiempo"
+                            ExerciseType.CARDIO -> if (exercise.muscleGroup.equals("Cardio", ignoreCase = true)) null else "cardio"
+                            ExerciseType.STRENGTH -> null
                         }
-                        val (typeLabel, typeColor) = when (exercise.type) {
-                            ExerciseType.TIMED -> "⏱ Tiempo" to AmberAccent
-                            ExerciseType.CARDIO -> "🏃 Cardio" to Secondary
-                            ExerciseType.STRENGTH -> null to null
-                        }
-                        if (typeLabel != null && typeColor != null) {
-                            Surface(
-                                color = typeColor.copy(alpha = 0.15f),
-                                shape = RoundedCornerShape(5.dp)
-                            ) {
-                                Text(
-                                    text = typeLabel,
-                                    fontSize = 9.sp,
-                                    color = typeColor,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                        val meta = listOfNotNull(exercise.muscleGroup.takeIf { it.isNotEmpty() }, typeSuffix)
+                            .joinToString(" · ")
+                        if (meta.isNotEmpty()) {
+                            if (exercise.type != ExerciseType.STRENGTH) {
+                                Icon(
+                                    if (exercise.type == ExerciseType.TIMED) Icons.Outlined.Timer else Icons.Outlined.DirectionsRun,
+                                    contentDescription = null,
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(13.dp)
                                 )
                             }
+                            Text(text = meta, fontSize = 12.sp, color = TextSecondary)
                         }
                     }
                 }
@@ -592,7 +597,9 @@ private fun ExerciseItem(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    if (exercise.targetSets > 0 && exercise.type != ExerciseType.CARDIO) {
+                    if (exercise.targetSets > 0 &&
+                        (exercise.type != ExerciseType.CARDIO || exercise.effectiveDurationSeconds != null)
+                    ) {
                         Surface(
                             color = if (expanded) PrimaryDim else Color.White.copy(alpha = 0.06f),
                             shape = RoundedCornerShape(9.dp)
@@ -600,7 +607,7 @@ private fun ExerciseItem(
                             Text(
                                 text = prescriptionBadgeText(exercise),
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                fontSize = 11.5.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (expanded) PrimaryLight else TextSecondary
                             )
@@ -661,7 +668,7 @@ private fun ExerciseItem(
                                     )
                                     Text(
                                         text = line,
-                                        fontSize = 12.5.sp,
+                                        fontSize = 13.sp,
                                         color = TextSecondary,
                                         lineHeight = 18.sp
                                     )
@@ -711,7 +718,7 @@ private fun ExerciseItem(
                                     .background(Color.Black.copy(alpha = 0.5f))
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
-                                Text("VIDEO", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                Text("VIDEO", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                             }
                             // Botón de reproducción flotante
                             Box(
@@ -756,7 +763,9 @@ private fun ExerciseItem(
     }
 }
 
-private fun getYoutubeVideoId(url: String): String? {
+// Sin `private`: reutilizado también por ExerciseDetailScreen.kt para el mismo patrón de
+// thumbnail + enlace externo (mismo paquete `ui.screens.routines`).
+fun getYoutubeVideoId(url: String): String? {
     return try {
         val uri = Uri.parse(url)
         when {
@@ -784,7 +793,7 @@ private fun AddExerciseDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nuevo Ejercicio", color = TextPrimary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold) },
+        title = { Text("Nuevo ejercicio", color = TextPrimary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -818,11 +827,11 @@ private fun AddExerciseDialog(
                         Text("Series objetivo", fontSize = 14.sp, color = TextPrimary)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { if (targetSets > 1) targetSets-- }, modifier = Modifier.size(36.dp)) {
-                                Text("−", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Primary)
+                                Text("−", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Primary)
                             }
                             Text(
                                 "$targetSets",
-                                fontSize = 20.sp,
+                                fontSize = 19.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = TextPrimary,
                                 modifier = Modifier.width(32.dp),
@@ -1012,7 +1021,7 @@ private fun EditRoutineDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Editar Rutina", color = TextPrimary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold) },
+        title = { Text("Editar rutina", color = TextPrimary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 OutlinedTextField(
@@ -1074,7 +1083,7 @@ private fun EditExerciseDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Editar Ejercicio", color = TextPrimary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold) },
+        title = { Text("Editar ejercicio", color = TextPrimary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -1112,11 +1121,11 @@ private fun EditExerciseDialog(
                         Text("Series objetivo", fontSize = 14.sp, color = TextPrimary)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { if (targetSets > 1) targetSets-- }, modifier = Modifier.size(36.dp)) {
-                                Text("−", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Primary)
+                                Text("−", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Primary)
                             }
                             Text(
                                 "$targetSets",
-                                fontSize = 20.sp,
+                                fontSize = 19.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = TextPrimary,
                                 modifier = Modifier.width(32.dp),
@@ -1196,11 +1205,11 @@ private fun NumberStepperRow(
                 onClick = { if (value - step >= range.first) onValueChange(value - step) },
                 modifier = Modifier.size(36.dp)
             ) {
-                Text("−", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Primary)
+                Text("−", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Primary)
             }
             Text(
                 "$value",
-                fontSize = 18.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary,
                 modifier = Modifier.width(36.dp),

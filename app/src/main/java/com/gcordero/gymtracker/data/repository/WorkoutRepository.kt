@@ -217,18 +217,23 @@ class WorkoutRepository(
      * rutina se recrea (wizard, aplicar sugerencias de IA), así que buscar solo por ID hacía que
      * el banner de progresión mostrara "sin historial" para ejercicios que el usuario ya había
      * entrenado varias veces bajo el ID anterior.
+     *
+     * Sin `orderBy` a propósito: combinado con los dos `whereEqualTo` exigía un índice compuesto
+     * en `set_records` (userId+exerciseId+timestamp / userId+exerciseName+timestamp) que nunca se
+     * creó en la consola de Firebase, así que la consulta fallaba con FAILED_PRECONDITION en
+     * silencio (atrapado por el `runCatching` del ViewModel) y el historial se veía siempre vacío.
+     * Dos `whereEqualTo` solos no necesitan índice compuesto (mismo patrón que
+     * [getHistoricalBests]), así que se ordena y se recorta acá.
      */
     suspend fun getRecentSetsForExercise(
         userId: String,
         exerciseId: String,
         exerciseName: String,
-        sessionLimit: Int = 6
+        sessionLimit: Int = 12
     ): List<SetRecord> {
         val byId = setRecordsCollection
             .whereEqualTo("userId", userId)
             .whereEqualTo("exerciseId", exerciseId)
-            .orderBy("timestamp", Query.Direction.DESCENDING)
-            .limit(sessionLimit * 12L)
             .get()
             .await()
             .documents
@@ -238,8 +243,6 @@ class WorkoutRepository(
             setRecordsCollection
                 .whereEqualTo("userId", userId)
                 .whereEqualTo("exerciseName", exerciseName)
-                .orderBy("timestamp", Query.Direction.DESCENDING)
-                .limit(sessionLimit * 12L)
                 .get()
                 .await()
                 .documents

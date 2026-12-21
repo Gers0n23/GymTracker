@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -60,7 +61,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -70,10 +73,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.gcordero.gymtracker.R
 import com.gcordero.gymtracker.domain.model.ProgramTemplate
 import com.gcordero.gymtracker.ui.screens.metrics.MacroSource
 import com.gcordero.gymtracker.ui.screens.metrics.ScanState
 import com.gcordero.gymtracker.ui.screens.metrics.ScannedMacros
+import com.gcordero.gymtracker.ui.components.WizardScaffold
 import com.gcordero.gymtracker.ui.screens.nutrition.NutritionViewModel
 import com.gcordero.gymtracker.ui.theme.AmberAccent
 import com.gcordero.gymtracker.ui.theme.Background
@@ -142,213 +147,109 @@ fun OnboardingScreen(
         else -> !uiState.isLoading
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(Background)) {
-        OnboardingBackdrop(accent)
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .imePadding()
-        ) {
-            OnboardingTopBar(step = step, onBack = { step-- })
-
-            Box(modifier = Modifier.weight(1f)) {
-                AnimatedContent(
-                    targetState = step,
-                    transitionSpec = {
-                        val forward = targetState > initialState
-                        val enter = slideInHorizontally(tween(320)) { width -> if (forward) width / 5 else -width / 5 } +
-                            fadeIn(tween(260))
-                        val exit = slideOutHorizontally(tween(240)) { width -> if (forward) -width / 6 else width / 6 } +
-                            fadeOut(tween(160))
-                        enter togetherWith exit
-                    },
-                    label = "onboardingStep"
-                ) { currentStep ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 22.dp)
-                            .padding(top = 4.dp, bottom = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(18.dp)
-                    ) {
-                        when (currentStep) {
-                            0 -> StepGoal(
-                                goalIndex = uiState.goalIndex,
-                                onSelect = viewModel::setGoalIndex
-                            )
-                            1 -> StepWhy(
-                                why = uiState.why,
-                                onWhy = viewModel::setWhy
-                            )
-                            2 -> StepChangeStage(
-                                selected = uiState.changeStage,
-                                onSelect = viewModel::setChangeStage
-                            )
-                            3 -> StepExperience(
-                                equipmentIndex = uiState.equipmentIndex,
-                                experienceMonths = uiState.experienceMonths,
-                                daysPerWeek = uiState.daysPerWeek,
-                                onEquipment = viewModel::setEquipmentChoice,
-                                onExperience = viewModel::setExperienceMonths,
-                                onDays = viewModel::setDaysPerWeek
-                            )
-                            4 -> StepInjuries(
-                                injuries = uiState.injuries,
-                                onToggle = viewModel::toggleInjury
-                            )
-                            5 -> StepBiometrics(
-                                isMale = uiState.isMale,
-                                age = uiState.age,
-                                heightCm = uiState.heightCm,
-                                dietaryRestrictions = uiState.dietaryRestrictions,
-                                safetyExclusion = uiState.safetyExclusion,
-                                onSetMale = viewModel::setIsMale,
-                                onSetAge = viewModel::setAge,
-                                onSetHeight = viewModel::setHeightCm,
-                                onToggleDiet = viewModel::toggleDietaryRestriction,
-                                onSetSafety = viewModel::setSafetyExclusion
-                            )
-                            6 -> StepPlan(
-                                viewModel = viewModel,
-                                uiState = uiState
-                            )
-                            else -> StepNutritionDemo(error = uiState.error)
-                        }
-                    }
-                }
-
-                // Desvanecido sobre el contenido scrolleable: deja claro que hay más abajo
-                // y separa el scroll del CTA fijo.
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(22.dp)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Background)))
-                )
-            }
-
-            OnboardingBottomBar(
-                label = if (isLastStep) "¡Empezar!" else "Continuar",
-                enabled = canContinue,
-                isLoading = uiState.isLoading,
-                secondaryLabel = if (step == 1 && uiState.why.isBlank()) "Prefiero no responder" else null,
-                onSecondary = { step = 2 },
-                onClick = { if (isLastStep) viewModel.finish() else step++ }
+    // El chrome (fondo, cabecera, progreso, CTA fijo, insets) vive en `WizardScaffold`.
+    // Esta pantalla solo aporta el contenido de cada paso.
+    WizardScaffold(
+        step = step,
+        totalSteps = TOTAL_STEPS,
+        accent = accent,
+        ctaLabel = if (isLastStep) "¡Empezar!" else "Continuar",
+        ctaEnabled = canContinue,
+        onCta = { if (isLastStep) viewModel.finish() else step++ },
+        onBack = { step-- },
+        isLoading = uiState.isLoading,
+        secondaryLabel = if (step == 1 && uiState.why.isBlank()) "Prefiero no responder" else null,
+        onSecondary = { step = 2 },
+        overlay = { if (uiState.isLoading) BuildingPlanOverlay() }
+    ) { currentStep ->
+        when (currentStep) {
+            0 -> StepGoal(
+                goalIndex = uiState.goalIndex,
+                onSelect = viewModel::setGoalIndex
             )
-        }
-
-        if (uiState.isLoading) {
-            BuildingPlanOverlay()
-        }
-    }
-}
-
-// ── Cabecera ──────────────────────────────────────────────────────────────────
-
-@Composable
-private fun OnboardingTopBar(step: Int, onBack: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (step > 0) {
-                IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
-                    Icon(
-                        Icons.Default.ArrowBack,
-                        contentDescription = "Volver al paso anterior",
-                        tint = TextSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            } else {
-                Spacer(Modifier.size(38.dp))
-            }
-            Spacer(Modifier.weight(1f))
-            Text(
-                "${step + 1} / $TOTAL_STEPS",
-                fontFamily = SpaceGrotesk,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextSecondary,
-                letterSpacing = 0.5.sp
+            1 -> StepWhy(
+                why = uiState.why,
+                onWhy = viewModel::setWhy
             )
-            Spacer(Modifier.weight(1f))
-            Spacer(Modifier.size(38.dp))
-        }
-        SegmentedProgress(current = step, total = TOTAL_STEPS)
-    }
-}
-
-// ── Barra de acción fija ──────────────────────────────────────────────────────
-// Ancla el CTA sobre la barra de navegación del sistema (`navigationBarsPadding`) y sube con
-// el teclado (`imePadding` en la raíz). Antes el botón "Continuar" vivía dentro del scroll y,
-// con `enableEdgeToEdge()` activo en MainActivity, quedaba debajo de los botones de Android.
-@Composable
-private fun OnboardingBottomBar(
-    label: String,
-    enabled: Boolean,
-    isLoading: Boolean,
-    secondaryLabel: String?,
-    onSecondary: () -> Unit,
-    onClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Background)
-            .navigationBarsPadding()
-            .padding(horizontal = 22.dp)
-            .padding(top = 6.dp, bottom = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Button(
-            onClick = onClick,
-            enabled = enabled && !isLoading,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp)
-                .clip(RoundedCornerShape(15.dp))
-                .background(
-                    if (enabled && !isLoading) {
-                        Brush.horizontalGradient(listOf(Primary, PrimaryLight))
-                    } else {
-                        SolidColor(Color(0xFF1C1C1C))
-                    }
-                ),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color.Transparent,
-                disabledContainerColor = Color.Transparent,
-                contentColor = Color.White,
-                disabledContentColor = TextMuted
-            ),
-            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
-            shape = RoundedCornerShape(15.dp)
-        ) {
-            if (isLoading) {
-                CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
-            } else {
-                Text(label, fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = 0.2.sp)
-            }
-        }
-        if (secondaryLabel != null) {
-            TextButton(onClick = onSecondary) {
-                Text(secondaryLabel, color = TextSecondary, fontSize = 13.sp)
-            }
+            2 -> StepChangeStage(
+                selected = uiState.changeStage,
+                onSelect = viewModel::setChangeStage
+            )
+            3 -> StepExperience(
+                equipmentIndex = uiState.equipmentIndex,
+                experienceMonths = uiState.experienceMonths,
+                daysPerWeek = uiState.daysPerWeek,
+                onEquipment = viewModel::setEquipmentChoice,
+                onExperience = viewModel::setExperienceMonths,
+                onDays = viewModel::setDaysPerWeek
+            )
+            4 -> StepInjuries(
+                injuries = uiState.injuries,
+                onToggle = viewModel::toggleInjury
+            )
+            5 -> StepBiometrics(
+                isMale = uiState.isMale,
+                age = uiState.age,
+                heightCm = uiState.heightCm,
+                dietaryRestrictions = uiState.dietaryRestrictions,
+                safetyExclusion = uiState.safetyExclusion,
+                onSetMale = viewModel::setIsMale,
+                onSetAge = viewModel::setAge,
+                onSetHeight = viewModel::setHeightCm,
+                onToggleDiet = viewModel::toggleDietaryRestriction,
+                onSetSafety = viewModel::setSafetyExclusion
+            )
+            6 -> StepPlan(
+                viewModel = viewModel,
+                uiState = uiState
+            )
+            else -> StepNutritionDemo(error = uiState.error)
         }
     }
 }
 
 // ── Pantalla 1: Meta ───────────────────────────────────────────────────────────
 
+// Único hero de todo el onboarding ("Anatomía Luminosa", hero_onboarding_objetivo_v1): pecho,
+// hombros, bíceps y core encendidos a la vez — no un ejercicio puntual, sino la promesa del
+// programa completo. Reemplaza a `BarbellArt` (OnboardingVisuals.kt), que se deja sin usar en
+// vez de borrarla por si hace falta revertir. Los pasos 1-7 se quedan con sus `PulseBadge`
+// procedurales — este es el único paso con imagen generada, a propósito (pedido del PO).
+@Composable
+private fun OnboardingGoalHero() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(150.dp)
+            .clip(RoundedCornerShape(18.dp))
+    ) {
+        Image(
+            painter = painterResource(R.drawable.hero_onboarding_objetivo),
+            contentDescription = null,
+            modifier = Modifier.matchParentSize(),
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter
+        )
+        // Fundido suave hacia el fondo de la pantalla, para que el banner no corte en seco
+        // contra el título que viene justo debajo.
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.7f to Color.Transparent,
+                        1f to Background
+                    )
+                )
+        )
+    }
+    Spacer(Modifier.height(4.dp))
+}
+
 @Composable
 private fun StepGoal(goalIndex: Int, onSelect: (Int) -> Unit) {
-    BarbellArt(accent = STEP_ACCENTS[0])
+    OnboardingGoalHero()
     StepHeader("¿Qué buscas lograr?", "Personalizamos tu plan según tu objetivo")
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -414,7 +315,7 @@ private fun WhySuggestionChip(text: String, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(horizontal = 13.dp, vertical = 9.dp)
     ) {
-        Text(text, fontSize = 12.5.sp, color = TextSecondary)
+        Text(text, fontSize = 13.sp, color = TextSecondary)
     }
 }
 
@@ -607,7 +508,7 @@ private fun StepBiometrics(
         )
         Text(
             "Estoy embarazada o en lactancia, tengo una condición médica relevante para mi entrenamiento o alimentación, o un historial de trastorno de la conducta alimentaria.",
-            fontSize = 12.5.sp,
+            fontSize = 13.sp,
             color = TextSecondary,
             lineHeight = 17.sp,
             modifier = Modifier.padding(top = 2.dp)
@@ -727,7 +628,7 @@ private fun RecommendedTemplateCard(template: ProgramTemplate, selected: Boolean
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = PrimaryLight, modifier = Modifier.size(11.dp))
-                    Text("RECOMENDADO", color = PrimaryLight, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                    Text("RECOMENDADO", color = PrimaryLight, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -737,12 +638,12 @@ private fun RecommendedTemplateCard(template: ProgramTemplate, selected: Boolean
         Text(template.subtitle, fontSize = 12.sp, color = TextSecondary, lineHeight = 16.sp)
         Text("${template.daysPerWeek} días/semana", fontSize = 11.sp, color = TextMuted)
         if (template.whyThis.isNotEmpty()) {
-            Text("Por qué este: ${template.whyThis}", fontSize = 11.5.sp, color = GreenAccent, lineHeight = 15.sp)
+            Text("Por qué este: ${template.whyThis}", fontSize = 12.sp, color = GreenAccent, lineHeight = 15.sp)
         }
         if (warnings.isNotEmpty()) {
             Text(
                 "Ojo: incluye ${warnings.joinToString(", ")} — puedes sustituirlo después si te molesta.",
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 color = AmberAccent,
                 lineHeight = 15.sp
             )
@@ -874,7 +775,7 @@ private fun MacroPill(modifier: Modifier, value: String, label: String, accent: 
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(value, fontFamily = SpaceGrotesk, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = accent, maxLines = 1)
-        Text(label, fontSize = 10.sp, color = TextMuted, maxLines = 1)
+        Text(label, fontSize = 11.sp, color = TextMuted, maxLines = 1)
     }
 }
 
@@ -894,7 +795,7 @@ private fun BuildingPlanOverlay() {
             Text(
                 "Creando tu plan...",
                 fontFamily = SpaceGrotesk,
-                fontSize = 18.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary
             )
@@ -915,7 +816,7 @@ private fun StepHeader(title: String, subtitle: String) {
         Text(
             title,
             fontFamily = SpaceGrotesk,
-            fontSize = 23.sp,
+            fontSize = 22.sp,
             lineHeight = 29.sp,
             fontWeight = FontWeight.Bold,
             color = TextPrimary,
@@ -986,7 +887,7 @@ private fun OptionRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary, lineHeight = 19.sp)
             if (subtitle != null) {
-                Text(subtitle, fontSize = 11.5.sp, color = TextSecondary, lineHeight = 15.sp)
+                Text(subtitle, fontSize = 12.sp, color = TextSecondary, lineHeight = 15.sp)
             }
         }
         SelectionIndicator(selected = selected, accent = accent, multiSelect = multiSelect)
@@ -1084,7 +985,7 @@ private fun PlanCard(icon: ImageVector, title: String, desc: String, selected: B
         Column(modifier = Modifier.weight(1f)) {
             Text(title, fontFamily = SpaceGrotesk, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
             Spacer(Modifier.height(4.dp))
-            Text(desc, fontSize = 11.5.sp, color = TextSecondary, lineHeight = 16.sp)
+            Text(desc, fontSize = 12.sp, color = TextSecondary, lineHeight = 16.sp)
         }
         SelectionIndicator(selected = selected, accent = Primary, multiSelect = false)
     }

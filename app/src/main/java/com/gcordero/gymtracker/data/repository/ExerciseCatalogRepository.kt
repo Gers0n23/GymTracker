@@ -1,6 +1,7 @@
 package com.gcordero.gymtracker.data.repository
 
 import com.gcordero.gymtracker.domain.model.CatalogExercise
+import com.gcordero.gymtracker.domain.model.MuscleGroups
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 
@@ -38,7 +39,7 @@ class ExerciseCatalogRepository(
         return all.filter { exercise ->
             // Filtro por grupo muscular si se especificó
             val matchesMuscle = muscleGroup == null
-                || exercise.muscleGroup.equals(muscleGroup, ignoreCase = true)
+                || MuscleGroups.sameGroup(exercise.muscleGroup, muscleGroup)
 
             // Filtro por texto: busca en nombre y en los aliases
             val matchesQuery = normalizedQuery.isEmpty()
@@ -75,6 +76,30 @@ class ExerciseCatalogRepository(
         val docRef = catalogCollection.document()
         val saved = exercise.copy(id = docRef.id)
         docRef.set(saved).await()
+    }
+
+    /**
+     * Actualiza solo los campos de prescripción de un ejercicio ya existente en el catálogo
+     * (usado por `ExerciseCatalogSeeder.enrichPrescriptionIfNeeded` para completar ejercicios
+     * sembrados antes de que existieran estos campos, sin tocar el resto del documento).
+     */
+    suspend fun updatePrescription(
+        exerciseId: String,
+        repMin: Int?,
+        repMax: Int?,
+        restSeconds: Int?,
+        targetRir: Int?,
+        setupNote: String
+    ) {
+        catalogCollection.document(exerciseId).update(
+            mapOf(
+                "repMin" to repMin,
+                "repMax" to repMax,
+                "restSeconds" to restSeconds,
+                "targetRir" to targetRir,
+                "setupNote" to setupNote
+            )
+        ).await()
     }
 
     /** Invalida la caché (útil si se actualizó el catálogo remotamente). */

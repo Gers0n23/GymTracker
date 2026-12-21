@@ -160,13 +160,5 @@ data class DashboardUiState(
     val regionProgress: List<MuscleRegionProgress> = emptyList(),
     // Roadmap §5 (Fase F): entrada discreta al dashboard de correlación, visible
     // solo cuando hay suficiente historial real para que no se abra vacío.
-    val showCorrelationBanner: Boolean = false,
-    /**
-     * Qué ilustración de cuerpo usar en el mapa de recuperación ("Anatomía Luminosa",
-     * 05-Ago-2026): ámbar sobre el cuerpo masculino, turquesa sobre el femenino. Lee la misma
-     * preferencia ("is_male") que guarda `BodyMetricsViewModel` en el onboarding — no hay un
-     * campo de género en `User` todavía, así que esta es la única fuente hoy. Default true
-     * (masculino) para no bloquear a quien nunca pasó por esa pantalla.
-     */
-    val isMale: Boolean = true
+    val showCorrelationBanner: Boolean = false
 )

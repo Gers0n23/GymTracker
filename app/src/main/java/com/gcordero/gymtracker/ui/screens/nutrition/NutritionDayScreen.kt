@@ -28,6 +28,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gcordero.gymtracker.domain.model.MealType
 import com.gcordero.gymtracker.domain.model.NutritionLog
 import com.gcordero.gymtracker.ui.components.GradientHeroCard
+import com.gcordero.gymtracker.ui.components.GymFab
 import com.gcordero.gymtracker.ui.components.ProgressRing
 import com.gcordero.gymtracker.ui.components.dashedBorder
 import com.gcordero.gymtracker.ui.theme.Secondary
@@ -80,11 +81,13 @@ fun NutritionDayScreen(
     val totalProt = logs.sumOf { it.proteinG }
     val totalCarb = logs.sumOf { it.carbsG }
     val totalFat = logs.sumOf { it.fatG }
+    val reward by viewModel.reward.collectAsState()
 
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Comidas de hoy", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Txt1) },
+                title = { Text("Comidas de hoy", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Txt1) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver", tint = Txt1)
@@ -94,18 +97,12 @@ fun NutritionDayScreen(
             )
         },
         floatingActionButton = {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Brush.linearGradient(listOf(Indigo, Secondary)))
-                    .clickable { viewModel.setPendingMealTypeFromClock(); addFlow.open() }
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(Icons.Default.Add, null, tint = Color.White, modifier = Modifier.size(19.dp))
-                Text("Agregar comida", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
-            }
+            GymFab(
+                icon = Icons.Default.Add,
+                contentDescription = "Agregar comida",
+                label = "Agregar comida",
+                onClick = { viewModel.setPendingMealTypeFromClock(); addFlow.open() }
+            )
         },
         containerColor = Bg
     ) { padding ->
@@ -146,6 +143,8 @@ fun NutritionDayScreen(
     }
 
     NutritionAddFlowHost(state = addFlow, viewModel = viewModel, onOpenPaywall = onOpenPaywall)
+    RewardHost(reward = reward, onConsumed = viewModel::consumeReward)
+    }
 
     logToEdit?.let { log ->
         EditLogDialog(
@@ -192,9 +191,9 @@ private fun DaySummaryCard(
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(
                     "$totalCal",
-                    fontFamily = SpaceGrotesk, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Txt1
+                    fontFamily = SpaceGrotesk, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Txt1
                 )
-                Text("/ $targetCal kcal", fontSize = 12.5.sp, color = Txt2, modifier = Modifier.padding(bottom = 3.dp))
+                Text("/ $targetCal kcal", fontSize = 13.sp, color = Txt2, modifier = Modifier.padding(bottom = 3.dp))
             }
             Spacer(Modifier.height(11.dp))
             MacroSegmentBar(totalProt, totalCarb, totalFat, targetCal)
@@ -283,7 +282,7 @@ private fun MealDetailItemRow(log: NutritionLog, onTap: () -> Unit, onLongPress:
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(
                 log.description.replaceFirstChar { it.uppercase() },
-                fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Txt1,
+                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Txt1,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -316,11 +315,11 @@ private fun EmptyMealCard(modifier: Modifier = Modifier, mealType: MealType, onA
         ) {
             Icon(mealType.icon, null, tint = tint, modifier = Modifier.size(18.dp))
         }
-        Text(mealType.label, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Txt1)
+        Text(mealType.label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Txt1)
         Text("Sin registros", fontSize = 11.sp, color = Txt3)
         Text(
             "+ Añadir",
-            fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Indigo,
+            fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Indigo,
             modifier = Modifier
                 .clip(RoundedCornerShape(999.dp))
                 .background(IndigoDim)
@@ -333,6 +332,6 @@ private fun EmptyMealCard(modifier: Modifier = Modifier, mealType: MealType, onA
 private fun MacroDot(prefix: String, value: String, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(Modifier.size(5.dp).clip(RoundedCornerShape(2.5.dp)).background(color))
-        Text("$prefix $value", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Txt2)
+        Text("$prefix $value", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Txt2)
     }
 }

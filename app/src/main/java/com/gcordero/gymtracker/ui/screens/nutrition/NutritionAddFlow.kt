@@ -17,6 +17,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -110,6 +111,7 @@ internal fun NutritionAddFlowHost(
             quotaLabel = aiQuotaRemaining?.let {
                 "Te queda${if (it == 1) "" else "n"} $it de ${AiUsageRepository.MONTHLY_FREE_LIMIT} análisis IA este mes"
             },
+            aiRemaining = aiQuotaRemaining,
             onDismiss = { state.addSheetVisible = false },
             onCatalogo = { state.addSheetVisible = false; showCatalogSheet = true },
             onPhoto = { state.addSheetVisible = false; showImageSourceSheet = true },
@@ -124,7 +126,8 @@ internal fun NutritionAddFlowHost(
     if (showCatalogSheet) {
         FoodCatalogSheet(
             onBack = { showCatalogSheet = false; state.addSheetVisible = true },
-            onDismiss = { showCatalogSheet = false }
+            onDismiss = { showCatalogSheet = false },
+            onAdd = { macros -> showCatalogSheet = false; viewModel.logNutrition(macros, pendingMeal) }
         )
     }
 
@@ -285,15 +288,31 @@ private fun AnalyzingDialog() {
 private fun AddMealBottomSheet(
     mealType: MealType,
     quotaLabel: String? = null,
+    aiRemaining: Int? = null,
     onDismiss: () -> Unit,
     onCatalogo: () -> Unit,
     onPhoto: () -> Unit,
     onBarcode: () -> Unit,
     onText: () -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Modal) {
+    // `skipPartiallyExpanded`: la hoja abre completa. Por defecto Material la abre a media
+    // altura, así que la última opción — "Describir con texto" — quedaba fuera de pantalla y
+    // había que arrastrar la hoja hacia arriba para verla. Nadie descubre eso solo.
+    //
+    // `navigationBarsPadding` reemplaza un `padding(bottom = 40.dp)` que adivinaba la altura
+    // de la barra del sistema: con navegación de 3 botones no alcanzaba y recortaba la fila.
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Modal,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 40.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text("Agregar comida", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Txt1)
@@ -307,7 +326,7 @@ private fun AddMealBottomSheet(
                 Icon(mealType.icon, null, tint = mealType.tint, modifier = Modifier.size(14.dp))
                 Text(
                     "Se guardará en ${mealType.label} · puedes cambiarlo al confirmar",
-                    fontSize = 11.5.sp, color = Txt2
+                    fontSize = 12.sp, color = Txt2
                 )
             }
             Spacer(Modifier.height(2.dp))
@@ -335,7 +354,7 @@ private fun AddMealBottomSheet(
                 HorizontalDivider(modifier = Modifier.weight(1f), color = Border)
                 Text(
                     "ESTIMAR CON IA",
-                    fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Txt3,
+                    fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Txt3,
                     letterSpacing = 0.5.sp
                 )
                 HorizontalDivider(modifier = Modifier.weight(1f), color = Border)
@@ -352,7 +371,7 @@ private fun AddMealBottomSheet(
                 iconBg = AmberAccent.copy(alpha = 0.11f),
                 title = "Foto del plato",
                 subtitle = "Macros estimadas en segundos, editables",
-                badge = { PremiumBadge() },
+                badge = aiBadge(aiRemaining),
                 onClick = onPhoto
             )
             AddMethodRow(
@@ -361,7 +380,8 @@ private fun AddMealBottomSheet(
                 iconBg = Carbs.copy(alpha = 0.11f),
                 title = "Código de barras",
                 subtitle = "Datos exactos de productos envasados",
-                badge = { PremiumBadge() },
+                // Open Food Facts, sin IA ni cuota: marcarlo "Premium" era falso.
+                badge = { FreeBadge() },
                 onClick = onBarcode
             )
             AddMethodRow(
@@ -370,7 +390,7 @@ private fun AddMealBottomSheet(
                 iconBg = GreenAccent.copy(alpha = 0.11f),
                 title = "Describir con texto",
                 subtitle = "\"2 huevos y una taza de arroz\"",
-                badge = { PremiumBadge() },
+                badge = aiBadge(aiRemaining),
                 onClick = onText
             )
         }
@@ -417,11 +437,35 @@ private fun AddMethodRow(
     }
 }
 
+/**
+ * "Premium" junto a "te quedan 5 de 5" se contradecía: el usuario free SÍ puede usarlo. La
+ * insignia dice lo que pasa al tocar: cuántos le quedan, o Premium sólo cuando se agotaron.
+ * Null (Pro, o la cuota aún no cargó) no muestra insignia.
+ */
+private fun aiBadge(remaining: Int?): (@Composable () -> Unit)? = when {
+    remaining == null -> null
+    remaining > 0 -> { { QuotaBadge(remaining) } }
+    else -> { { PremiumBadge() } }
+}
+
+@Composable
+private fun QuotaBadge(remaining: Int) {
+    Text(
+        "$remaining gratis",
+        fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IndigoLight,
+        letterSpacing = 0.4.sp,
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(Indigo.copy(alpha = 0.16f))
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+    )
+}
+
 @Composable
 private fun FreeBadge() {
     Text(
         "Gratis",
-        fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = GreenAccent,
+        fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GreenAccent,
         letterSpacing = 0.4.sp,
         modifier = Modifier
             .clip(RoundedCornerShape(4.dp))
@@ -443,16 +487,14 @@ private fun PremiumBadge() {
         Icon(Icons.Default.Star, null, tint = AmberAccent, modifier = Modifier.size(9.dp))
         Text(
             "Premium",
-            fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = AmberAccent, letterSpacing = 0.4.sp
+            fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AmberAccent, letterSpacing = 0.4.sp
         )
     }
 }
 
-// ── Catálogo de alimentos (maqueta) ──────────────────────────────────────────────
-// Placeholder visual: busca el look del diseño (búsqueda + chips de categoría +
-// lista con macros), pero sin datos reales todavía — no hay colección Firestore de
-// alimentos ni lógica de filtrado. "Agregar" solo confirma la maqueta con un Toast
-// en vez de llamar a viewModel.logNutrition. Se conecta de verdad más adelante.
+// ── Catálogo de alimentos ────────────────────────────────────────────────────────
+// Lista corta de porciones comunes con macros fijas. Todavía sin colección Firestore ni
+// búsqueda real, pero "Agregar" registra la porción elegida (sin IA, no gasta cuota).
 
 private data class CatalogFoodMock(
     val name: String,
@@ -477,14 +519,18 @@ private val catalogMockCategories = listOf("Frecuentes", "Proteínas", "Carbos",
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FoodCatalogSheet(onBack: () -> Unit, onDismiss: () -> Unit) {
+private fun FoodCatalogSheet(onBack: () -> Unit, onDismiss: () -> Unit, onAdd: (ScannedMacros) -> Unit) {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(catalogMockCategories.first()) }
     var selected by remember { mutableStateOf<CatalogFoodMock?>(null) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Modal) {
-        Column(modifier = Modifier.fillMaxWidth().heightIn(min = 480.dp)) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Modal,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().heightIn(min = 480.dp).navigationBarsPadding()) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -495,7 +541,7 @@ private fun FoodCatalogSheet(onBack: () -> Unit, onDismiss: () -> Unit) {
                     modifier = Modifier.size(21.dp).clickable(onClick = onBack)
                 )
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Catálogo de alimentos", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Txt1)
+                    Text("Catálogo de alimentos", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Txt1)
                     Text("Macros exactas · sin IA", fontSize = 11.sp, color = Txt3)
                 }
                 FreeBadge()
@@ -557,10 +603,23 @@ private fun FoodCatalogSheet(onBack: () -> Unit, onDismiss: () -> Unit) {
                     .clip(RoundedCornerShape(12.dp))
                     .background(if (selected != null) Indigo else CardHi)
                     .clickable(enabled = selected != null) {
-                        // Maqueta: el catálogo real de alimentos (Firestore) llega en una
-                        // próxima iteración; por ahora esto no persiste nada.
-                        Toast.makeText(context, "Catálogo de alimentos — disponible pronto", Toast.LENGTH_SHORT).show()
-                        onDismiss()
+                        // Antes era una maqueta con Toast "disponible pronto" que no guardaba
+                        // nada, pese a ofrecerse como "Gratis · macros exactas". Las porciones de
+                        // la lista ya traen sus macros: se registran tal cual.
+                        selected?.let { f ->
+                            onAdd(
+                                ScannedMacros(
+                                    description = "${f.name} · ${f.portion}",
+                                    calories = f.kcal,
+                                    proteinG = f.protein.toDouble(),
+                                    carbsG = f.carbs.toDouble(),
+                                    fatG = f.fat.toDouble(),
+                                    fiberG = 0.0,
+                                    confidence = "alta",
+                                    source = MacroSource.BARCODE_DB
+                                )
+                            )
+                        }
                     }
                     .padding(14.dp),
                 contentAlignment = Alignment.Center
@@ -594,7 +653,7 @@ private fun CatalogFoodRow(food: CatalogFoodMock, selected: Boolean, onToggle: (
             Icon(food.icon, null, tint = food.iconTint, modifier = Modifier.size(18.dp))
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("${food.name} · ${food.portion}", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Txt1)
+            Text("${food.name} · ${food.portion}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Txt1)
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 MacroPill("P ${food.protein}", Protein)
                 MacroPill("C ${food.carbs}", Carbs)
@@ -604,7 +663,7 @@ private fun CatalogFoodRow(food: CatalogFoodMock, selected: Boolean, onToggle: (
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text("${food.kcal}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Txt1)
-                Text(" kcal", fontSize = 10.sp, color = Txt3)
+                Text(" kcal", fontSize = 11.sp, color = Txt3)
             }
             Box(
                 modifier = Modifier
@@ -627,9 +686,18 @@ private fun CatalogFoodRow(food: CatalogFoodMock, selected: Boolean, onToggle: (
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ImageSourceSheet(onDismiss: () -> Unit, onCamera: () -> Unit, onGallery: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Modal) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Modal,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 40.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text("Escanear tu plato", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Txt1)
@@ -836,7 +904,7 @@ private fun SourceBadge(source: MacroSource, confidence: String) {
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Icon(icon, null, tint = color, modifier = Modifier.size(12.dp))
-        Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = color)
+        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = color)
     }
 }
 

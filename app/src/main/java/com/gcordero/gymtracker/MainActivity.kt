@@ -1,8 +1,10 @@
 package com.gcordero.gymtracker
 
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableStateOf
@@ -19,7 +21,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // La UI es siempre oscura: forzamos íconos claros en las barras del sistema. Con el
+        // enableEdgeToEdge() por defecto (SystemBarStyle.auto) un teléfono en modo claro
+        // pintaba hora/batería en gris oscuro sobre nuestro fondo negro — ilegibles.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
         openNutritionAddSignal.value = intent?.getBooleanExtra(EXTRA_OPEN_NUTRITION_ADD, false) ?: false
         setContent {
             GymTrackerTheme {

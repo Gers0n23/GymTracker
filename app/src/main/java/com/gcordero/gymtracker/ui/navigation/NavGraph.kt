@@ -18,6 +18,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -195,10 +196,20 @@ fun NavGraph(
             DashboardScreen(navController = navController)
         }
         composable(Screen.Routines.route) { backStackEntry ->
+            val showMyRoutines by backStackEntry.savedStateHandle
+                .getStateFlow(SHOW_MY_ROUTINES_KEY, false)
+                .collectAsState()
             RoutinesScreen(
+                showMyRoutinesRequest = showMyRoutines,
+                onShowMyRoutinesHandled = { backStackEntry.savedStateHandle[SHOW_MY_ROUTINES_KEY] = false },
                 onRoutineClick = { routineId ->
                     if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                         navController.navigate(Screen.RoutineDetail.createRoute(routineId))
+                    }
+                },
+                onStartRoutine = { routineId ->
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.ActiveSession.createRoute(routineId))
                     }
                 },
                 onMuscleGroupClick = { muscleGroup ->
@@ -264,6 +275,12 @@ fun NavGraph(
                 programId = programId,
                 onBack = { navController.popBackStack() },
                 onProgramApplied = {
+                    // Al volver, "Mis rutinas" y no Explorar: el sub-tab se guarda con
+                    // rememberSaveable y el usuario no veía las rutinas que acababa de agregar.
+                    runCatching {
+                        navController.getBackStackEntry(Screen.Routines.route)
+                            .savedStateHandle[SHOW_MY_ROUTINES_KEY] = true
+                    }
                     navController.popBackStack(Screen.Routines.route, inclusive = false)
                 }
             )
@@ -322,7 +339,12 @@ fun NavGraph(
                         }
                     }
                 },
-                onAbandon = { navController.popBackStack() }
+                onAbandon = { navController.popBackStack() },
+                onOpenPaywall = {
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.Paywall.route)
+                    }
+                }
             )
         }
         composable("session_summary") {
@@ -489,3 +511,6 @@ private fun SessionNotFoundScreen(onBackClick: () -> Unit) {
         }
     }
 }
+
+/** Señal ProgramDetail → Routines: abrir el sub-tab "Mis rutinas" tras aplicar un programa. */
+private const val SHOW_MY_ROUTINES_KEY = "show_my_routines"

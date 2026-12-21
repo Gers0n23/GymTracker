@@ -212,6 +212,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             runCatching {
                 ExerciseCatalogSeeder.seedIfEmpty(catalogRepository)
+                ExerciseCatalogSeeder.enrichPrescriptionIfNeeded(catalogRepository)
                 // Roadmap §16.4 paso 3: los programas curados dependen de que el catálogo ya
                 // tenga los ejercicios que referencian por nombre — por eso corre justo después.
                 ProgramTemplateSeeder.seedIfEmpty(catalogRepository, templateRepository)

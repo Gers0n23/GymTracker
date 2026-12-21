@@ -1,5 +1,9 @@
 package com.gcordero.gymtracker.ui.screens.session
 
+import com.gcordero.gymtracker.domain.util.formatWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -33,12 +37,15 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Stop
@@ -47,6 +54,7 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -79,6 +87,8 @@ import com.gcordero.gymtracker.data.repository.personalBestScore
 import com.gcordero.gymtracker.data.util.ExerciseLoggingTutorialPreferences
 import com.gcordero.gymtracker.domain.model.CatalogExercise
 import com.gcordero.gymtracker.domain.model.Exercise
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import com.gcordero.gymtracker.domain.model.ExerciseType
 import com.gcordero.gymtracker.domain.model.SetRecord
 import com.gcordero.gymtracker.domain.model.TrainingLevel
@@ -86,6 +96,7 @@ import com.gcordero.gymtracker.domain.util.DeloadSignal
 import com.gcordero.gymtracker.domain.util.ExerciseSessionLog
 import com.gcordero.gymtracker.domain.util.ProgressionSuggestion
 import com.gcordero.gymtracker.ui.components.GlassCard
+import com.gcordero.gymtracker.ui.components.MuscleGroupThumbnail
 import com.gcordero.gymtracker.ui.components.MusicControlBubble
 import com.gcordero.gymtracker.ui.components.ProgressRing
 import com.gcordero.gymtracker.ui.theme.AmberAccent
@@ -121,9 +132,17 @@ private fun typeColor(type: ExerciseType): Color = type.accent
  */
 private fun String.toDecimalOrNull(): Double? = trim().replace(',', '.').toDoubleOrNull()
 
-/** Prellenado sin decimal inútil: 60.0 → "60", 22.5 → "22.5". */
-private fun Double.formatInput(): String =
-    if (this % 1.0 == 0.0) toInt().toString() else toString()
+/**
+ * Formato que aceptan los campos de peso/reps: peso hasta 9999,99 (coma o punto), reps y
+ * segundos hasta 3 dígitos. Sin límite, un dígito de más (1233 en vez de 33) pasaba sin que
+ * se viera y terminaba inflando volumen, récords y la progresión.
+ */
+private fun acceptsNumberInput(text: String, keyboardType: KeyboardType): Boolean =
+    if (keyboardType == KeyboardType.Number) text.matches(Regex("\\d{0,3}"))
+    else text.matches(Regex("\\d{0,4}([.,]\\d{0,2})?"))
+
+/** Prellenado sin decimal inútil: 60.0 → "60", 22.5 → "22.5" (máx. 2 decimales, ver [formatWeight]). */
+private fun Double.formatInput(): String = formatWeight(this)
 
 /**
  * Escalón de carga del material, para los steppers de peso. Mismo criterio que usa
@@ -146,10 +165,10 @@ fun TimerBadge(seconds: Int) {
     val secs = seconds % 60
     Box(
         modifier = Modifier
-            .padding(end = 16.dp)
+            .padding(end = 8.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(PrimaryDim)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             Icon(Icons.Outlined.Timer, contentDescription = null, tint = PrimaryLight, modifier = Modifier.size(13.dp))
@@ -170,6 +189,7 @@ fun ActiveSessionScreen(
     routineId: String,
     onFinish: () -> Unit,
     onAbandon: () -> Unit = {},
+    onOpenPaywall: () -> Unit = {},
     viewModel: ActiveSessionViewModel = viewModel(factory = ActiveSessionViewModel.Factory)
 ) {
     val exercises by viewModel.exercises.collectAsState()
@@ -185,6 +205,8 @@ fun ActiveSessionScreen(
     val restNextAction by viewModel.restNextAction.collectAsState()
     val restMessage by viewModel.restMessage.collectAsState()
     val isDraftRestored by viewModel.isDraftRestored.collectAsState()
+    val budgetOffer by viewModel.budgetOffer.collectAsState()
+    val pace by viewModel.pace.collectAsState()
     val restCompleted by viewModel.restCompleted.collectAsState()
     val trainingLevel by viewModel.trainingLevel.collectAsState()
     val progressionSuggestions by viewModel.progressionSuggestions.collectAsState()
@@ -193,6 +215,8 @@ fun ActiveSessionScreen(
     val lastSessionDate by viewModel.lastSessionDate.collectAsState()
     val exerciseHistory by viewModel.exerciseHistory.collectAsState()
     val isLoadingHistory by viewModel.isLoadingHistory.collectAsState()
+    val isProUser by viewModel.isProUser.collectAsState()
+    val exerciseHistoryTotalCount by viewModel.exerciseHistoryTotalCount.collectAsState()
     val exerciseTimerSeconds by viewModel.exerciseTimerSeconds.collectAsState()
     val isExerciseTimerRunning by viewModel.isExerciseTimerRunning.collectAsState()
 
@@ -281,6 +305,12 @@ fun ActiveSessionScreen(
             type = currentExercise.type,
             history = exerciseHistory,
             isLoading = isLoadingHistory,
+            isProUser = isProUser,
+            totalSessionsCount = exerciseHistoryTotalCount,
+            onUpgradeClick = {
+                showHistorySheet = false
+                onOpenPaywall()
+            },
             onDismiss = { showHistorySheet = false }
         )
     }
@@ -353,6 +383,50 @@ fun ActiveSessionScreen(
             dismissButton = {
                 TextButton(onClick = { showAbandonDialog = false }) {
                     Text("Continuar entrenamiento", color = PrimaryLight)
+                }
+            },
+            containerColor = SurfaceModal,
+            tonalElevation = 0.dp
+        )
+    }
+
+    budgetOffer?.let { offer ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissBudgetOffer() },
+            title = {
+                Text(
+                    "Esta rutina no cabe en tus ${offer.budgetMinutes} min",
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Completa te toma ~${offer.fullMinutes} min" +
+                            (if (offer.isPersonalized) " (según tus sesiones anteriores)." else ".") +
+                            " Versión ajustada, sin tocar los básicos:",
+                        color = TextSecondary
+                    )
+                    offer.fit.changes.forEach { change ->
+                        Text("•  $change", color = TextPrimary, fontSize = 13.sp)
+                    }
+                    Text(
+                        if (offer.fit.fits) "Queda en ~${offer.fit.estimatedMinutes} min. Solo cambia hoy: tu rutina queda igual."
+                        else "Aun así son ~${offer.fit.estimatedMinutes} min: los básicos solos ya pasan tu tiempo. Solo cambia hoy.",
+                        color = if (offer.fit.fits) TextSecondary else AmberAccent,
+                        fontSize = 12.sp
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.acceptBudgetFit() }) {
+                    Text("Usar versión ajustada", color = GreenAccent, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissBudgetOffer() }) {
+                    Text("Hacerla completa", color = PrimaryLight)
                 }
             },
             containerColor = SurfaceModal,
@@ -456,18 +530,37 @@ fun ActiveSessionScreen(
                             Text(
                                 routineName.ifEmpty { "Entrenamiento" },
                                 fontFamily = SpaceGrotesk,
-                                fontSize = 18.sp,
+                                fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = TextPrimary,
                                 maxLines = 1,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
                             if (exercises.isNotEmpty()) {
+                                // Lo que falta, no solo lo hecho: con 1 hora para entrenar, saber
+                                // a tiempo que vas atrasado permite decidir qué saltarse antes de
+                                // quedarte sin los últimos 3 ejercicios.
+                                val paceNow = pace
+                                val subtitle = buildAnnotatedString {
+                                    append("Ejercicio ${currentIndex + 1}/${exercises.size}  ·  ")
+                                    if (paceNow == null) {
+                                        append("$setsWithWork serie${if (setsWithWork == 1) "" else "s"}")
+                                    } else if (paceNow.overBudgetMinutes > 0) {
+                                        withStyle(SpanStyle(color = AmberAccent, fontWeight = FontWeight.SemiBold)) {
+                                            append("faltan ~${paceNow.remainingMinutes} min · +${paceNow.overBudgetMinutes} de tu tiempo")
+                                        }
+                                    } else {
+                                        append("faltan ~${paceNow.remainingMinutes} min")
+                                    }
+                                }
                                 Text(
-                                    "Ejercicio ${currentIndex + 1}/${exercises.size}  ·  " +
-                                        "$setsWithWork serie${if (setsWithWork == 1) "" else "s"}",
+                                    subtitle,
                                     fontSize = 11.sp,
-                                    color = TextSecondary
+                                    color = TextSecondary,
+                                    // Una línea: con fuente grande "series" saltaba a un segundo
+                                    // renglón que la barra superior recortaba.
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -481,9 +574,16 @@ fun ActiveSessionScreen(
                                 // guardado + borrado del borrador sin vuelta atrás. El botón
                                 // Atrás ya confirmaba; esto era la inconsistencia inversa.
                                 onClick = { showFinishDialog = true },
+                                // Verde, no rojo. Terminar el entrenamiento es el momento más
+                                // positivo del flujo y estaba pintado como un botón de borrar,
+                                // contra la propia regla cromática de `SessionTokens` (rojo =
+                                // destructivo). El rojo tenía sentido cuando la acción era
+                                // inmediata; ahora hay diálogo de confirmación y ya no lo gana.
+                                // Tono, no relleno: un verde sólido competía con el CTA principal
+                                // de la serie. El verde sigue diciendo "terminar bien".
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = RedAccent,
-                                    disabledContainerColor = RedAccent.copy(alpha = 0.5f)
+                                    containerColor = SessionTokens.Done.copy(alpha = 0.14f),
+                                    disabledContainerColor = SessionTokens.Done.copy(alpha = 0.08f)
                                 ),
                                 enabled = !isSessionSaved,
                                 modifier = Modifier.padding(end = 16.dp).height(32.dp),
@@ -493,11 +593,11 @@ fun ActiveSessionScreen(
                                 if (isSessionSaved) {
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(14.dp),
-                                        color = Color.White,
+                                        color = SessionTokens.Done,
                                         strokeWidth = 2.dp
                                     )
                                 } else {
-                                    Text("FINALIZAR", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    Text("Finalizar", style = MaterialTheme.typography.labelMedium, color = SessionTokens.Done, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -541,8 +641,7 @@ fun ActiveSessionScreen(
                 ) {
                     exercises.forEachIndexed { index, ex ->
                         val isActive = index == currentIndex
-                        val worked = sets[ex.id].orEmpty()
-                            .any { it.reps > 0 || it.weight > 0 || (it.durationSeconds ?: 0) > 0 }
+                        val worked = sets[ex.id].orEmpty().any { it.hasRealWork }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -627,6 +726,7 @@ fun ActiveSessionScreen(
                             viewModel.nextExercise()
                         },
                         onFinishSession = {
+                            viewModel.confirmCurrentSet()
                             viewModel.onSetCompleted(currentExercise.id)
                             showFinishDialog = true
                         }
@@ -641,7 +741,7 @@ fun ActiveSessionScreen(
             val nextSetInfo = when (currentExercise?.type) {
                 ExerciseType.TIMED -> "Serie ${currentSetNum + 1} • ${currentSet?.durationSeconds ?: 0}s"
                 ExerciseType.CARDIO -> currentExercise.name
-                else -> "Serie ${currentSetNum + 1} • ${currentSet?.weight?.formatInput() ?: 0} kg"
+                else -> "Serie ${currentSetNum + 1} · ${currentSet?.weight?.formatInput() ?: 0} kg × ${currentSet?.reps ?: 0}"
             }
             if (restExpanded || restCompleted) {
                 RestOverlay(
@@ -724,7 +824,8 @@ private fun sessionScore(sets: List<SetRecord>, type: ExerciseType): Double {
 }
 
 private fun formatSessionScore(score: Double, type: ExerciseType): String = when (type) {
-    ExerciseType.STRENGTH -> "${score.formatInput()} kg"
+    // Volumen (kg×reps) promediado: los decimales no aportan y alargaban la cifra.
+    ExerciseType.STRENGTH -> "${kotlin.math.round(score).toLong()} kg"
     ExerciseType.TIMED -> "${score.toInt()} s"
     ExerciseType.CARDIO -> "${"%.2f".format(score)} km"
 }
@@ -854,7 +955,7 @@ private fun ExerciseActionIcon(
                 )
             }
         }
-        Text(label, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary, letterSpacing = 0.3.sp)
+        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary, letterSpacing = 0.3.sp)
     }
 }
 
@@ -884,7 +985,7 @@ private fun InsightsPanel(
     ) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Icon(Icons.Filled.Insights, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
-            Text(message, fontSize = 12.5.sp, color = TextSecondary, lineHeight = 17.sp, modifier = Modifier.weight(1f))
+            Text(message, fontSize = 13.sp, color = TextSecondary, lineHeight = 17.sp, modifier = Modifier.weight(1f))
             Icon(
                 Icons.Filled.ExpandLess,
                 contentDescription = "Ocultar",
@@ -896,14 +997,14 @@ private fun InsightsPanel(
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 if (volumeKg > 0) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Volumen", fontSize = 11.5.sp, color = TextMuted)
-                        Text("${volumeKg.formatInput()} kg", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                        Text("Volumen", fontSize = 12.sp, color = TextMuted)
+                        Text("${volumeKg.formatInput()} kg", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     }
                 }
                 if (avgRir != null) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("RIR medio", fontSize = 11.5.sp, color = TextMuted)
-                        Text(avgRir.formatInput(), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                        Text("RIR medio", fontSize = 12.sp, color = TextMuted)
+                        Text(avgRir.formatInput(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     }
                 }
                 if (trendLabel != null) {
@@ -916,7 +1017,7 @@ private fun InsightsPanel(
                         )
                         Text(
                             trendLabel,
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = if (trendUp) GreenAccent else SessionTokens.Caution
                         )
@@ -981,22 +1082,24 @@ private fun ExercisePickerSheet(
     onSelect: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
+    // `hasRealWork` y no "reps > 0 || weight > 0": el peso pre-rellenado de una serie que aún
+    // no se hizo marcaba el ejercicio como 3/4 cuando solo había 2 series registradas.
+    fun loggedSets(ex: Exercise) = setsByExercise[ex.id].orEmpty().count { it.hasRealWork }
+
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SurfaceModal) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+        // LazyColumn: antes era un Column sin scroll, así que con rutinas de 8+ ejercicios (o
+        // fuente grande) los últimos quedaban fuera de pantalla y no había forma de elegirlos.
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            val doneCount = exercises.count { ex ->
-                val logged = setsByExercise[ex.id].orEmpty().count { it.reps > 0 || it.weight > 0 || (it.durationSeconds ?: 0) > 0 }
-                logged >= ex.targetSets.coerceAtLeast(1)
-            }
+            val doneCount = exercises.count { ex -> loggedSets(ex) >= ex.targetSets.coerceAtLeast(1) }
+            item {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     "EJERCICIOS DE LA SESIÓN",
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.2.sp,
                     color = TextSecondary
@@ -1004,16 +1107,16 @@ private fun ExercisePickerSheet(
                 Text(
                     "$doneCount de ${exercises.size} completados",
                     fontFamily = SpaceGrotesk,
-                    fontSize = 18.sp,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     color = TextPrimary
                 )
             }
+            }
 
-            exercises.forEachIndexed { index, ex ->
+            itemsIndexed(exercises, key = { _, ex -> ex.id }) { index, ex ->
                 val target = ex.targetSets.coerceAtLeast(1)
-                val logged = setsByExercise[ex.id].orEmpty()
-                    .count { it.reps > 0 || it.weight > 0 || (it.durationSeconds ?: 0) > 0 }
+                val logged = loggedSets(ex)
                 val isCurrent = index == currentIndex
                 val isDone = logged >= target
                 val accent = when {
@@ -1069,7 +1172,7 @@ private fun ExercisePickerSheet(
                         if (ex.muscleGroup.isNotEmpty()) {
                             Text(
                                 ex.muscleGroup.uppercase(),
-                                fontSize = 10.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 letterSpacing = 0.6.sp,
                                 color = TextMuted
@@ -1141,7 +1244,7 @@ private fun LineNumberStepper(
         // TextMuted (#4A4A4A, el del mockup) se apoya en un fondo blanco-ish; sobre el #1E1E1E
         // de la zona de registro desaparece. Estas dos etiquetas son las que dicen qué número
         // estás tocando, así que van en TextSecondary.
-        Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = TextSecondary)
+        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = TextSecondary)
         Spacer(Modifier.height(10.dp))
         // El número lleva `weight(1f)` y los botones un tamaño fijo, no al revés: con el número
         // en ancho fijo (74dp) la fila pedía 178dp dentro de una columna de ~156dp y el Row
@@ -1149,22 +1252,31 @@ private fun LineNumberStepper(
         // falta espacio en el número, nunca en los botones.
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             CircleStepButton(Icons.Filled.Remove, "Restar", Glass, TextSecondary) { bump(-step) }
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
                     .padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
+                // Al número le quedan ~70dp entre los dos botones: a 32sp fijos "102,5" se
+                // cortaba a "02,5". Se achica según cuántos caracteres hay que mostrar
+                // (~0.62em por dígito en SpaceGrotesk Bold). El piso de 14sp alcanza para el
+                // valor más largo que acepta [acceptsNumberInput] ("9999,99"): si no cabe, el
+                // campo se desplaza y oculta los primeros dígitos — 1233 se leía como "33".
+                val density = LocalDensity.current
+                val chars = value.length.coerceAtLeast(2)
+                val fitted = with(density) { (maxWidth / (chars * 0.62f)).toSp() }
+                val numberSize = fitted.value.coerceIn(14f, 32f).sp
                 if (value.isEmpty()) {
-                    Text("0", fontFamily = SpaceGrotesk, fontSize = 36.sp, fontWeight = FontWeight.Bold, color = TextMuted.copy(alpha = 0.4f))
+                    Text("0", fontFamily = SpaceGrotesk, fontSize = 32.sp, fontWeight = FontWeight.Bold, color = TextMuted.copy(alpha = 0.4f))
                 }
                 BasicTextField(
                     value = value,
-                    onValueChange = onValueChange,
+                    onValueChange = { if (acceptsNumberInput(it, keyboardType)) onValueChange(it) },
                     modifier = Modifier.fillMaxWidth(),
                     textStyle = androidx.compose.ui.text.TextStyle(
                         fontFamily = SpaceGrotesk,
-                        fontSize = 36.sp,
+                        fontSize = numberSize,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary,
                         textAlign = TextAlign.Center
@@ -1291,6 +1403,22 @@ fun ActiveExerciseFocusCard(
     var cardioZone by remember(exercise.id, setNumber) {
         mutableStateOf(currentSetRecord?.cardioZone ?: previousSetRecord?.cardioZone)
     }
+    // Velocidad+inclinación e intensidad son el MISMO dato contado de dos formas, y solo una
+    // aplica según la máquina: en cinta el par km/h + % es objetivo y medible; en bici, elíptica,
+    // remo o escaladora no hay km/h comparable y lo único honesto es la percepción (Z1–Z5).
+    // Mostrar ambos a la vez era pedir el doble de trabajo para registrar una sola cosa.
+    val isTreadmill = remember(exercise.equipment, exercise.name) {
+        val text = "${exercise.equipment} ${exercise.name}".lowercase()
+        listOf("cinta", "trotadora", "caminadora", "treadmill", "cinta de correr")
+            .any { text.contains(it) }
+    }
+    var treadmillMode by remember(exercise.id, setNumber) {
+        mutableStateOf(isTreadmill || initialSpeed > 0 || initialIncline > 0)
+    }
+    // La duración ya no tiene campo propio: el cronómetro ES la duración. Este diálogo es la
+    // salida de emergencia para el caso "hice los 20 min sin la app abierta".
+    var showCardioDurationDialog by remember(exercise.id, setNumber) { mutableStateOf(false) }
+    var showTimedDurationDialog by remember(exercise.id, setNumber) { mutableStateOf(false) }
 
     var showTechnique by remember(exercise.id) { mutableStateOf(false) }
     // Replegado por defecto (a diferencia del mockup): abrirlo automáticamente ocupaba demasiado
@@ -1339,13 +1467,14 @@ fun ActiveExerciseFocusCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(typeColor(exerciseType).copy(alpha = 0.15f))
-                        .border(1.dp, typeColor(exerciseType).copy(alpha = 0.35f), RoundedCornerShape(15.dp)),
-                    contentAlignment = Alignment.Center
+                // "Anatomía Luminosa": la miniatura muestra el grupo muscular que este
+                // ejercicio enciende, en vez del ícono genérico de tipo (fuerza/tiempo/cardio).
+                // Cardio no tiene grupo objetivo, así que ahí se conserva el ícono de tipo.
+                MuscleGroupThumbnail(
+                    muscleGroupLabel = exercise.muscleGroup,
+                    size = 48.dp,
+                    cornerRadius = 15.dp,
+                    accent = typeColor(exerciseType)
                 ) {
                     Icon(exerciseType.icon, contentDescription = null, tint = typeColor(exerciseType), modifier = Modifier.size(25.dp))
                 }
@@ -1380,7 +1509,13 @@ fun ActiveExerciseFocusCard(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                    if (exercise.muscleGroup.isNotEmpty() || exercise.equipment.isNotEmpty()) {
+                    // En cardio, `muscleGroup` y `equipment` valen los dos "Cardio", así que el
+                    // subtítulo se leía literalmente "CARDIO · CARDIO". El equipo solo aporta algo
+                    // cuando dice algo distinto del grupo.
+                    val equipmentLabel = exercise.equipment
+                        .takeIf { !it.equals(exercise.muscleGroup, ignoreCase = true) }
+                        .orEmpty()
+                    if (exercise.muscleGroup.isNotEmpty() || equipmentLabel.isNotEmpty()) {
                         // Dos tonos, como en el mockup: el grupo muscular lleva el color de
                         // acento del tipo de ejercicio, el equipo va en gris.
                         Row {
@@ -1393,12 +1528,12 @@ fun ActiveExerciseFocusCard(
                                     color = typeColor(exerciseType)
                                 )
                             }
-                            if (exercise.muscleGroup.isNotEmpty() && exercise.equipment.isNotEmpty()) {
+                            if (exercise.muscleGroup.isNotEmpty() && equipmentLabel.isNotEmpty()) {
                                 Text(" · ", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TextMuted)
                             }
-                            if (exercise.equipment.isNotEmpty()) {
+                            if (equipmentLabel.isNotEmpty()) {
                                 Text(
-                                    exercise.equipment.uppercase(),
+                                    equipmentLabel.uppercase(),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     letterSpacing = 0.8.sp,
@@ -1425,7 +1560,9 @@ fun ActiveExerciseFocusCard(
                     ExerciseActionIcon(
                         icon = Icons.Filled.Videocam,
                         label = "Vídeo",
-                        tint = PrimaryLight,
+                        // Monocromo: eran cinco colores (índigo, ámbar, cian, gris) sin significado;
+                        // el color queda para lo que está activo o tiene novedad.
+                        tint = TextSecondary,
                         onClick = {
                             try {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(exercise.mediaUrl)))
@@ -1437,21 +1574,21 @@ fun ActiveExerciseFocusCard(
                     ExerciseActionIcon(
                         icon = Icons.Outlined.Lightbulb,
                         label = "Técnica",
-                        tint = AmberAccent,
+                        tint = if (showTechnique) PrimaryLight else TextSecondary,
                         onClick = { showTechnique = !showTechnique }
                     )
                 }
                 ExerciseActionIcon(
                     icon = Icons.Outlined.History,
                     label = "Historial",
-                    tint = Secondary,
+                    tint = TextSecondary,
                     onClick = onOpenHistory
                 )
                 if (hasInsight) {
                     ExerciseActionIcon(
                         icon = Icons.Filled.Insights,
                         label = "Insights",
-                        tint = if (insightsOpen) AmberAccent else TextSecondary,
+                        tint = if (insightsOpen) PrimaryLight else TextSecondary,
                         showDot = !insightsOpen,
                         onClick = { insightsOpen = !insightsOpen }
                     )
@@ -1477,7 +1614,7 @@ fun ActiveExerciseFocusCard(
                     horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     Icon(Icons.Outlined.Lightbulb, contentDescription = null, tint = AmberAccent, modifier = Modifier.size(16.dp))
-                    Text(exercise.notes, fontSize = 12.5.sp, color = TextSecondary, lineHeight = 17.sp, modifier = Modifier.weight(1f))
+                    Text(exercise.notes, fontSize = 13.sp, color = TextSecondary, lineHeight = 17.sp, modifier = Modifier.weight(1f))
                 }
             }
 
@@ -1566,30 +1703,12 @@ fun ActiveExerciseFocusCard(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-            // Badge de serie y selector (CARDIO muestra "SESIÓN DE CARDIO")
+            // Badge de serie y selector.
             when (exerciseType) {
-                ExerciseType.CARDIO -> {
-                    Surface(color = typeColor(ExerciseType.CARDIO), shape = RoundedCornerShape(10.dp)) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                ExerciseType.CARDIO.icon,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                "SESIÓN DE CARDIO",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                }
+                // Cardio no emite nada aquí: su estado vive dentro del bloque del cronómetro,
+                // en la columna que antes era espacio muerto a la derecha del anillo. Una fila
+                // propia para dos palabras costaba 30dp de una pantalla que no cabía.
+                ExerciseType.CARDIO -> Unit
                 else -> {
                     val typeAccent = typeColor(exerciseType)
                     val labelColor = if (!isEditingPastSet && setNumber >= targetSets) GreenAccent
@@ -1620,10 +1739,9 @@ fun ActiveExerciseFocusCard(
                                 // Tres estados, no dos: la serie en curso, las que ya tienen
                                 // datos y las que siguen vacías. Con solo dos no había forma de
                                 // ver de un vistazo cuántas series llevabas hechas.
-                                val logged = exerciseSets.getOrNull(i)?.let {
-                                    if (exerciseType == ExerciseType.TIMED) (it.durationSeconds ?: 0) > 0
-                                    else it.reps > 0 || it.weight > 0
-                                } == true
+                                // hasRealWork: un peso pre-rellenado sin reps (o la serie copiada
+                                // tras el descanso) no es una serie hecha.
+                                val logged = exerciseSets.getOrNull(i)?.hasRealWork == true
                                 Box(
                                     modifier = Modifier
                                         .width(22.dp)
@@ -1679,10 +1797,12 @@ fun ActiveExerciseFocusCard(
                     // Peso y reps sin caja: el número vive sobre una línea, no dentro de un marco
                     // anidado dentro de la card. Los steppers ahora van pegados al número en vez
                     // de en una fila aparte debajo.
+                    // 16dp entre peso y reps: con 8dp el "+" del peso tocaba el "−" de reps y los
+                    // dos steppers se leían como una sola fila de cuatro botones.
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         LineNumberStepper(
                             label = "PESO · KG",
@@ -1754,11 +1874,34 @@ fun ActiveExerciseFocusCard(
                             onDismissHint(ExerciseLoggingTutorialPreferences.Hint.TIMED)
                         }
                     }
+                    // Un solo número en pantalla, como en cardio: el anillo muestra lo cronometrado
+                    // o, parado, lo escrito a mano. Antes debajo había además un campo de 80dp con
+                    // −/+ que repetía el mismo dato y empujaba el CTA fuera de la pantalla.
+                    val timedAccent = typeColor(ExerciseType.TIMED)
+                    val shownSeconds = if (isTimerRunning || timerSeconds > 0) timerSeconds
+                                       else durationText.toIntOrNull() ?: 0
+                    if (showTimedDurationDialog) {
+                        CardioDurationDialog(
+                            title = "Duración de la serie",
+                            hint = "En segundos. Sustituye al cronómetro.",
+                            suffix = "s",
+                            initialValue = if (shownSeconds > 0) shownSeconds.toString() else "",
+                            accent = timedAccent,
+                            onDismiss = { showTimedDurationDialog = false },
+                            onConfirm = { value ->
+                                showTimedDurationDialog = false
+                                val secs = value.roundToInt().coerceIn(0, 3600)
+                                durationText = if (secs > 0) secs.toString() else ""
+                                onResetTimer()
+                                onUpdateTimedSet(secs)
+                            }
+                        )
+                    }
                     ExerciseTimer(
-                        seconds = timerSeconds,
+                        seconds = shownSeconds,
                         isRunning = isTimerRunning,
                         targetSeconds = exercise.effectiveDurationSeconds,
-                        accent = typeColor(ExerciseType.TIMED),
+                        accent = timedAccent,
                         onStart = onStartTimer,
                         onStop = {
                             val elapsed = onStopTimer()
@@ -1767,137 +1910,178 @@ fun ActiveExerciseFocusCard(
                                 onUpdateTimedSet(elapsed)
                             }
                         },
-                        onReset = onResetTimer
-                    )
-                    // Salida de emergencia: cronometraste con el reloj de la pared, o quieres
-                    // corregir. Secundario a propósito.
-                    FocusedInput(
-                        label = "DURACIÓN (segundos)",
-                        value = durationText,
-                        onValueChange = {
-                            durationText = it
-                            onUpdateTimedSet(it.toIntOrNull() ?: 0)
+                        onReset = {
+                            onResetTimer()
+                            durationText = ""
+                            onUpdateTimedSet(0)
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                        keyboardType = KeyboardType.Number,
-                        step = 5.0,
-                        imeAction = ImeAction.Done
+                        onEdit = { showTimedDurationDialog = true },
+                        canResume = timerSeconds > 0
                     )
                 }
 
                 ExerciseType.CARDIO -> {
                     if (ExerciseLoggingTutorialPreferences.Hint.CARDIO in pendingHints) {
                         CoachMark(
-                            "Deja el cronómetro corriendo mientras haces cardio. La velocidad y la " +
-                                "inclinación son solo para cinta; en el resto basta la intensidad."
+                            "Toca el círculo para arrancar y para pausar. Al terminar el cardio, " +
+                                "el botón de abajo guarda el tiempo que marque el cronómetro."
                         ) { onDismissHint(ExerciseLoggingTutorialPreferences.Hint.CARDIO) }
                     }
-                    ExerciseTimer(
-                        seconds = timerSeconds,
-                        isRunning = isTimerRunning,
-                        targetSeconds = exercise.effectiveDurationSeconds,
-                        accent = typeColor(ExerciseType.CARDIO),
-                        onStart = onStartTimer,
-                        onStop = {
-                            val elapsed = onStopTimer()
-                            if (elapsed > 0) {
-                                cardioDurationText = (elapsed / 60.0).formatInput()
+
+                    val cardioAccent = typeColor(ExerciseType.CARDIO)
+                    // El cronómetro es la duración: mientras corre manda él; parado, manda el
+                    // valor que el usuario haya escrito a mano (que pone el cronómetro a cero
+                    // justamente para que no haya dos números distintos diciendo lo mismo).
+                    val typedCardioSeconds = ((cardioDurationText.toDecimalOrNull() ?: 0.0) * 60).toInt()
+                    val cardioSeconds = if (isTimerRunning || timerSeconds > 0) timerSeconds
+                                        else typedCardioSeconds
+
+                    if (showCardioDurationDialog) {
+                        CardioDurationDialog(
+                            initialValue = if (cardioSeconds > 0) (cardioSeconds / 60.0).formatInput() else "",
+                            accent = cardioAccent,
+                            onDismiss = { showCardioDurationDialog = false },
+                            onConfirm = { minutes ->
+                                showCardioDurationDialog = false
+                                cardioDurationText = minutes.formatInput()
+                                // Sin esto quedarían dos duraciones en pantalla: la del anillo
+                                // (cronómetro) y la escrita. El anillo pasa a mostrar la escrita.
+                                onResetTimer()
                                 onUpdateCardioSet(
                                     speedText.toDecimalOrNull() ?: 0.0,
                                     inclineText.toDecimalOrNull() ?: 0.0,
-                                    elapsed,
+                                    (minutes * 60).toInt(),
                                     cardioZone
                                 )
                             }
+                        )
+                    }
+
+                    val speedVal = speedText.toDecimalOrNull() ?: 0.0
+                    CardioTimerBlock(
+                        seconds = cardioSeconds,
+                        canResume = timerSeconds > 0,
+                        isRunning = isTimerRunning,
+                        targetSeconds = exercise.effectiveDurationSeconds,
+                        accent = cardioAccent,
+                        statusLabel = when {
+                            isEditingPastSet -> "EDITANDO"
+                            isTimerRunning -> "EN CURSO"
+                            cardioSeconds > 0 -> "REGISTRADO"
+                            else -> "SIN EMPEZAR"
                         },
-                        onReset = onResetTimer
-                    )
-
-                    CardioZoneSelector(selected = cardioZone) { zone ->
-                        cardioZone = zone
-                        onUpdateCardioSet(
-                            speedText.toDecimalOrNull() ?: 0.0,
-                            inclineText.toDecimalOrNull() ?: 0.0,
-                            ((cardioDurationText.toDecimalOrNull() ?: 0.0) * 60).toInt(),
-                            zone
-                        )
-                    }
-
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        // Opcionales a propósito: velocidad e inclinación solo existen en cinta.
-                        // En bici, elíptica, remo o escaladora no hay km/h comparable, y guardarlos
-                        // como 0.0 hacía que el cálculo de calorías tratara el bloque como cardio
-                        // a velocidad cero.
-                        FocusedInput(
-                            label = "VELOCIDAD km/h (cinta)",
-                            value = speedText,
-                            onValueChange = {
-                                speedText = it
-                                // El campo está en MINUTOS y el modelo guarda SEGUNDOS: estos dos
-                                // call sites pasaban el valor sin convertir, así que tocar la
-                                // velocidad reducía una sesión de 20 min a 20 segundos.
-                                onUpdateCardioSet(
-                                    it.toDecimalOrNull() ?: 0.0,
-                                    inclineText.toDecimalOrNull() ?: 0.0,
-                                    ((cardioDurationText.toDecimalOrNull() ?: 0.0) * 60).toInt(),
-                                    cardioZone
-                                )
-                            },
-                            modifier = Modifier.weight(1f),
-                            step = 0.5
-                        )
-                        FocusedInput(
-                            label = "INCLINACIÓN % (cinta)",
-                            value = inclineText,
-                            onValueChange = {
-                                inclineText = it
-                                onUpdateCardioSet(
-                                    speedText.toDecimalOrNull() ?: 0.0,
-                                    it.toDecimalOrNull() ?: 0.0,
-                                    ((cardioDurationText.toDecimalOrNull() ?: 0.0) * 60).toInt(),
-                                    cardioZone
-                                )
-                            },
-                            modifier = Modifier.weight(1f),
-                            step = 0.5
-                        )
-                    }
-                    FocusedInput(
-                        label = "DURACIÓN (minutos)",
-                        value = cardioDurationText,
-                        onValueChange = {
-                            cardioDurationText = it
+                        // La distancia solo existe en cinta, y es derivada: nunca ocupa una fila
+                        // propia — se cuela en el hueco que dejaba el anillo.
+                        detailLabel = if (treadmillMode && speedVal > 0 && cardioSeconds > 0)
+                            "≈ ${"%.2f".format(speedVal * (cardioSeconds / 3600.0))} km"
+                        else null,
+                        onToggle = {
+                            if (isTimerRunning) {
+                                val elapsed = onStopTimer()
+                                if (elapsed > 0) {
+                                    cardioDurationText = (elapsed / 60.0).formatInput()
+                                    onUpdateCardioSet(
+                                        speedText.toDecimalOrNull() ?: 0.0,
+                                        inclineText.toDecimalOrNull() ?: 0.0,
+                                        elapsed,
+                                        cardioZone
+                                    )
+                                }
+                            } else {
+                                onStartTimer()
+                            }
+                        },
+                        onEditDuration = { showCardioDurationDialog = true },
+                        onReset = {
+                            onResetTimer()
+                            cardioDurationText = ""
                             onUpdateCardioSet(
                                 speedText.toDecimalOrNull() ?: 0.0,
                                 inclineText.toDecimalOrNull() ?: 0.0,
-                                // Convertimos minutos a segundos al guardar
-                                ((it.toDecimalOrNull() ?: 0.0) * 60).toInt(),
+                                0,
                                 cardioZone
                             )
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        step = 1.0,
-                        imeAction = ImeAction.Done
+                        }
                     )
-                    // Distancia calculada
-                    val speedVal = speedText.toDecimalOrNull() ?: 0.0
-                    val durationMin = cardioDurationText.toDecimalOrNull() ?: 0.0
-                    if (speedVal > 0 && durationMin > 0) {
-                        val distKm = speedVal * (durationMin / 60.0)
-                        Surface(
-                            color = Secondary.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text(
-                                "Distancia estimada: ${"%.2f".format(distKm)} km",
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                                color = Secondary,
-                                fontSize = 13.sp,
-                                fontFamily = SpaceGrotesk,
-                                fontWeight = FontWeight.Medium,
-                                textAlign = TextAlign.Center
+
+                    // Un bloque u otro, nunca los dos: en cinta el dato objetivo (km/h + %) manda
+                    // y la percepción sobra; fuera de la cinta pasa exactamente lo contrario.
+                    //
+                    // Cabecera y filas van en una sola Column con su propio espaciado corto: como
+                    // hermanos sueltos de la zona de registro heredaban los 14dp de separación
+                    // entre TODOS ellos, y el bloque se abría un boquete bajo el rótulo "CINTA".
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        CardioDetailHeader(
+                            title = if (treadmillMode) "CINTA" else "INTENSIDAD",
+                            actionLabel = if (treadmillMode) "No es cinta" else "Es cinta",
+                            accent = cardioAccent,
+                            onToggle = {
+                                treadmillMode = !treadmillMode
+                                // Al cambiar de modo se limpia el dato del modo que se abandona: si
+                                // no, se guardaría una velocidad de una bici o una zona de una cinta
+                                // que el usuario nunca vio en pantalla.
+                                if (treadmillMode) {
+                                    cardioZone = null
+                                } else {
+                                    speedText = ""
+                                    inclineText = ""
+                                }
+                                onUpdateCardioSet(
+                                    if (treadmillMode) speedText.toDecimalOrNull() ?: 0.0 else 0.0,
+                                    if (treadmillMode) inclineText.toDecimalOrNull() ?: 0.0 else 0.0,
+                                    cardioSeconds,
+                                    if (treadmillMode) null else cardioZone
+                                )
+                            }
+                        )
+
+                        if (treadmillMode) {
+                            InlineStepperRow(
+                                label = "Velocidad · km/h",
+                                value = speedText,
+                                step = 0.5,
+                                accent = cardioAccent,
+                                onValueChange = {
+                                    speedText = it
+                                    onUpdateCardioSet(
+                                        it.toDecimalOrNull() ?: 0.0,
+                                        inclineText.toDecimalOrNull() ?: 0.0,
+                                        cardioSeconds,
+                                        cardioZone
+                                    )
+                                }
+                            )
+                            InlineStepperRow(
+                                label = "Inclinación · %",
+                                value = inclineText,
+                                step = 0.5,
+                                accent = cardioAccent,
+                                onValueChange = {
+                                    inclineText = it
+                                    onUpdateCardioSet(
+                                        speedText.toDecimalOrNull() ?: 0.0,
+                                        it.toDecimalOrNull() ?: 0.0,
+                                        cardioSeconds,
+                                        cardioZone
+                                    )
+                                }
+                            )
+                        } else {
+                            CardioIntensitySlider(
+                                selected = cardioZone,
+                                accent = cardioAccent,
+                                onSelect = { zone ->
+                                    cardioZone = zone
+                                    onUpdateCardioSet(
+                                        speedText.toDecimalOrNull() ?: 0.0,
+                                        inclineText.toDecimalOrNull() ?: 0.0,
+                                        cardioSeconds,
+                                        zone
+                                    )
+                                }
                             )
                         }
                     }
@@ -1931,34 +2115,67 @@ fun ActiveExerciseFocusCard(
         ) {
             when {
                 exerciseType == ExerciseType.CARDIO -> {
-                    SessionCta(
-                        text = if (isEditingPastSet) "GUARDAR CAMBIOS"
-                               else if (isLastExercise) "FIN ENTRENAMIENTO" else "TERMINAR CARDIO",
-                        icon = if (isLastExercise && !isEditingPastSet) Icons.Filled.Flag else Icons.Filled.Check,
-                        containerColor = if (isEditingPastSet) SessionTokens.Now
-                                         else if (isLastExercise) SessionTokens.Done else Secondary,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onUpdateCardioSet(
-                                speedText.toDecimalOrNull() ?: 0.0,
-                                inclineText.toDecimalOrNull() ?: 0.0,
-                                ((cardioDurationText.toDecimalOrNull() ?: 0.0) * 60).toInt(),
-                                cardioZone
-                            )
-                            if (isEditingPastSet) {
+                    // Un único botón, no tres. Antes convivían "PARAR" (cronómetro), "TERMINAR
+                    // CARDIO" y "Saltar ejercicio": los dos últimos llevaban literalmente al mismo
+                    // sitio (`onFinishExercise`) y solo se diferenciaban en que uno guardaba. Ahora
+                    // el mismo botón cambia de identidad según haya algo que guardar o no.
+                    val typedCardioSeconds = ((cardioDurationText.toDecimalOrNull() ?: 0.0) * 60).toInt()
+                    val hasCardioWork = isTimerRunning || timerSeconds > 0 || typedCardioSeconds > 0
+
+                    /**
+                     * Vuelca lo que haya en pantalla a la serie. Con el cronómetro corriendo, el
+                     * dato bueno es el tiempo transcurrido: antes se guardaba `cardioDurationText`,
+                     * que solo se escribía al pulsar PARAR — así que terminar el cardio sin pausar
+                     * primero registraba una sesión de 0 minutos.
+                     */
+                    fun commitCardio() {
+                        val elapsed = if (isTimerRunning) onStopTimer() else 0
+                        val seconds = when {
+                            elapsed > 0 -> elapsed
+                            timerSeconds > 0 -> timerSeconds
+                            else -> typedCardioSeconds
+                        }
+                        if (elapsed > 0) cardioDurationText = (elapsed / 60.0).formatInput()
+                        onUpdateCardioSet(
+                            speedText.toDecimalOrNull() ?: 0.0,
+                            inclineText.toDecimalOrNull() ?: 0.0,
+                            seconds,
+                            cardioZone
+                        )
+                    }
+
+                    when {
+                        isEditingPastSet -> SessionCta(
+                            text = "GUARDAR CAMBIOS",
+                            icon = Icons.Filled.Check,
+                            containerColor = SessionTokens.Now,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                commitCardio()
                                 onReturnToLatest()
-                            } else {
+                            }
+                        )
+
+                        // Sin nada registrado no hay nada que "terminar": lo honesto es ofrecer
+                        // saltarlo, y en gris, no con el peso visual de la acción principal.
+                        !hasCardioWork && !isLastExercise -> SessionCta(
+                            text = "SALTAR EJERCICIO",
+                            icon = Icons.Filled.SkipNext,
+                            containerColor = Glass,
+                            contentColor = TextSecondary,
+                            onClick = { onFinishExercise() }
+                        )
+
+                        else -> SessionCta(
+                            text = if (isLastExercise) "FIN ENTRENAMIENTO" else "TERMINAR CARDIO",
+                            icon = if (isLastExercise) Icons.Filled.Flag else Icons.Filled.Check,
+                            containerColor = if (isLastExercise) SessionTokens.Done else Secondary,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                commitCardio()
                                 if (isLastExercise) onFinishSession() else onFinishExercise()
                             }
-                        }
-                    )
-                    if (!isLastExercise && !isEditingPastSet) {
-                        TextButton(
-                            onClick = { onFinishExercise() },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Saltar ejercicio", color = TextSecondary, fontSize = 13.sp)
-                        }
+                        )
                     }
                 }
 
@@ -2118,7 +2335,7 @@ fun FocusedInput(
                 fontFamily = SpaceGrotesk,
                 // El número que estás por escribir es lo único que miras: tiene que dominar la
                 // pantalla, no competir de tú a tú con el nombre del ejercicio.
-                fontSize = 40.sp,
+                fontSize = 44.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
             ),
@@ -2191,10 +2408,14 @@ private fun CoachMark(text: String, autoDismissMs: Long = 4500, onDismiss: () ->
 }
 
 /**
- * Modal de historial: últimas sesiones registradas de este ejercicio (hasta 6), con un resumen
+ * Modal de historial: últimas sesiones registradas de este ejercicio, con un resumen
  * (mejor serie, volumen medio, sesiones) arriba y el detalle por sesión abajo. Reemplaza al
  * "Última vez" de una sola serie que había antes — ahora esa fila es la puerta de entrada a este
  * detalle completo.
+ *
+ * Free ve las últimas [ActiveSessionViewModel.FREE_HISTORY_SESSIONS] sesiones (ya recortadas en
+ * [history] por el ViewModel); si hay más ([totalSessionsCount] mayor a lo mostrado), se ofrece
+ * el resto detrás del CTA de Premium en vez de truncar en silencio.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -2203,6 +2424,9 @@ private fun ExerciseHistoryModal(
     type: ExerciseType,
     history: List<ExerciseSessionLog>,
     isLoading: Boolean,
+    isProUser: Boolean,
+    totalSessionsCount: Int,
+    onUpgradeClick: () -> Unit,
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SurfaceModal) {
@@ -2217,7 +2441,7 @@ private fun ExerciseHistoryModal(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         "HISTORIAL DEL EJERCICIO",
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.sp,
                         color = PrimaryLight
@@ -2225,7 +2449,7 @@ private fun ExerciseHistoryModal(
                     Text(
                         exerciseName,
                         fontFamily = SpaceGrotesk,
-                        fontSize = 18.sp,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary,
                         lineHeight = 22.sp
@@ -2266,24 +2490,30 @@ private fun ExerciseHistoryModal(
                     val bestSet = allSets.maxByOrNull { personalBestScore(it) ?: -1.0 }
                     val avgScore = history.map { log -> sessionScore(log.sets, type) }.average()
 
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                        Column {
-                            Text("MEJOR SERIE", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = TextMuted)
+                    // Columnas con peso y una línea: con anchos libres, un valor largo empujaba
+                    // "SESIONES" fuera de la pantalla.
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(modifier = Modifier.weight(1.2f)) {
+                            Text("MEJOR SERIE", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = TextMuted, maxLines = 1)
                             Text(
                                 bestSet?.let { formatSet(it, type) } ?: "—",
-                                fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary
+                                fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Column {
+                        Column(modifier = Modifier.weight(1.2f)) {
                             Text(
                                 if (type == ExerciseType.STRENGTH) "VOLUMEN MEDIO" else "PROMEDIO",
-                                fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = TextMuted
+                                fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = TextMuted, maxLines = 1
                             )
-                            Text(formatSessionScore(avgScore, type), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                            Text(
+                                formatSessionScore(avgScore, type), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        Column {
-                            Text("SESIONES", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = TextMuted)
-                            Text("${history.size}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                        Column(modifier = Modifier.weight(0.8f)) {
+                            Text("SESIONES", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = TextMuted)
+                            Text("$totalSessionsCount", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                         }
                     }
 
@@ -2313,12 +2543,40 @@ private fun ExerciseHistoryModal(
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (isPr) {
-                                    Text("PR", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, color = GreenAccent)
+                                    Text("PR", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, color = GreenAccent)
                                 } else if (type == ExerciseType.STRENGTH && rirs.size == 1) {
                                     Text("RIR ${rirs.first()}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TextMuted)
                                 }
                             }
                             if (index != history.lastIndex) HorizontalDivider(color = GlassBorder)
+                        }
+                    }
+
+                    if (!isProUser && totalSessionsCount > history.size) {
+                        val hiddenCount = totalSessionsCount - history.size
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Brush.linearGradient(listOf(Primary.copy(alpha = 0.16f), AmberAccent.copy(alpha = 0.14f))))
+                                .clickable { onUpgradeClick() }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                Icons.Outlined.WorkspacePremium,
+                                contentDescription = null,
+                                tint = AmberAccent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                "Hazte Premium para ver $hiddenCount ${if (hiddenCount == 1) "sesión más" else "sesiones más"} de este ejercicio",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = TextPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }
@@ -2433,7 +2691,7 @@ private fun PlateCalculatorSheet(
                 "Discos por lado",
                 fontFamily = SpaceGrotesk,
                 fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
+                fontSize = 17.sp,
                 color = TextPrimary
             )
             Text(
@@ -2503,7 +2761,11 @@ private fun ExerciseTimer(
     accent: Color,
     onStart: () -> Unit,
     onStop: () -> Unit,
-    onReset: () -> Unit
+    onReset: () -> Unit,
+    onEdit: () -> Unit,
+    // Hay tiempo CRONOMETRADO que reanudar. Distinto de `seconds > 0`: un valor escrito a mano
+    // también se muestra en el anillo, pero el cronómetro arrancaría desde cero.
+    canResume: Boolean = seconds > 0
 ) {
     val haptic = LocalHapticFeedback.current
     Column(
@@ -2559,77 +2821,431 @@ private fun ExerciseTimer(
                         modifier = Modifier.size(22.dp)
                     )
                     Text(
-                        if (isRunning) "PARAR" else if (seconds > 0) "SEGUIR" else "EMPEZAR",
+                        if (isRunning) "PARAR" else if (canResume) "SEGUIR" else "EMPEZAR",
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
                         color = Color.White
                     )
                 }
             }
-            if (seconds > 0 && !isRunning) {
-                RestAdjustButton("Reiniciar", Modifier.weight(1f)) { onReset() }
+        }
+        // Acciones secundarias, chicas: corregir a mano o empezar de cero. Con el cronómetro
+        // corriendo no hay nada que editar y la fila desaparece.
+        if (!isRunning) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TimerMiniAction(Icons.Filled.Edit, "Escribir", Modifier.width(120.dp), onEdit)
+                if (seconds > 0) {
+                    TimerMiniAction(Icons.Filled.Refresh, "Reiniciar", Modifier.width(120.dp), onReset)
+                }
             }
         }
     }
 }
 
 /**
- * Zona de intensidad percibida del cardio (1–5).
+ * Cronómetro de cardio: el anillo ES el control.
  *
- * Es el dato que faltaba y el que un entrenador exige: sin él no se distingue un LISS de
- * recuperación de un cardio duro, y la propia rutina puede pedir "intensidad moderada" sin que
- * haya dónde registrar si se cumplió. Es RPE aplicado a cardio: no necesita pulsómetro.
+ * Antes debajo del anillo había un botón grande que decía "PARAR" mientras corría. Ese botón
+ * ocupaba 68dp de una pantalla que ya no cabía, y sobre todo repetía un concepto: en la misma
+ * vista convivían "PARAR", "TERMINAR CARDIO" y "Saltar ejercicio", y el usuario no tenía forma de
+ * saber cuál de los tres cerraba el ejercicio. Al meter el control dentro del anillo queda una
+ * sola cosa que se lee como cronómetro (arrancar/pausar) y una sola que cierra el ejercicio.
+ *
+ * "Pausar" y no "parar": parar suena a terminal, y no lo es — el tiempo sigue ahí y se puede
+ * reanudar. Reiniciar y editar a mano flanquean el anillo, así que no cuestan altura.
  */
 @Composable
-private fun CardioZoneSelector(selected: Int?, onSelect: (Int) -> Unit) {
+private fun CardioTimerBlock(
+    seconds: Int,
+    isRunning: Boolean,
+    targetSeconds: Int?,
+    accent: Color,
+    statusLabel: String,
+    detailLabel: String?,
+    onToggle: () -> Unit,
+    onEditDuration: () -> Unit,
+    onReset: () -> Unit,
+    // Ver ExerciseTimer: lo escrito a mano se muestra, pero no se "sigue" cronometrando.
+    canResume: Boolean = seconds > 0
+) {
     val haptic = LocalHapticFeedback.current
-    val labels = listOf(
-        1 to "Muy suave",
-        2 to "Conversas",
-        3 to "Cuesta hablar",
-        4 to "Frases cortas",
-        5 to "Máximo"
-    )
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("INTENSIDAD", fontSize = 11.sp, color = TextSecondary, letterSpacing = 1.sp)
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            labels.forEach { (zone, label) ->
-                val isSelected = selected == zone
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) Secondary else Glass)
-                        .border(
-                            1.dp,
-                            if (isSelected) Secondary else GlassBorder,
-                            RoundedCornerShape(12.dp)
-                        )
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelect(zone)
-                        }
-                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Anillo a la izquierda, no centrado. Centrado dejaba dos columnas de aire de ~70dp a
+        // cada lado que no hacían nada, mientras la pantalla no cabía a lo alto: el ancho
+        // sobrante es exactamente donde caben los controles que antes iban debajo.
+        ProgressRing(
+            progress = if (targetSeconds != null && targetSeconds > 0)
+                seconds.toFloat() / targetSeconds else 0f,
+            color = accent,
+            strokeWidth = 9.dp,
+            animated = false,
+            modifier = Modifier
+                .size(124.dp)
+                .clip(CircleShape)
+                .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onToggle()
+                }
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    "%02d:%02d".format(seconds / 60, seconds % 60),
+                    fontFamily = SpaceGrotesk,
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = TextPrimary
+                )
+                if (targetSeconds != null && targetSeconds > 0) {
                     Text(
-                        "Z$zone",
-                        fontFamily = SpaceGrotesk,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        color = if (isSelected) Color.Black else TextPrimary
-                    )
-                    Text(
-                        label,
-                        fontSize = 8.sp,
-                        color = if (isSelected) Color.Black else TextSecondary,
-                        textAlign = TextAlign.Center,
-                        lineHeight = 10.sp
+                        "obj. ${targetSeconds / 60} min",
+                        fontSize = 11.sp,
+                        color = TextSecondary
                     )
                 }
             }
         }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(
+                    statusLabel,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                    color = if (isRunning) accent else TextSecondary
+                )
+                if (detailLabel != null) {
+                    Text("·", fontSize = 11.sp, color = TextMuted)
+                    Text(
+                        detailLabel,
+                        fontSize = 11.sp,
+                        fontFamily = SpaceGrotesk,
+                        fontWeight = FontWeight.Medium,
+                        color = accent
+                    )
+                }
+            }
+            // Botón real y etiquetado, además del anillo tocable: "PAUSAR" dentro de un círculo
+            // de 124dp quedaba apretado contra el tiempo y no se leía como un control.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (isRunning) Glass else accent)
+                    .border(1.dp, if (isRunning) GlassBorder else Color.Transparent, RoundedCornerShape(14.dp))
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onToggle()
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    if (isRunning) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    tint = if (isRunning) TextPrimary else Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (isRunning) "PAUSAR" else if (canResume) "SEGUIR" else "EMPEZAR",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    letterSpacing = 0.8.sp,
+                    color = if (isRunning) TextPrimary else Color.White
+                )
+            }
+            // Con el cronómetro corriendo no hay nada que reiniciar ni que escribir a mano: la
+            // fila desaparece y el bloque no cambia de altura porque el anillo ya la fija.
+            if (!isRunning) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TimerMiniAction(Icons.Filled.Edit, "Escribir", Modifier.weight(1f), onEditDuration)
+                    if (seconds > 0) {
+                        TimerMiniAction(Icons.Filled.Refresh, "Reiniciar", Modifier.weight(1f), onReset)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Acción secundaria del cronómetro. Vive en la columna a la derecha del anillo. */
+@Composable
+private fun TimerMiniAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = modifier
+            .height(32.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { onClick() },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(label, fontSize = 11.sp, color = TextSecondary, maxLines = 1)
+    }
+}
+
+/** Cabecera del bloque de detalle del cardio, con el conmutador cinta ⇄ intensidad. */
+@Composable
+private fun CardioDetailHeader(
+    title: String,
+    actionLabel: String,
+    accent: Color,
+    onToggle: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            title,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.sp,
+            color = TextSecondary,
+            modifier = Modifier.weight(1f)
+        )
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .clickable { onToggle() }
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(Icons.Filled.SwapHoriz, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
+            Text(actionLabel, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = accent)
+        }
+    }
+}
+
+/**
+ * Intensidad percibida del cardio (Z1–Z5), en deslizador.
+ *
+ * Es el dato que un entrenador exige: sin él no se distingue un LISS de recuperación de un cardio
+ * duro, y la propia rutina puede pedir "intensidad moderada" sin que haya dónde registrar si se
+ * cumplió. Es RPE aplicado a cardio: no necesita pulsómetro.
+ *
+ * Antes eran cinco botones en fila, con la etiqueta a 8sp para que cupiera — ilegible, y con cinco
+ * dianas estrechas donde el pulgar acierta mal. En un deslizador la etiqueta se lee entera porque
+ * solo hay una en pantalla, y el gesto es continuo: no hay que apuntar.
+ */
+@Composable
+private fun CardioIntensitySlider(selected: Int?, accent: Color, onSelect: (Int) -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    val labels = mapOf(
+        1 to "Muy suave · puedes cantar",
+        2 to "Suave · conversas sin esfuerzo",
+        3 to "Moderado · te cuesta hablar",
+        4 to "Fuerte · solo frases cortas",
+        5 to "Máximo · no puedes hablar"
+    )
+    // Sin dato aún, el pulgar se apoya en el centro pero el color y el texto dejan claro que no
+    // hay nada registrado: sembrar un 3 real falsearía la intensidad de todas las sesiones en las
+    // que el usuario ni tocó el control.
+    val position = (selected ?: 3).toFloat()
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                selected?.let { "Z$it" } ?: "—",
+                fontFamily = SpaceGrotesk,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (selected != null) accent else TextMuted
+            )
+            Text(
+                labels[selected] ?: "Desliza para marcar el esfuerzo",
+                fontSize = 12.sp,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Slider(
+            value = position,
+            onValueChange = { value ->
+                val zone = value.roundToInt().coerceIn(1, 5)
+                if (zone != selected) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelect(zone)
+                }
+            },
+            valueRange = 1f..5f,
+            steps = 3,
+            colors = SliderDefaults.colors(
+                thumbColor = if (selected != null) accent else TextSecondary,
+                activeTrackColor = if (selected != null) accent else TextMuted,
+                inactiveTrackColor = SessionTokens.ProgressTrack,
+                activeTickColor = Color.Transparent,
+                inactiveTickColor = Color.Transparent
+            )
+        )
+    }
+}
+
+/**
+ * Salida de emergencia para la duración: "hice 25 minutos de bici sin abrir la app".
+ *
+ * Vive en un diálogo y no en un campo permanente porque en el flujo normal el cronómetro ya
+ * responde esa pregunta, y el campo —etiqueta + caja de 80dp + fila de steppers— costaba 154dp
+ * de scroll para un caso minoritario.
+ */
+@Composable
+private fun CardioDurationDialog(
+    initialValue: String,
+    accent: Color,
+    onDismiss: () -> Unit,
+    onConfirm: (Double) -> Unit,
+    // También lo usa TIMED (segundos por serie): misma salida de emergencia, otra unidad.
+    title: String = "Duración del cardio",
+    hint: String = "En minutos. Sustituye al cronómetro.",
+    suffix: String = "min"
+) {
+    var text by remember { mutableStateOf(initialValue) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, color = TextPrimary, fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                Text(
+                    hint,
+                    color = TextSecondary,
+                    fontSize = 13.sp
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    singleLine = true,
+                    suffix = { Text(suffix, color = TextSecondary) },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                        imeAction = ImeAction.Done
+                    ),
+                    textStyle = androidx.compose.ui.text.TextStyle(
+                        fontFamily = SpaceGrotesk,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    ),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = accent,
+                        unfocusedBorderColor = GlassBorder
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm((text.toDecimalOrNull() ?: 0.0).coerceAtLeast(0.0)) }
+            ) {
+                Text("Guardar", color = accent, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar", color = TextSecondary) }
+        },
+        containerColor = SurfaceModal,
+        tonalElevation = 0.dp
+    )
+}
+
+/**
+ * Campo numérico en una línea: etiqueta a la izquierda, −/valor/+ a la derecha.
+ *
+ * `FocusedInput` mide ~154dp (etiqueta + caja de 80dp + fila de steppers debajo) y `LineNumberStepper`
+ * ~58dp. Para los datos secundarios del cardio —los que no son la duración— eso era todo el
+ * presupuesto vertical de la pantalla gastado en dos números que muchas veces ni se tocan.
+ *
+ * La altura de la fila es FIJA y el valor va en un `Box` con `fillMaxHeight`. Sin eso, el
+ * `BasicTextField` imponía su propia altura intrínseca al `Row` y el número aparecía casi
+ * cuarenta puntos por debajo de los botones −/+, en una fila aparente que no existía. La unidad
+ * viaja en la etiqueta ("Velocidad · km/h") en vez de junto al número: un `Row` anidado con
+ * alineación propia era justamente lo que descuadraba la línea base.
+ */
+@Composable
+private fun InlineStepperRow(
+    label: String,
+    value: String,
+    step: Double,
+    accent: Color,
+    onValueChange: (String) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val focusManager = LocalFocusManager.current
+
+    fun bump(delta: Double) {
+        val next = ((value.toDecimalOrNull() ?: 0.0) + delta).coerceAtLeast(0.0)
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onValueChange(next.formatInput())
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(46.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            label,
+            fontSize = 13.sp,
+            color = TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        CircleStepButton(Icons.Filled.Remove, "Restar $label", Glass, TextSecondary) { bump(-step) }
+        Box(
+            modifier = Modifier
+                .width(76.dp)
+                .fillMaxHeight(),
+            contentAlignment = Alignment.Center
+        ) {
+            if (value.isEmpty()) {
+                Text(
+                    "0",
+                    fontFamily = SpaceGrotesk,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextMuted.copy(alpha = 0.5f)
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = Modifier.fillMaxWidth(),
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    fontFamily = SpaceGrotesk,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary,
+                    textAlign = TextAlign.Center
+                ),
+                cursorBrush = SolidColor(accent),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Decimal,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                singleLine = true
+            )
+        }
+        CircleStepButton(Icons.Filled.Add, "Sumar $label", accent.copy(alpha = 0.15f), accent) { bump(step) }
     }
 }
 
@@ -2786,8 +3402,9 @@ fun RestOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Background.copy(alpha = 0.98f))
-            .diagonalTexture()
+            // Fondo sólido: la textura de rayas diagonales y el 2% de transparencia dejaban ver
+            // el ejercicio por detrás como un fantasma, y se leía barato.
+            .background(Background)
     ) {
         // Glow sutil detrás del timer, mismo lenguaje visual que GradientHeroCard
         Box(
@@ -2832,7 +3449,7 @@ fun RestOverlay(
                 Text(
                     "%02d:%02d".format(secondsLeft / 60, secondsLeft % 60),
                     fontFamily = SpaceGrotesk,
-                    fontSize = 68.sp,
+                    fontSize = 60.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = PrimaryLight
                 )
@@ -2851,30 +3468,19 @@ fun RestOverlay(
                 RestAdjustButton("Minimizar", Modifier.weight(1f)) { onCollapse() }
             }
 
-            // Mensaje motivacional / de estado
+            // Mensaje de estado: texto plano. En cápsula con borde parecía un botón.
             if (restMessage.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                val msgColor = when {
-                    restMessage.contains("Terminaste") -> GreenAccent
-                    restMessage.contains("Falta") -> AmberAccent
-                    else -> Primary
-                }
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    padding = 14.dp,
-                    containerColor = msgColor.copy(alpha = 0.1f),
-                    borderColor = msgColor.copy(alpha = 0.4f)
-                ) {
-                    Text(
-                        restMessage,
-                        color = msgColor,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(20.dp))
+                Text(
+                    restMessage,
+                    color = TextPrimary,
+                    fontFamily = SpaceGrotesk,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 17.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(20.dp))
             } else {
                 Spacer(Modifier.height(32.dp))
             }
@@ -2941,6 +3547,28 @@ fun RestOverlay(
                 }
             }
 
+            // Lo más útil durante el descanso: qué viene. Con "Otra serie", la serie con su carga.
+            if (restNextAction == "serie" && nextSetInfo.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                GlassCard(modifier = Modifier.fillMaxWidth(), padding = 14.dp) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            "SIGUIENTE",
+                            fontSize = 11.sp,
+                            color = PrimaryLight,
+                            letterSpacing = 1.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            nextSetInfo,
+                            fontFamily = SpaceGrotesk,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary
+                        )
+                    }
+                }
+            }
             // Preview del siguiente ejercicio (solo visible cuando el toggle es "ejercicio")
             if (restNextAction == "ejercicio" && nextExerciseName.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
@@ -2953,7 +3581,7 @@ fun RestOverlay(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 "SIGUIENTE EJERCICIO",
-                                fontSize = 10.sp,
+                                fontSize = 11.sp,
                                 color = Secondary,
                                 letterSpacing = 1.sp,
                                 fontWeight = FontWeight.Bold
@@ -2997,11 +3625,7 @@ fun RestOverlay(
             Spacer(Modifier.height(16.dp))
 
             TextButton(onClick = onSkip) {
-                Text(
-                    "Saltar descanso",
-                    color = TextSecondary,
-                    textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
-                )
+                Text("Saltar descanso", color = TextSecondary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             }
         }
         }
@@ -3060,7 +3684,7 @@ private fun RestCompletedContent(
         Text(
             if (restNextAction == "ejercicio") nextExerciseName else nextSetInfo,
             fontFamily = SpaceGrotesk,
-            fontSize = 28.sp,
+            fontSize = 26.sp,
             fontWeight = FontWeight.ExtraBold,
             color = TextPrimary,
             textAlign = TextAlign.Center

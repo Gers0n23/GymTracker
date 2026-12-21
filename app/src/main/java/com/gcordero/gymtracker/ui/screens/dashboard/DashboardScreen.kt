@@ -54,6 +54,7 @@ import com.gcordero.gymtracker.ui.theme.PrimaryDim
 import com.gcordero.gymtracker.ui.theme.PrimaryLight
 import com.gcordero.gymtracker.ui.theme.RedAccent
 import com.gcordero.gymtracker.ui.theme.Secondary
+import com.gcordero.gymtracker.ui.theme.GymType
 import com.gcordero.gymtracker.ui.theme.SpaceGrotesk
 import com.gcordero.gymtracker.ui.theme.Surface
 import com.gcordero.gymtracker.ui.theme.SurfaceElevated
@@ -103,24 +104,9 @@ fun DashboardScreen(
     var selectedMuscle by remember { mutableStateOf<MuscleGroup?>(null) }
     var openInfo by remember { mutableStateOf<InfoTopic?>(null) }
 
+    // Sin barra con el logo: "GymTracker" en degradado ocupaba ~90 dp arriba de todo sin decir
+    // nada que el usuario no sepa. El saludo es el encabezado.
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        "GymTracker",
-                        fontFamily = SpaceGrotesk,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.3).sp,
-                        style = androidx.compose.ui.text.TextStyle(
-                            brush = Brush.horizontalGradient(listOf(IndigoLight, Cyan))
-                        )
-                    )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-            )
-        },
         bottomBar = { AppBottomBar(navController = navController, current = AppTab.HOME) },
         containerColor = Bg
     ) { padding ->
@@ -134,7 +120,7 @@ fun DashboardScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(bottom = 16.dp),
+                contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item {
@@ -166,7 +152,6 @@ fun DashboardScreen(
                     MuscleRecoveryCard(
                         muscleGroups      = uiState.muscleGroups,
                         recoveryChange    = uiState.recoveryChange,
-                        isMale            = uiState.isMale,
                         onMuscleSelected  = { selectedMuscle = it },
                         onInfo            = { openInfo = InfoTopic.RECOVERY }
                     )
@@ -296,15 +281,13 @@ private fun StreakBadge(streak: WeeklyStreak, onClick: () -> Unit) {
         )
         Text(
             value,
-            fontFamily = SpaceGrotesk,
-            fontSize = 14.sp,
+            style = GymType.numeric,
             fontWeight = FontWeight.Bold,
-            color = tint,
-            lineHeight = 14.sp
+            color = tint
         )
         Text(
             label,
-            fontSize = 10.5.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (hasStreak) Color(0xFFC99A3D) else Txt3
         )
@@ -380,7 +363,7 @@ private fun OnboardingHero(workout: TodayWorkout?, onStart: (String) -> Unit, on
                 "Empezamos por ${workout.routineName} · ${workout.exercises.size + workout.extraCount} ejercicios · ~${workout.estimatedMinutes} min"
             else
                 "Crea o elige una rutina y arrancamos.",
-            fontSize = 12.5.sp, color = Txt2, lineHeight = 18.sp
+            fontSize = 13.sp, color = Txt2, lineHeight = 18.sp
         )
         Spacer(Modifier.height(14.dp))
         PrimaryCta(if (workout != null) "Iniciar entrenamiento" else "Ver rutinas") {
@@ -391,13 +374,13 @@ private fun OnboardingHero(workout: TodayWorkout?, onStart: (String) -> Unit, on
         Spacer(Modifier.height(14.dp))
         Text(
             "LO QUE VAS A VER ACÁ",
-            fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Txt2, letterSpacing = 0.9.sp
+            fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Txt2, letterSpacing = 0.9.sp
         )
         Spacer(Modifier.height(8.dp))
         Text(
             "Después de tu primera sesión: qué músculos tienes recuperados y cuáles no.\n" +
                 "Después de dos semanas: si estás progresando en cada ejercicio o estancado.",
-            fontSize = 11.5.sp, color = Txt2, lineHeight = 17.sp
+            fontSize = 12.sp, color = Txt2, lineHeight = 17.sp
         )
         Spacer(Modifier.height(8.dp))
         Text(
@@ -418,20 +401,20 @@ private fun RestHero(recovery: String?, week: WeekSummary) {
             Icon(Icons.Outlined.Bedtime, contentDescription = null, tint = IndigoLight, modifier = Modifier.size(22.dp))
             Text(
                 "Día de descanso",
-                fontFamily = SpaceGrotesk, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Txt1
+                fontFamily = SpaceGrotesk, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Txt1
             )
         }
         Spacer(Modifier.height(8.dp))
         // El resultado del descanso, no su ausencia.
         recovery?.let {
-            Text(it, fontSize = 12.5.sp, color = Txt1, lineHeight = 18.sp)
+            Text(it, fontSize = 13.sp, color = Txt1, lineHeight = 18.sp)
             Spacer(Modifier.height(4.dp))
         }
         Text(weekStandingText(week), fontSize = 12.sp, color = Txt2, lineHeight = 18.sp)
         Spacer(Modifier.height(6.dp))
         Text(
             "Descansar es parte del plan: mañana entrenas con más carga disponible.",
-            fontSize = 11.5.sp, color = Txt3, lineHeight = 17.sp
+            fontSize = 12.sp, color = Txt3, lineHeight = 17.sp
         )
     }
 }
@@ -443,11 +426,11 @@ private fun DoneHero(week: WeekSummary) {
             Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = Green, modifier = Modifier.size(22.dp))
             Text(
                 "Listo por hoy",
-                fontFamily = SpaceGrotesk, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Txt1
+                fontFamily = SpaceGrotesk, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Txt1
             )
         }
         Spacer(Modifier.height(8.dp))
-        Text(weekStandingText(week), fontSize = 12.5.sp, color = Txt2, lineHeight = 18.sp)
+        Text(weekStandingText(week), fontSize = 13.sp, color = Txt2, lineHeight = 18.sp)
     }
 }
 
@@ -457,7 +440,7 @@ private fun weekStandingText(week: WeekSummary): String {
     val falta = (week.required - week.done).coerceAtLeast(0)
     return when {
         week.isMet && week.done >= week.goal ->
-            "Semana perfecta: cumpliste tus ${week.goal} sesiones."
+            if (week.goal == 1) "Semana perfecta: cumpliste tu sesión." else "Semana perfecta: cumpliste tus ${week.goal} sesiones."
         week.isMet -> "Semana cumplida: ${week.done} de ${week.goal} sesiones."
         falta == 1 && week.daysLeft >= 1 ->
             "Vas ${week.done} de ${week.goal} esta semana — con una más queda cumplida."
@@ -513,7 +496,7 @@ private fun TrainHero(
             ) {
                 Icon(Icons.Outlined.Schedule, contentDescription = null, tint = IndigoLight, modifier = Modifier.size(11.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(workout.dayTag, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = IndigoLight, letterSpacing = 1.4.sp)
+                Text(workout.dayTag, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IndigoLight, letterSpacing = 1.4.sp)
             }
             Spacer(Modifier.height(12.dp))
             Text(
@@ -556,7 +539,7 @@ private fun TrainHero(
                             .border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(10.dp))
                             .padding(horizontal = 10.dp, vertical = 7.dp)
                     ) {
-                        Text(chip, fontSize = 11.5.sp, color = Color(0xFFD4D4E8))
+                        Text(chip, fontSize = 12.sp, color = Color(0xFFD4D4E8))
                     }
                 }
             }
@@ -604,7 +587,7 @@ private fun PrimaryCta(label: String, onClick: () -> Unit) {
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-            Text(label, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, color = Color.White)
+            Text(label, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.White)
         }
     }
 }
@@ -638,7 +621,7 @@ private fun DailyAlertCard(alert: DailyAlert) {
         Column {
             Text(alert.title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Txt1)
             Spacer(Modifier.height(3.dp))
-            Text(alert.body, fontSize = 11.5.sp, color = Txt2, lineHeight = 17.sp)
+            Text(alert.body, fontSize = 12.sp, color = Txt2, lineHeight = 17.sp)
         }
     }
 }
@@ -675,8 +658,8 @@ private fun WeekSummaryCard(week: WeekSummary, streak: WeeklyStreak, onInfo: () 
         Spacer(Modifier.height(10.dp))
 
         Text(
-            if (week.goal > 0) "${week.done} de ${week.goal} sesiones" else "Sin meta programada",
-            fontFamily = SpaceGrotesk, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Txt1
+            if (week.goal > 0) "${week.done} de ${week.goal} ${if (week.goal == 1) "sesión" else "sesiones"}" else "Sin meta programada",
+            fontFamily = SpaceGrotesk, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Txt1
         )
         Spacer(Modifier.height(2.dp))
         Text(
@@ -684,7 +667,7 @@ private fun WeekSummaryCard(week: WeekSummary, streak: WeeklyStreak, onInfo: () 
                 if (week.isMet) "Semana cumplida"
                 else "Quedan ${week.daysLeft} ${if (week.daysLeft == 1) "día" else "días"}"
             } else "Programa tus días en tus rutinas",
-            fontSize = 11.5.sp, color = Txt2
+            fontSize = 12.sp, color = Txt2
         )
 
         Spacer(Modifier.height(10.dp))
@@ -716,7 +699,7 @@ private fun WeekSummaryCard(week: WeekSummary, streak: WeeklyStreak, onInfo: () 
             Spacer(Modifier.height(8.dp))
             Text(
                 "${week.perfectWeeks} ${if (week.perfectWeeks == 1) "semana perfecta" else "semanas perfectas"} · mejor racha ${streak.bestWeeks}",
-                fontSize = 10.5.sp, color = Txt3
+                fontSize = 11.sp, color = Txt3
             )
         }
 
@@ -745,13 +728,16 @@ private fun WeekSummaryCard(week: WeekSummary, streak: WeeklyStreak, onInfo: () 
         week.lagging?.let { lag ->
             val leadText = week.leading
                 ?.takeIf { it.name != lag.name }
-                ?.let { " · ${it.name} ${formatSeriesValue(it.series)}" }
+                ?.let { " El que más lleva: ${it.name}, ${formatSeriesValue(it.series)}." }
                 .orEmpty()
+            // "Bíceps 0.5" en ámbar no se entendía (¿0,5 qué?) y la nota mezclaba otro grupo
+            // con la referencia en la misma frase. Ahora la cifra dice su unidad y su meta.
             MetricRow(
-                label = "Series · últimos 7 días",
-                value = "${lag.name} ${formatSeriesValue(lag.series)}",
+                label = "Grupo con menos series · 7 días",
+                value = "${lag.name} · ${formatSeriesValue(lag.series)} de 10",
                 valueColor = if (lag.series < 6) Amber else Txt1,
-                note = "El grupo con menos trabajo de tu plan$leadText. La referencia son 10 a 20 series por semana."
+                note = "Para crecer, cada grupo necesita 10 a 20 series por semana " +
+                    "(las indirectas cuentan media).$leadText"
             )
             Spacer(Modifier.height(10.dp))
         }
@@ -775,7 +761,7 @@ private fun WeekSummaryCard(week: WeekSummary, streak: WeeklyStreak, onInfo: () 
 }
 
 private fun formatSeriesValue(s: Double): String =
-    if (s % 1.0 == 0.0) "${s.toInt()}" else "%.1f".format(s)
+    if (s % 1.0 == 0.0) "${s.toInt()}" else "%.1f".format(java.util.Locale("es", "CL"), s)
 
 @Composable
 private fun MetricRow(label: String, value: String, valueColor: Color, note: String) {
@@ -787,11 +773,11 @@ private fun MetricRow(label: String, value: String, valueColor: Color, note: Str
         ) {
             // La ventana temporal va en el propio label: la mayoría de las dudas
             // "¿qué significa esto?" son en realidad "¿de qué período es esto?".
-            Text(label, fontSize = 11.5.sp, color = Txt2, modifier = Modifier.weight(1f))
+            Text(label, fontSize = 12.sp, color = Txt2, modifier = Modifier.weight(1f))
             Text(value, fontFamily = SpaceGrotesk, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = valueColor)
         }
         Spacer(Modifier.height(2.dp))
-        Text(note, fontSize = 10.5.sp, color = Txt3, lineHeight = 15.sp)
+        Text(note, fontSize = 11.sp, color = Txt3, lineHeight = 15.sp)
     }
 }
 
@@ -858,7 +844,6 @@ private fun SmartTipCard(tip: SmartTip) {
 private fun MuscleRecoveryCard(
     muscleGroups: Map<String, MuscleGroup>,
     recoveryChange: String?,
-    isMale: Boolean,
     onMuscleSelected: (MuscleGroup) -> Unit,
     onInfo: () -> Unit
 ) {
@@ -891,7 +876,7 @@ private fun MuscleRecoveryCard(
             listOf("Hoy" to Indigo, "Listo" to Green, "Cargando" to Amber, "Fatigado" to Red).forEach { (label, color) ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Box(Modifier.size(7.dp).clip(CircleShape).background(color))
-                    Text(label, fontSize = 10.sp, color = Txt2)
+                    Text(label, fontSize = 11.sp, color = Txt2)
                 }
             }
         }
@@ -902,24 +887,22 @@ private fun MuscleRecoveryCard(
             verticalAlignment = Alignment.Top
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Frontal",   fontSize = 9.sp, color = Txt3, letterSpacing = 0.8.sp)
+                Text("Frontal",   fontSize = 11.sp, color = Txt3, letterSpacing = 0.8.sp)
                 Spacer(Modifier.height(6.dp))
                 FrontBodyFigure(
                     heightDp         = 216.dp,
                     muscleGroups     = muscleGroups,
-                    onMuscleSelected = onMuscleSelected,
-                    isMale           = isMale
+                    onMuscleSelected = onMuscleSelected
                 )
             }
             Spacer(Modifier.width(20.dp))
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Posterior", fontSize = 9.sp, color = Txt3, letterSpacing = 0.8.sp)
+                Text("Posterior", fontSize = 11.sp, color = Txt3, letterSpacing = 0.8.sp)
                 Spacer(Modifier.height(6.dp))
                 BackBodyFigure(
                     heightDp         = 216.dp,
                     muscleGroups     = muscleGroups,
-                    onMuscleSelected = onMuscleSelected,
-                    isMale           = isMale
+                    onMuscleSelected = onMuscleSelected
                 )
             }
         }
@@ -978,21 +961,32 @@ private fun WeeklyProgressCard(
             }
         }
         if (changePercent != null) {
-            Text("vs. los 7 días previos", fontSize = 10.sp, color = Txt3, modifier = Modifier.padding(bottom = 10.dp))
+            Text("vs. los 7 días previos", fontSize = 11.sp, color = Txt3, modifier = Modifier.padding(bottom = 10.dp))
         }
-        Canvas(modifier = Modifier.fillMaxWidth().height(72.dp)) {
-            val gap  = 5.dp.toPx()
+        // Las barras crecen escalonadas al aparecer. Los días sin entrenamiento llevan una
+        // barra fantasma de 4 dp en vez de nada: antes se veían seis huecos y un bloque apagado.
+        val grow = remember { androidx.compose.animation.core.Animatable(0f) }
+        LaunchedEffect(barHeights) {
+            grow.snapTo(0f)
+            grow.animateTo(1f, androidx.compose.animation.core.tween(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        }
+        Canvas(modifier = Modifier.fillMaxWidth().height(84.dp)) {
+            val gap  = 8.dp.toPx()
             val barW = (size.width - gap * 6) / 7f
+            val ghostH = 4.dp.toPx()
+            val radius = CornerRadius(6.dp.toPx())
             barHeights.forEachIndexed { i, frac ->
-                val x     = i * (barW + gap)
-                val color = when {
-                    i == todayIdx -> Indigo.copy(alpha = 0.38f)
-                    frac > 0.1f  -> Indigo.copy(alpha = 0.55f)
-                    else         -> CardSurface2
+                val x = i * (barW + gap)
+                // Cada barra arranca 60 ms después de la anterior.
+                val local = ((grow.value * 1100f - i * 60f) / 700f).coerceIn(0f, 1f)
+                drawRoundRect(CardSurface2, topLeft = Offset(x, size.height - ghostH), size = Size(barW, ghostH), cornerRadius = radius)
+                if (frac > 0f) {
+                    val barH = (size.height * frac).coerceAtLeast(ghostH) * local
+                    val y = size.height - barH
+                    val brush = if (i == todayIdx) Brush.verticalGradient(listOf(Cyan, Indigo), startY = y, endY = size.height)
+                                else Brush.verticalGradient(listOf(IndigoLight.copy(alpha = 0.75f), Indigo.copy(alpha = 0.45f)), startY = y, endY = size.height)
+                    drawRoundRect(brush, topLeft = Offset(x, y), size = Size(barW, barH), cornerRadius = radius)
                 }
-                val barH = if (i == todayIdx && frac == 0f) 4.dp.toPx() else (size.height * frac)
-                val y    = size.height - barH
-                drawRoundRect(color, topLeft = Offset(x, y), size = Size(barW, barH), cornerRadius = CornerRadius(4.dp.toPx()))
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -1000,7 +994,7 @@ private fun WeeklyProgressCard(
             days.forEachIndexed { i, d ->
                 Text(
                     d,
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     fontWeight = if (i == todayIdx) FontWeight.Bold else FontWeight.Normal,
                     color = if (i == todayIdx) Indigo else Txt3
                 )
@@ -1078,7 +1072,7 @@ private fun InfoBottomSheet(topic: InfoTopic, onDismiss: () -> Unit) {
         }
     ) {
         Column(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 40.dp)) {
-            Text(content.title, fontFamily = SpaceGrotesk, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Txt1)
+            Text(content.title, fontFamily = SpaceGrotesk, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Txt1)
             Spacer(Modifier.height(18.dp))
             InfoBlock("Qué mide", content.measures, Txt1)
             Spacer(Modifier.height(14.dp))
@@ -1094,7 +1088,7 @@ private fun InfoBlock(heading: String, body: String, bodyColor: Color) {
     Column {
         Text(heading, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = IndigoLight, letterSpacing = 0.6.sp)
         Spacer(Modifier.height(5.dp))
-        Text(body, fontSize = 12.5.sp, color = bodyColor, lineHeight = 19.sp)
+        Text(body, fontSize = 13.sp, color = bodyColor, lineHeight = 19.sp)
     }
 }
 
@@ -1122,13 +1116,13 @@ private fun CorrelationBanner(onClick: () -> Unit) {
             Icon(Icons.Outlined.TrendingUp, contentDescription = null, tint = IndigoLight, modifier = Modifier.size(17.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text("Panorama de progreso", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Txt1)
+            Text("Panorama de progreso", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Txt1)
             Text(
                 "Cruza tu volumen, tus calorías y tus medidas en un solo lugar",
-                fontSize = 10.5.sp, color = Txt2
+                fontSize = 11.sp, color = Txt2
             )
         }
-        Text("›", fontSize = 20.sp, color = Txt3)
+        Text("›", fontSize = 19.sp, color = Txt3)
     }
 }
 
@@ -1153,7 +1147,7 @@ private fun MuscleDetailBottomSheet(muscle: MuscleGroup, onDismiss: () -> Unit) 
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(muscle.name, fontFamily = SpaceGrotesk, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Txt1)
+                Text(muscle.name, fontFamily = SpaceGrotesk, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Txt1)
                 val (badge, bg, fg) = when (muscle.status) {
                     MuscleStatus.TODAY      -> Triple("Hoy",      IndigoDim,           IndigoLight)
                     MuscleStatus.READY      -> Triple("Listo",    Color(0x1F34D399),   Green)
@@ -1166,7 +1160,7 @@ private fun MuscleDetailBottomSheet(muscle: MuscleGroup, onDismiss: () -> Unit) 
             }
             Text(muscle.restInfo, fontSize = 12.sp, color = Txt2)
             Spacer(Modifier.height(20.dp))
-            Text("VOLUMEN · ÚLTIMAS 4 SEMANAS", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Txt2, letterSpacing = 0.9.sp)
+            Text("VOLUMEN · ÚLTIMAS 4 SEMANAS", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Txt2, letterSpacing = 0.9.sp)
             Spacer(Modifier.height(12.dp))
             MiniVolumeChart(muscle.volumes)
         }
@@ -1200,7 +1194,7 @@ private fun MiniVolumeChart(volumes: List<Int>) {
                     )
                 }
                 Spacer(Modifier.height(6.dp))
-                Text(labels[i], fontSize = 9.sp, color = Txt3, textAlign = TextAlign.Center)
+                Text(labels[i], fontSize = 11.sp, color = Txt3, textAlign = TextAlign.Center)
             }
         }
     }

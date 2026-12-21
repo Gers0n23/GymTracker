@@ -36,7 +36,10 @@ except ImportError:
     sys.exit("ERROR: faltan dependencias. Instala con: python -m pip install Pillow numpy")
 
 RAIZ = Path(__file__).resolve().parent.parent
-BODYMAP = RAIZ / "app/src/main/java/com/gcordero/gymtracker/ui/screens/dashboard/BodyMap.kt"
+# La geometria vivia en ui/screens/dashboard/BodyMap.kt hasta que el selector de musculos
+# de Explorar la necesito tambien; ahora es un componente compartido y BodyMap.kt solo pone
+# los colores de recuperacion encima.
+BODYMAP = RAIZ / "app/src/main/java/com/gcordero/gymtracker/ui/components/BodyFigure.kt"
 
 # BodyMap.kt usa un viewBox de 100 x 200 para ambas figuras.
 VIEW_W, VIEW_H = 100.0, 200.0

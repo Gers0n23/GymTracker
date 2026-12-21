@@ -33,6 +33,7 @@ import com.google.firebase.Timestamp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -93,6 +94,15 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
 
     // Avisos descartados hoy (ids de regla). Se persisten por fecha para que un "×" no
     // se deshaga al cambiar de pestaña ni al reabrir la app.
+    // Constancia de registro (racha, semana) y la recompensa del último registro.
+    private val _consistency = MutableStateFlow(LoggingConsistency())
+    val consistency: StateFlow<LoggingConsistency> = _consistency.asStateFlow()
+
+    private val _reward = MutableStateFlow<NutritionReward?>(null)
+    val reward: StateFlow<NutritionReward?> = _reward.asStateFlow()
+
+    fun consumeReward() { _reward.value = null }
+
     private val _dismissedInsights = MutableStateFlow<Set<String>>(emptySet())
     val dismissedInsights: StateFlow<Set<String>> = _dismissedInsights.asStateFlow()
 
@@ -163,13 +173,31 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
         loadLogs()
         recalcGoals()
+        refreshActivityLevel()
         loadCaloriesBurned()
         loadWeeklySummary()
+        loadConsistency()
         loadDismissedInsights()
         refreshAiQuota()
         // Pre-warm both models to avoid cold start on first use
         viewModelScope.launch { runCatching { textModel } }
         viewModelScope.launch { runCatching { visionModel } }
+    }
+
+    /**
+     * El nivel de actividad entra en la meta calórica. Si cambió, escribirlo en prefs dispara
+     * `prefsListener` → `recalcGoals()`, así la meta queda bien sin tener que abrir Perfil.
+     */
+    private fun refreshActivityLevel() {
+        viewModelScope.launch {
+            runCatching { workoutRepo.getSessions(userId).first() }
+                .onSuccess { sessions ->
+                    val level = ActivityLevel.fromRecentSessions(sessions.map { it.startTime.seconds })
+                    if (prefs.getString("activity_level", null) != level.name) {
+                        prefs.edit().putString("activity_level", level.name).apply()
+                    }
+                }
+        }
     }
 
     /** Refresca "te quedan N análisis IA este mes" — null si es Pro (sin límite) o si falla la lectura. */
@@ -232,6 +260,19 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
             }.onSuccess { (calories, summary) ->
                 _weeklyCalories.value = calories
                 _weeklySummary.value = summary
+            }
+        }
+    }
+
+    /** 400 días: alcanza para la mejor racha de un año sin otra consulta. */
+    private fun loadConsistency() {
+        viewModelScope.launch {
+            runCatching {
+                val end = java.util.Calendar.getInstance()
+                val start = (end.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_YEAR, -400) }
+                repo.getLogsForPeriod(userId, dateFormatter.format(start.time), dateFormatter.format(end.time))
+            }.onSuccess { logs ->
+                _consistency.value = NutritionConsistency.compute(logs)
             }
         }
     }
@@ -456,21 +497,31 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun logNutrition(macros: ScannedMacros, mealType: MealType) {
         _scanState.value = ScanState.Idle  // cierra el diálogo inmediatamente
-        viewModelScope.launch {
-            repo.addLog(
-                NutritionLog(
-                    userId      = userId,
-                    description = macros.description,
-                    calories    = macros.calories,
-                    proteinG    = macros.proteinG,
-                    carbsG      = macros.carbsG,
-                    fatG        = macros.fatG,
-                    fiberG      = macros.fiberG,
-                    mealType    = mealType.name,
-                    timestamp   = Timestamp.now()
-                ),
-                dateKey = _selectedDate.value
+        val log = NutritionLog(
+            userId      = userId,
+            description = macros.description,
+            calories    = macros.calories,
+            proteinG    = macros.proteinG,
+            carbsG      = macros.carbsG,
+            fatG        = macros.fatG,
+            fiberG      = macros.fiberG,
+            mealType    = mealType.name,
+            dateKey     = _selectedDate.value,
+            timestamp   = Timestamp.now()
+        )
+        // Feedback inmediato: se calcula con lo que ya hay en memoria, sin esperar a Firestore.
+        // Sólo si la consistencia ya cargó; si no, una racha en 0 dispararía "Racha encendida".
+        val isToday = _selectedDate.value == dateFormatter.format(Date())
+        if (isToday && _consistency.value.loaded) {
+            _reward.value = NutritionConsistency.rewardFor(
+                before = _consistency.value,
+                todayLogsBefore = _logs.value,
+                newLog = log,
+                proteinTarget = _goals.value.proteinG
             )
+        }
+        viewModelScope.launch {
+            repo.addLog(log, dateKey = _selectedDate.value)
             refreshWidget()
         }
     }
@@ -511,6 +562,7 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
     private fun refreshWidget() {
         NutritionWidgetSync.requestImmediate(getApplication())
         loadWeeklySummary()
+        loadConsistency()
     }
 
     fun dismissScan() { _scanState.value = ScanState.Idle }

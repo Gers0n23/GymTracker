@@ -57,57 +57,9 @@ import com.gcordero.gymtracker.ui.theme.diagonalTexture
  * visual con el resto de la app, que usa íconos de Material tintados sobre superficies "glass".
  */
 
-// ── Fondo animado ─────────────────────────────────────────────────────────────
-// Dos halos radiales que derivan lentamente + la textura diagonal de la tarjeta hero
-// (theme/Modifiers.kt). El halo superior toma el color del paso actual, así que el fondo
-// cambia de temperatura a medida que el usuario avanza sin necesidad de una transición dura.
-@Composable
-fun OnboardingBackdrop(accent: Color, modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "backdrop")
-    val drift by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(16000, easing = LinearEasing), RepeatMode.Reverse),
-        label = "drift"
-    )
-    val breathe by transition.animateFloat(
-        initialValue = 0.88f,
-        targetValue = 1.12f,
-        animationSpec = infiniteRepeatable(tween(6500, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "breathe"
-    )
-    val animatedAccent by animateColorAsState(accent, tween(700), label = "backdropAccent")
-
-    Canvas(
-        modifier = modifier
-            .fillMaxSize()
-            .diagonalTexture(Color.White.copy(alpha = 0.022f), 34f)
-    ) {
-        val topCenter = Offset(size.width * (0.16f + 0.34f * drift), size.height * 0.10f)
-        val topRadius = size.width * 0.95f * breathe
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(animatedAccent.copy(alpha = 0.20f), Color.Transparent),
-                center = topCenter,
-                radius = topRadius
-            ),
-            radius = topRadius,
-            center = topCenter
-        )
-
-        val bottomCenter = Offset(size.width * (0.88f - 0.36f * drift), size.height * 0.84f)
-        val bottomRadius = size.width * 0.80f * (2f - breathe)
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Secondary.copy(alpha = 0.10f), Color.Transparent),
-                center = bottomCenter,
-                radius = bottomRadius
-            ),
-            radius = bottomRadius,
-            center = bottomCenter
-        )
-    }
-}
+// El fondo animado (`WizardBackdrop`) y el progreso por segmentos (`SegmentedProgress`)
+// vivían aquí. Se movieron a `ui/components/WizardScaffold.kt` cuando el wizard de programas
+// pasó a usar el mismo chrome: son piezas de flujo, no ilustraciones del onboarding.
 
 // ── Ilustración: barra olímpica ───────────────────────────────────────────────
 // Se dibuja en vez de usar un PNG para que escale sin pixelarse y para que los discos
@@ -337,36 +289,3 @@ fun LevelBars(level: Int, selected: Boolean, modifier: Modifier = Modifier) {
 }
 
 // ── Barra de progreso segmentada ──────────────────────────────────────────────
-// Un segmento por paso (en vez de una barra continua): deja ver de inmediato que el
-// onboarding es corto y finito, que es lo que sostiene la tasa de finalización.
-@Composable
-fun SegmentedProgress(current: Int, total: Int, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        repeat(total) { index ->
-            val done = index < current
-            val isCurrent = index == current
-            val color by animateColorAsState(
-                if (done) Primary.copy(alpha = 0.55f) else Color(0xFF262626),
-                tween(400),
-                label = "segment"
-            )
-            val alpha by animateFloatAsState(if (isCurrent) 1f else 0.9f, tween(400), label = "segmentAlpha")
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(
-                        if (isCurrent) {
-                            Brush.horizontalGradient(listOf(Primary, PrimaryLight))
-                        } else {
-                            SolidColor(color.copy(alpha = color.alpha * alpha))
-                        }
-                    )
-            )
-        }
-    }
-}

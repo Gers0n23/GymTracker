@@ -1,6 +1,7 @@
 package com.gcordero.gymtracker.domain.model
 
 import com.google.firebase.Timestamp
+import com.google.firebase.firestore.Exclude
 
 data class WorkoutSession(
     val id: String = "",
@@ -56,7 +57,17 @@ data class SetRecord(
     // Roadmap §16.4 paso 1b: para que el conteo de volumen (Fase F) excluya series de
     // calentamiento — sin este campo, un warm-up ligero infla el volumen "efectivo" registrado.
     val isWarmup: Boolean = false,
-    val timestamp: Timestamp = Timestamp.now()
+    val timestamp: Timestamp = Timestamp.now(),
+    /**
+     * Solo en memoria durante la sesión activa (nunca se escribe en Firestore).
+     *
+     * Tras el descanso, la serie siguiente nace pre-rellenada con peso/reps/RIR de la anterior
+     * para ahorrar toques. Sin esta marca esa copia ya contaba como trabajo real: si hacías 3 de
+     * 4 series y pasabas al siguiente ejercicio, la 4ª —que nunca hiciste— se guardaba en el
+     * historial y alimentaba el ProgressionEngine. Se limpia al tocar "Serie hecha" o al editarla.
+     */
+    @get:Exclude
+    val pendingConfirmation: Boolean = false
 ) {
     /**
      * `true` si la serie tiene trabajo realmente registrado por el usuario.
@@ -67,7 +78,7 @@ data class SetRecord(
      * ProgressionEngine leen como una sesión válida.
      */
     val hasRealWork: Boolean
-        get() = reps > 0 || (durationSeconds ?: 0) > 0
+        get() = !pendingConfirmation && (reps > 0 || (durationSeconds ?: 0) > 0)
 
     /** Distancia estimada en km (solo para CARDIO). */
     val distanceKm: Double?

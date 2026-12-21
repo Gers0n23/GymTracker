@@ -1,39 +1,67 @@
 package com.gcordero.gymtracker.ui.theme
 
-import android.app.Activity
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
 
+// Antes se poblaban 10 de los ~30 roles del esquema, así que cualquier
+// componente Material que tocara un rol vacío caía en el morado por defecto de
+// la librería. Ahora están todos.
 private val DarkColorScheme = darkColorScheme(
     primary = Primary,
-    secondary = Secondary,
-    tertiary = PrimaryVariant,
-    background = Background,
-    surface = Surface,
     onPrimary = OnPrimary,
+    primaryContainer = PrimaryVariant,
+    onPrimaryContainer = TextPrimary,
+    inversePrimary = PrimaryLight,
+
+    secondary = Secondary,
     onSecondary = OnSecondary,
+    secondaryContainer = SurfaceElevated,
+    onSecondaryContainer = TextPrimary,
+
+    tertiary = PrimaryLight,
+    onTertiary = OnSecondary,
+    tertiaryContainer = PrimaryDim,
+    onTertiaryContainer = TextPrimary,
+
+    background = Background,
     onBackground = OnBackground,
+
+    surface = Surface,
     onSurface = OnSurface,
-    error = Error
+    surfaceVariant = SurfaceElevated,
+    onSurfaceVariant = TextSecondary,
+    surfaceTint = Primary,
+    inverseSurface = TextPrimary,
+    inverseOnSurface = Background,
+
+    surfaceContainerLowest = SurfaceSunken,
+    surfaceContainerLow = Surface,
+    surfaceContainer = SurfaceModal,
+    surfaceContainerHigh = SurfaceElevated,
+    surfaceContainerHighest = SurfaceElevated,
+    surfaceBright = SurfaceElevated,
+    surfaceDim = Background,
+
+    error = Danger,
+    onError = OnDanger,
+    errorContainer = DangerDim,
+    onErrorContainer = Danger,
+
+    outline = Outline,
+    outlineVariant = Divider,
+    scrim = Scrim
 )
 
 @Composable
 fun GymTrackerTheme(
-    darkTheme: Boolean = true, // Always dark as per mockups
+    darkTheme: Boolean = true, // La app es oscura por diseño, no por preferencia
     content: @Composable () -> Unit
 ) {
-    val colorScheme = DarkColorScheme
-    
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = DarkColorScheme,
         typography = Typography,
+        shapes = Shapes,
         content = content
     )
 }

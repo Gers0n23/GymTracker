@@ -1,11 +1,14 @@
 package com.gcordero.gymtracker.ui.screens.paywall
 
 import android.app.Activity
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -56,7 +59,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -66,7 +71,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gcordero.gymtracker.domain.model.PromoRedemption
 import com.gcordero.gymtracker.ui.components.GlassCard
-import com.gcordero.gymtracker.ui.components.GradientHeroCard
 import com.gcordero.gymtracker.ui.theme.Background
 import com.gcordero.gymtracker.ui.theme.Error
 import com.gcordero.gymtracker.ui.theme.GlassBorder
@@ -187,29 +191,27 @@ fun PaywallScreen(
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            GradientHeroCard(modifier = Modifier.fillMaxWidth(), padding = 20.dp) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        "GYMTRACKER PRO",
-                        color = PrimaryLight,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.5.sp
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Basta de hacer tú las cuentas",
-                        color = TextPrimary,
-                        fontFamily = SpaceGrotesk,
-                        fontSize = 22.sp,
-                        lineHeight = 27.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    ProFeatureRow("Fotografía tu comida y listo — sin tope mensual")
-                    ProFeatureRow("Cruza entreno, macros y medidas en un clic")
-                    ProFeatureRow("Audita tu propia rutina, no una genérica")
-                }
+            ProHeroCard(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    "GYMTRACKER PRO",
+                    color = PrimaryLight,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.5.sp
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Basta de hacer tú las cuentas",
+                    color = TextPrimary,
+                    fontFamily = SpaceGrotesk,
+                    fontSize = 22.sp,
+                    lineHeight = 27.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(16.dp))
+                ProFeatureRow("Fotografía tu comida y listo — sin tope mensual")
+                ProFeatureRow("Cruza entreno, macros y medidas en un clic")
+                ProFeatureRow("Audita tu propia rutina, no una genérica")
             }
 
             when (val state = uiState) {
@@ -327,6 +329,59 @@ private fun TrustBlock(onRestore: (() -> Unit)? = null, restoreEnabled: Boolean 
                 Text("Restaurar compra", color = TextSecondary, fontSize = 13.sp)
             }
         }
+    }
+}
+
+// Hero "Anatomía Luminosa" del paywall (assets/prompts/, hero_paywall_v1): el cuerpo con
+// pecho, hombros, bíceps, core y cuádriceps encendidos a la vez, para representar "todo el
+// sistema" en vez de un ejercicio puntual — es la única pantalla donde varios grupos brillan
+// juntos.
+//
+// No se tocó `GradientHeroCard` (components/GlassComponents.kt): ese componente lo comparten
+// el hero del dashboard, el resumen de historial y las tarjetas de nutrición/composición
+// corporal, y esta pieza es específica del paywall. En vez de generalizarlo con un parámetro
+// de imagen que solo un caller usaría, se arma aquí una tarjeta propia con la misma esquina y
+// borde, imagen de fondo recortada arriba y un scrim degradado hacia abajo para que el texto
+// siga siendo el foco.
+@Composable
+private fun ProHeroCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Box(
+        modifier = modifier
+            .heightIn(min = 250.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color(0xFF141230))
+            .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(20.dp))
+    ) {
+        Image(
+            painter = painterResource(com.gcordero.gymtracker.R.drawable.hero_paywall),
+            contentDescription = null,
+            modifier = Modifier.matchParentSize(),
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter
+        )
+        // Scrim: casi transparente arriba (donde está el cuerpo encendido), oscuro abajo
+        // (donde va el texto) — nunca al revés, o el título quedaría ilegible sobre la brasa.
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color(0x00100F22),
+                        0.45f to Color(0xB3100F22),
+                        1f to Color(0xF2100F22)
+                    )
+                )
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(20.dp),
+            content = content
+        )
     }
 }
 
@@ -568,7 +623,7 @@ private fun ComparisonSheet(onDismiss: () -> Unit) {
                 "Una sola app en vez de tres",
                 color = TextPrimary,
                 fontFamily = SpaceGrotesk,
-                fontSize = 20.sp,
+                fontSize = 19.sp,
                 lineHeight = 26.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -748,7 +803,7 @@ private fun RedeemCodeSheet(
                         tint = GreenAccent,
                         modifier = Modifier.size(40.dp)
                     )
-                    Text("¡Listo! Tu acceso Pro está activo", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("¡Listo! Tu acceso Pro está activo", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     Text(
                         "Válido hasta el ${formatter.format(state.redemption.expiresAt.toDate())}.",
                         color = TextSecondary
@@ -765,7 +820,7 @@ private fun RedeemCodeSheet(
                         "Estamos en fase beta cerrada",
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp
+                        fontSize = 17.sp
                     )
                     Text(
                         "Todavía no conectamos el pago real. Activa tu acceso Pro con el código " +

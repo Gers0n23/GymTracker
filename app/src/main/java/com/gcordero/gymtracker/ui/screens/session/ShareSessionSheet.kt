@@ -23,6 +23,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
@@ -38,6 +39,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -148,7 +150,7 @@ fun ShareSessionSheet(
                 "Comparte tu entrenamiento",
                 fontFamily = SpaceGrotesk,
                 fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
+                fontSize = 17.sp,
                 color = TextPrimary
             )
 
@@ -169,6 +171,10 @@ fun ShareSessionSheet(
             ) {
                 Box(
                     modifier = Modifier
+                        // Anclar arriba-izquierda ANTES de requiredSize: un hijo más grande que
+                        // su padre se centra por defecto (offset negativo) y, escalado desde
+                        // (0,0), la vista previa quedaba corrida y recortada por la izquierda.
+                        .wrapContentSize(Alignment.TopStart, unbounded = true)
                         .requiredSize(CARD_WIDTH_DP, CARD_HEIGHT_DP)
                         .graphicsLayer {
                             scaleX = previewScale
@@ -258,7 +264,7 @@ fun ShareSessionSheet(
                 if (isExporting) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                 } else {
-                    Text("COMPARTIR", fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("Compartir", fontWeight = FontWeight.Bold, color = Color.White)
                 }
             }
         }
@@ -290,6 +296,19 @@ private fun ShareCardContent(
                 } else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
             )
     ) {
+        // "Anatomía Luminosa", solo cuando no hay foto propia: la silueta apagada con un halo
+        // ámbar muy tenue detrás de la marca. Es textura de fondo, no una ilustración de
+        // ejercicio — no enciende ningún músculo puntual, así que no reclama nada que la
+        // sesión no midió. Opacidad baja a propósito: las cifras (PR, duración) siguen siendo
+        // el foco, esto solo evita el degradado plano.
+        if (photoBitmap == null) {
+            Image(
+                painter = painterResource(com.gcordero.gymtracker.R.drawable.textura_compartir),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize().alpha(0.4f),
+                contentScale = ContentScale.Crop
+            )
+        }
         photoBitmap?.let {
             Image(
                 bitmap = it,
@@ -328,12 +347,12 @@ private fun ShareCardContent(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(dateText, fontSize = 10.sp, color = Color.White.copy(alpha = 0.75f))
+            Text(dateText, fontSize = 11.sp, color = Color.White.copy(alpha = 0.75f))
             Text(
                 routineName.ifBlank { "Entrenamiento" },
                 fontFamily = SpaceGrotesk,
                 fontWeight = FontWeight.Bold,
-                fontSize = 20.sp,
+                fontSize = 19.sp,
                 color = Color.White,
                 maxLines = 2
             )
@@ -427,7 +446,7 @@ private fun launchShareIntent(
     streakWeeks: Int
 ) {
     val streakLine = if (streakWeeks > 0) {
-        " ${streakWeeks} ${if (streakWeeks == 1) "semana" else "semanas"} seguidas."
+        " ${streakWeeks} ${if (streakWeeks == 1) "semana seguida" else "semanas seguidas"}."
     } else ""
     val caption = "Entrenamiento de hoy: $routineName.$streakLine\n" +
         "Registrado con GymTracker — https://play.google.com/store/apps/details?id=${context.packageName}&referrer=utm_source%3Dshare_session"

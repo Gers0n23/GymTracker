@@ -10,7 +10,7 @@ import com.gcordero.gymtracker.domain.model.ExerciseType
 import com.gcordero.gymtracker.ui.theme.AmberAccent
 import com.gcordero.gymtracker.ui.theme.GreenAccent
 import com.gcordero.gymtracker.ui.theme.Primary
-import com.gcordero.gymtracker.ui.theme.RedAccent
+import com.gcordero.gymtracker.ui.theme.Danger
 import com.gcordero.gymtracker.ui.theme.Secondary
 import com.gcordero.gymtracker.ui.theme.TextSecondary
 
@@ -45,7 +45,7 @@ object SessionTokens {
     val Achievement: Color = AmberAccent
 
     /** Advertencia o acción destructiva: señal de descarga, borrar serie, abandonar. */
-    val Caution: Color = RedAccent
+    val Caution: Color = Danger
 
     /** Pendiente / secundario. Sustituye a `TextMuted`, que no llega a contraste AA. */
     val Pending: Color = TextSecondary

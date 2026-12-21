@@ -17,6 +17,10 @@ data class CatalogExercise(
     val exerciseType: String = ExerciseType.STRENGTH.name,
     // URL de video demostrativo de referencia
     val mediaUrl: String = "",
+    // URL de GIF de ejecución específico del ejercicio (no del grupo muscular). Vacío hasta
+    // que exista la biblioteca de GIFs — la ficha ya está lista para leerlo, sin placeholder
+    // genérico mientras tanto.
+    val gifUrl: String = "",
     // Instrucciones / tips de técnica
     val notes: String = "",
     /**

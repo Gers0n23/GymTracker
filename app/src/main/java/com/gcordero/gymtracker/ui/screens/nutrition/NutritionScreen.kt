@@ -48,6 +48,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gcordero.gymtracker.domain.model.MealType
 import com.gcordero.gymtracker.domain.model.NutritionLog
 import com.gcordero.gymtracker.ui.components.GradientHeroCard
+import com.gcordero.gymtracker.ui.components.GymFab
+import com.gcordero.gymtracker.ui.components.AnimatedCounter
 import com.gcordero.gymtracker.ui.components.ProgressRing
 import com.gcordero.gymtracker.ui.components.dashedBorder
 import com.gcordero.gymtracker.ui.theme.AmberAccent
@@ -75,6 +77,8 @@ fun NutritionScreen(
     val weeklyCalories   by viewModel.weeklyCalories.collectAsState()
     val weeklySummary    by viewModel.weeklySummary.collectAsState()
     val dismissed        by viewModel.dismissedInsights.collectAsState()
+    val consistency      by viewModel.consistency.collectAsState()
+    val reward           by viewModel.reward.collectAsState()
 
     val addFlow = rememberNutritionAddFlow()
     LaunchedEffect(openAddOnStart) {
@@ -126,28 +130,21 @@ fun NutritionScreen(
         )
     }
 
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Column {
-                        Text(todayLabel(), fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = Txt2)
+                        Text(todayLabel(), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Txt2)
                         Text("Nutrición", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Txt1)
                     }
                 },
                 actions = {
-                    // Reservado para navegar por fecha (el VM ya tiene _selectedDate); por
-                    // ahora es solo el marco visual del diseño, sin acción todavía.
-                    Box(
-                        modifier = Modifier
-                            .padding(end = 12.dp)
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.05f))
-                            .border(1.dp, Border, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.CalendarMonth, null, tint = Txt2, modifier = Modifier.size(17.dp))
+                    // Antes era un calendario decorativo sin acción. La racha de registro es lo
+                    // que se quiere ver cada vez que se abre la pestaña.
+                    if (consistency.loaded) {
+                        StreakChip(consistency, Modifier.padding(end = 12.dp))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
@@ -157,24 +154,18 @@ fun NutritionScreen(
         floatingActionButton = {
             // Único punto de entrada para registrar: antes vivía dentro de cada sección de
             // comida, así que al comprimir esas secciones había que darle un lugar propio.
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Brush.linearGradient(listOf(Indigo, Secondary)))
-                    .clickable { viewModel.setPendingMealTypeFromClock(); addFlow.open() }
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(Icons.Default.Add, null, tint = Color.White, modifier = Modifier.size(19.dp))
-                Text("Agregar comida", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
-            }
+            GymFab(
+                icon = Icons.Default.Add,
+                contentDescription = "Agregar comida",
+                label = "Agregar comida",
+                onClick = { viewModel.setPendingMealTypeFromClock(); addFlow.open() }
+            )
         },
         containerColor = Bg
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -210,6 +201,13 @@ fun NutritionScreen(
                 )
             }
 
+            if (consistency.loaded) {
+                item(key = "consistency") {
+                    Spacer(Modifier.height(6.dp))
+                    ConsistencyCard(consistency)
+                }
+            }
+
             item {
                 // Un respiro extra antes del gráfico semanal: pegado a la tarjeta de
                 // comidas (borde + fondo propios) el spacedBy uniforme se sentía más
@@ -225,6 +223,8 @@ fun NutritionScreen(
     }
 
     NutritionAddFlowHost(state = addFlow, viewModel = viewModel, onOpenPaywall = onOpenPaywall)
+    RewardHost(reward = reward, onConsumed = viewModel::consumeReward)
+    }
 }
 
 private fun currentHour(): Int =
@@ -265,48 +265,54 @@ private fun NutritionHeroCard(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             if (!expanded) {
+                // Anillo de calorías + tres anillos de macros (lenguaje Apple/MacroFactor). Antes:
+                // el número, "0 / 2304 · 0% del día" repitiendo lo mismo, una barra de 10 dp casi
+                // invisible y los macros como texto plano "0/150 prot".
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val remainingText = if (over) "+${-remaining}" else "$remaining"
-                        Text(
-                            remainingText,
-                            fontFamily = SpaceGrotesk, fontSize = 36.sp, fontWeight = FontWeight.Bold,
-                            color = if (over) Red else Txt1
-                        )
-                        Text(
-                            if (over) "kcal de más" else "kcal libres",
-                            fontSize = 13.sp, color = Txt2,
-                            modifier = Modifier.padding(bottom = 5.dp)
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("$totalCal / $targetCal", fontSize = 11.5.sp, color = Txt2)
-                            Text("$dayPct% del día", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Indigo)
+                    ProgressRing(progress = calPct, color = calColor, strokeWidth = 11.dp, modifier = Modifier.size(124.dp)) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            AnimatedCounter(
+                                value = kotlin.math.abs(remaining),
+                                format = { if (over) "+$it" else "$it" },
+                                fontFamily = SpaceGrotesk, fontSize = 28.sp, fontWeight = FontWeight.Bold,
+                                color = if (over) Red else Txt1
+                            )
+                            Text(if (over) "kcal de más" else "kcal libres", fontSize = 11.sp, color = Txt2)
                         }
-                        Box(
-                            modifier = Modifier.size(26.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.07f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.KeyboardArrowDown, null, tint = Txt2, modifier = Modifier.size(15.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Consumido", fontSize = 12.sp, color = Txt2)
+                                Row(verticalAlignment = Alignment.Bottom) {
+                                    AnimatedCounter(
+                                        value = totalCal,
+                                        fontFamily = SpaceGrotesk, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Txt1
+                                    )
+                                    Text(" / $targetCal", fontSize = 13.sp, color = Txt2, modifier = Modifier.padding(bottom = 2.dp))
+                                }
+                            }
+                            Box(
+                                modifier = Modifier.size(26.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.07f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.KeyboardArrowDown, null, tint = Txt2, modifier = Modifier.size(15.dp))
+                            }
+                        }
+                        if (caloriesBurned > 0) {
+                            MiniChip(Icons.Default.LocalFireDepartment, "$caloriesBurned", AmberAccent, "quemadas")
                         }
                     }
                 }
-                if (caloriesBurned > 0) {
-                    Spacer(Modifier.height(8.dp))
-                    MiniChip(Icons.Default.LocalFireDepartment, "$caloriesBurned", AmberAccent, "quemadas")
-                }
-                Spacer(Modifier.height(14.dp))
-                MacroSegmentBar(totalProt, totalCarb, totalFat, targetCal)
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    LegendDot("prot", totalProt, targetProt, Protein, alertOn == InsightMacro.PROTEIN)
-                    LegendDot("carb", totalCarb, targetCarb, Carbs, alertOn == InsightMacro.CARBS)
-                    LegendDot("gras", totalFat, targetFat, Fat, alertOn == InsightMacro.FAT)
+                Spacer(Modifier.height(18.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    MacroRingStat("Proteína", totalProt, targetProt, Protein, alertOn == InsightMacro.PROTEIN)
+                    MacroRingStat("Carbos", totalCarb, targetCarb, Carbs, alertOn == InsightMacro.CARBS)
+                    MacroRingStat("Grasas", totalFat, targetFat, Fat, alertOn == InsightMacro.FAT)
                 }
             } else {
                 Row(
@@ -330,13 +336,13 @@ private fun NutritionHeroCard(
                             AutoSizeText(text = remainingText, color = calColor, maxFontSize = 30.sp, minFontSize = 16.sp)
                             Text(
                                 if (over) "kcal de más" else "kcal restantes",
-                                fontSize = 10.5.sp, color = Txt2, textAlign = TextAlign.Center,
+                                fontSize = 11.sp, color = Txt2, textAlign = TextAlign.Center,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth()
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 "$totalCal de $targetCal",
-                                fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Indigo,
+                                fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Indigo,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(IndigoDim)
@@ -379,6 +385,38 @@ internal fun MacroSegmentBar(totalProt: Double, totalCarb: Double, totalFat: Dou
 }
 
 @Composable
+private fun MacroRingStat(label: String, current: Double, target: Int, color: Color, alert: Boolean) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box {
+            ProgressRing(
+                progress = if (target > 0) (current / target).toFloat() else 0f,
+                color = color,
+                strokeWidth = 6.dp,
+                trackColor = color.copy(alpha = 0.15f),
+                modifier = Modifier.size(60.dp)
+            ) {
+                AnimatedCounter(
+                    value = current.roundToInt(),
+                    fontFamily = SpaceGrotesk, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Txt1
+                )
+            }
+            if (alert) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(AmberAccent)
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Txt1)
+        Text("de $target g", fontSize = 11.sp, color = Txt2)
+    }
+}
+
+@Composable
 private fun LegendDot(label: String, current: Double, target: Int, color: Color, alert: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(contentAlignment = Alignment.Center) {
@@ -399,7 +437,7 @@ private fun LegendDot(label: String, current: Double, target: Int, color: Color,
                 append(current.roundToInt())
                 append("/"); append(target); append(" "); append(label)
             },
-            fontSize = 11.5.sp, color = Txt2
+            fontSize = 12.sp, color = Txt2
         )
     }
 }
@@ -453,7 +491,7 @@ private fun MiniChip(icon: ImageVector, value: String, color: Color, label: Stri
     ) {
         Icon(icon, null, tint = color, modifier = Modifier.size(13.dp))
         Text(value, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = color)
-        Text(label, fontSize = 10.sp, color = Txt3)
+        Text(label, fontSize = 11.sp, color = Txt3)
     }
 }
 
@@ -499,7 +537,7 @@ private fun MacroBarRow(label: String, current: Double, target: Int, color: Colo
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Txt1, maxLines = 1)
+            Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Txt1, maxLines = 1)
             // El punto ámbar reemplaza el badge del anillo: sigue anclado al macro
             // concreto, no a la tarjeta completa.
             if (alert) Box(Modifier.size(6.dp).clip(CircleShape).background(AmberAccent))
@@ -524,7 +562,7 @@ private fun MacroBarRow(label: String, current: Double, target: Int, color: Colo
                 withStyle(SpanStyle(color = Txt1, fontWeight = FontWeight.Bold)) { append("${current.roundToInt()}") }
                 withStyle(SpanStyle(color = Txt2)) { append(" / $target g") }
             },
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             textAlign = TextAlign.End,
             modifier = Modifier.width(64.dp)
         )
@@ -574,7 +612,7 @@ private fun CoachCard(
                     fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Txt1, lineHeight = 17.sp
                 )
                 Spacer(Modifier.height(3.dp))
-                Text(insight.body, fontSize = 11.5.sp, color = Txt2, lineHeight = 16.sp)
+                Text(insight.body, fontSize = 12.sp, color = Txt2, lineHeight = 16.sp)
                 if (insight.actionLabel != null) {
                     Spacer(Modifier.height(9.dp))
                     Row(
@@ -586,7 +624,7 @@ private fun CoachCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text(insight.actionLabel, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Indigo)
+                        Text(insight.actionLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Indigo)
                         Icon(Icons.Default.ChevronRight, null, tint = Indigo, modifier = Modifier.size(14.dp))
                     }
                 }
@@ -622,10 +660,14 @@ private fun MealListCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                "Comidas de hoy",
-                fontFamily = SpaceGrotesk, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Txt1
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Comidas de hoy",
+                    fontFamily = SpaceGrotesk, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Txt1
+                )
+                Spacer(Modifier.width(10.dp))
+                MainMealsProgress(mainMealsOf(logsByMeal.values.flatten()))
+            }
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
@@ -633,7 +675,7 @@ private fun MealListCard(
                     .padding(horizontal = 6.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Ver día", fontSize = 11.5.sp, color = Indigo, fontWeight = FontWeight.SemiBold)
+                Text("Ver día", fontSize = 12.sp, color = Indigo, fontWeight = FontWeight.SemiBold)
                 Icon(Icons.Default.ChevronRight, null, tint = Indigo, modifier = Modifier.size(15.dp))
             }
         }
@@ -683,7 +725,7 @@ private fun MealRow(
         horizontalArrangement = Arrangement.spacedBy(11.dp)
     ) {
         Box(
-            modifier = Modifier.size(30.dp).clip(RoundedCornerShape(10.dp))
+            modifier = Modifier.size(30.dp).popWhen(logged).clip(RoundedCornerShape(10.dp))
                 .background(tint.copy(alpha = if (logged) 0.16f else 0.08f)),
             contentAlignment = Alignment.Center
         ) {
@@ -695,7 +737,7 @@ private fun MealRow(
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                mealType.label, fontSize = 13.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold,
+                mealType.label, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold,
                 color = if (logged) Txt1 else Txt2
             )
             Text(
@@ -705,8 +747,8 @@ private fun MealRow(
         }
         if (logged) {
             Row(verticalAlignment = Alignment.Bottom) {
-                Text("$calories", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Txt1)
-                Text(" kcal", fontSize = 10.5.sp, color = Txt3)
+                Text("$calories", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Txt1)
+                Text(" kcal", fontSize = 11.sp, color = Txt3)
             }
         } else {
             Text(
@@ -734,7 +776,14 @@ private fun WeeklyCaloriesCard(
 ) {
     if (weeklyCalories.isEmpty()) return
 
-    val avgCal = remember(weeklyCalories) { weeklyCalories.average().roundToInt() }
+    // Promedio sólo de los días con registro: un día sin anotar no es un día de 0 kcal.
+    val loggedDays = weeklyCalories.filter { it > 0 }
+    val avgCal = remember(weeklyCalories) { if (loggedDays.isEmpty()) 0 else loggedDays.average().roundToInt() }
+    val grow = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(weeklyCalories) {
+        grow.snapTo(0f)
+        grow.animateTo(1f, androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
     val dayLetters = remember {
         val today = java.util.Calendar.getInstance()
         (6 downTo 0).map { daysAgo ->
@@ -764,7 +813,10 @@ private fun WeeklyCaloriesCard(
                 verticalAlignment = Alignment.Bottom
             ) {
                 Text("Últimos 7 días", fontFamily = SpaceGrotesk, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Txt1)
-                Text("Prom. $avgCal kcal", fontSize = 10.5.sp, color = Txt2)
+                Text(
+                    if (loggedDays.isEmpty()) "Aún sin registros" else "Prom. $avgCal kcal · ${loggedDays.size} días",
+                    fontSize = 11.sp, color = Txt2
+                )
             }
             Spacer(Modifier.height(12.dp))
             Canvas(modifier = Modifier.fillMaxWidth().height(64.dp)) {
@@ -787,13 +839,21 @@ private fun WeeklyCaloriesCard(
 
                 weeklyCalories.forEachIndexed { i, kcal ->
                     val x = i * (barW + gap)
-                    val frac = (kcal / maxVal).coerceIn(0f, 1f)
+                    // Crecimiento escalonado: cada barra arranca 8 % del recorrido después de la anterior.
+                    val local = ((grow.value - i * 0.08f) / (1f - 0.48f)).coerceIn(0f, 1f)
+                    val frac = (kcal / maxVal).coerceIn(0f, 1f) * local
                     val minH = 4.dp.toPx()
                     val barH = maxOf(minH, size.height * frac)
                     val y = size.height - barH
                     val isToday = i == weeklyCalories.lastIndex
                     val overGoal = targetCal > 0 && kcal > targetCal
                     when {
+                        // Día sin registro: pista fantasma, no una barra de color que parezca dato.
+                        kcal == 0 -> drawRoundRect(
+                            color = Color.White.copy(alpha = 0.07f),
+                            topLeft = Offset(x, size.height - minH), size = Size(barW, minH),
+                            cornerRadius = CornerRadius(4.dp.toPx())
+                        )
                         isToday -> drawRoundRect(
                             color = Indigo,
                             topLeft = Offset(x, y), size = Size(barW, barH),
@@ -820,7 +880,7 @@ private fun WeeklyCaloriesCard(
                     val isToday = i == dayLetters.lastIndex
                     Text(
                         if (isToday) "Hoy" else letter,
-                        fontSize = 9.sp,
+                        fontSize = 11.sp,
                         fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
                         color = if (isToday) Indigo else Txt3
                     )

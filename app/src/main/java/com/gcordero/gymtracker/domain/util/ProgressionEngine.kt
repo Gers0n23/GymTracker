@@ -240,8 +240,7 @@ object ProgressionEngine {
     }
 
     private fun formatKg(value: Double): String {
-        val text = if (value == value.toLong().toDouble()) value.toLong().toString() else value.toString()
-        return "$text kg"
+        return "${formatWeight(value)} kg"
     }
 
     private fun isoWeekKey(timestampMs: Long): Int {

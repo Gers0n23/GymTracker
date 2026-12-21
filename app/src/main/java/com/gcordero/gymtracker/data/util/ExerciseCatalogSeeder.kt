@@ -1464,5 +1464,163 @@ object ExerciseCatalogSeeder {
             skillLevel = SkillLevel.INTERMEDIATE.name,
             contraindicatedFor = listOf("rodilla")
         )
+    ).map(::withPrescription)
+
+    /**
+     * Completa repMin/repMax/restSeconds/targetRir/setupNote a partir de los ejes ya
+     * clasificados a mano arriba (exerciseType/isCompound/axialLoad/skillLevel/isUnilateral/
+     * equipmentCategory), en vez de escribir esos ~5 campos x 106 ejercicios uno por uno.
+     * Nunca pisa un valor que ya venga seteado explícitamente en la definición de arriba.
+     *
+     * Reglas validadas con personal-trainer-expert (ver tabla completa en el historial de
+     * este cambio): el descanso y el RIR responden principalmente a fatiga neural/sistémica
+     * (compuesto+axial > compuesto > aislamiento), no al nivel del usuario — el único eje que
+     * sí varía por `skillLevel` es el RIR objetivo (más margen de fallo cuanto menos
+     * experiencia). `axialLoad=true` nunca baja de RIR 2, ni siquiera en ADVANCED: es la regla
+     * de seguridad no negociable para carga espinal (sentadilla/peso muerto/press militar).
+     */
+    private fun withPrescription(exercise: CatalogExercise): CatalogExercise {
+        val p = suggestedPrescription(exercise)
+        return exercise.copy(
+            repMin = exercise.repMin ?: p.repMin,
+            repMax = exercise.repMax ?: p.repMax,
+            restSeconds = exercise.restSeconds ?: p.restSeconds,
+            targetRir = exercise.targetRir ?: p.targetRir,
+            setupNote = exercise.setupNote.ifEmpty { p.setupNote }
+        )
+    }
+
+    private data class Prescription(
+        val repMin: Int?,
+        val repMax: Int?,
+        val restSeconds: Int?,
+        val targetRir: Int?,
+        val setupNote: String
     )
+
+    private fun suggestedPrescription(exercise: CatalogExercise): Prescription {
+        val setupNote = setupNoteTemplate(exercise.equipmentCategoryEnum)
+
+        return when (exercise.type) {
+            // La prescripción real de cardio vive en otros campos de la sesión (duración,
+            // velocidad, inclinación) — nunca en repMin/restSeconds/targetRir.
+            ExerciseType.CARDIO -> Prescription(null, null, null, null, setupNote)
+
+            // Sin campo de duración dedicado en el catálogo: para TIMED, repMin/repMax se leen
+            // como segundos de hold objetivo (min/max), igual que ya interpreta la UI de sesión
+            // activa por `exerciseType`. RIR no aplica a isométricos (no hay "fallo" dinámico
+            // que medir) — se deja null a propósito en vez de forzar un número sin sentido.
+            ExerciseType.TIMED -> {
+                val (holdMin, holdMax) = when (exercise.skillLevelEnum) {
+                    SkillLevel.BEGINNER -> 20 to 30
+                    SkillLevel.INTERMEDIATE -> 30 to 45
+                    SkillLevel.ADVANCED -> 45 to 60
+                }
+                Prescription(holdMin, holdMax, 60, null, setupNote)
+            }
+
+            ExerciseType.STRENGTH -> {
+                var repMin: Int
+                var repMax: Int
+                var rest: Int
+                var rir: Int
+                when {
+                    exercise.isCompound && exercise.axialLoad -> {
+                        repMin = 5; repMax = 8; rest = 180
+                        rir = when (exercise.skillLevelEnum) {
+                            SkillLevel.BEGINNER -> 4
+                            SkillLevel.INTERMEDIATE -> 3
+                            SkillLevel.ADVANCED -> 2
+                        }
+                    }
+                    exercise.isCompound -> {
+                        repMin = 6; repMax = 10; rest = 120
+                        rir = when (exercise.skillLevelEnum) {
+                            SkillLevel.BEGINNER -> 3
+                            SkillLevel.INTERMEDIATE -> 2
+                            SkillLevel.ADVANCED -> 1
+                        }
+                    }
+                    else -> {
+                        repMin = 10; repMax = 15; rest = 75
+                        rir = when (exercise.skillLevelEnum) {
+                            SkillLevel.BEGINNER -> 2
+                            SkillLevel.INTERMEDIATE -> 1
+                            SkillLevel.ADVANCED -> 0
+                        }
+                    }
+                }
+                // El unilateral solo se penaliza en compuestos: en aislamiento unilateral
+                // (curl a un brazo, extensión a una pierna) el estímulo ya es local y no cambia
+                // nada. En compuesto unilateral el límite suele ser equilibrio/coordinación
+                // antes que el músculo objetivo, así que conviene más rango de reps y más
+                // margen de RIR; el descanso sube porque cada "serie" cubre ambos lados.
+                if (exercise.isUnilateral && exercise.isCompound) {
+                    repMax += 2
+                    rest += 15
+                    rir += 1
+                }
+                Prescription(repMin, repMax, rest, rir, setupNote)
+            }
+        }
+    }
+
+    private fun setupNoteTemplate(category: EquipmentCategory): String = when (category) {
+        EquipmentCategory.BARRA ->
+            "Ajusta los soportes del rack a la altura de tus hombros y verifica los seguros/collares antes de cargar peso."
+        EquipmentCategory.MAQUINA ->
+            "Ajusta el asiento y respaldo para que la articulación quede alineada con el eje de la máquina antes de seleccionar el peso."
+        EquipmentCategory.POLEA ->
+            "Selecciona la altura de polea indicada y verifica que el cable corra libre antes de iniciar el movimiento."
+        EquipmentCategory.MANCUERNAS ->
+            "Elige un peso que te permita completar el rango de repeticiones con buena técnica; ten dónde dejarlas con seguridad al terminar."
+        EquipmentCategory.PESO_CORPORAL ->
+            "Verifica que tengas espacio y superficie estable; usa colchoneta si el ejercicio es en el piso."
+        EquipmentCategory.BANDA ->
+            "Elige una resistencia que te permita completar el rango de repeticiones con buena técnica; ancla firme antes de tensar."
+        EquipmentCategory.CARDIO ->
+            "Ajusta inclinación/resistencia según tu nivel y calienta 2-3 minutos antes de la intensidad objetivo."
+    }
+
+    /**
+     * Actualiza en Firestore los campos de prescripción de ejercicios del catálogo que ya
+     * estaban sembrados de una versión anterior de este archivo y por eso nunca los recibieron
+     * — `seedIfEmpty` solo agrega los que faltan por nombre, nunca toca los que ya existen.
+     * No pisa ningún campo que el documento ya tenga (podría ser un ajuste manual futuro).
+     */
+    suspend fun enrichPrescriptionIfNeeded(repository: ExerciseCatalogRepository): Result<Unit> {
+        return try {
+            val reference = buildCatalog().associateBy { it.name }
+            val existing = repository.getAllExercises()
+            val needsUpdate = existing.filter { current ->
+                val target = reference[current.name] ?: return@filter false
+                (current.repMin == null && target.repMin != null) ||
+                    (current.restSeconds == null && target.restSeconds != null) ||
+                    (current.targetRir == null && target.targetRir != null) ||
+                    (current.setupNote.isEmpty() && target.setupNote.isNotEmpty())
+            }
+            if (needsUpdate.isEmpty()) {
+                Log.d(TAG, "La prescripción del catálogo ya está al día.")
+                return Result.success(Unit)
+            }
+            Log.d(TAG, "Enriqueciendo prescripción de ${needsUpdate.size} ejercicios...")
+            needsUpdate.forEach { current ->
+                val target = reference.getValue(current.name)
+                repository.updatePrescription(
+                    exerciseId = current.id,
+                    repMin = current.repMin ?: target.repMin,
+                    repMax = current.repMax ?: target.repMax,
+                    restSeconds = current.restSeconds ?: target.restSeconds,
+                    targetRir = current.targetRir ?: target.targetRir,
+                    setupNote = current.setupNote.ifEmpty { target.setupNote }
+                )
+            }
+            repository.invalidateCache()
+            Log.d(TAG, "Prescripción del catálogo actualizada.")
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error al enriquecer la prescripción: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
 }

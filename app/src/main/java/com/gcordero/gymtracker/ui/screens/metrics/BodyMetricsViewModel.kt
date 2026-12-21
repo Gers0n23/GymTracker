@@ -67,6 +67,16 @@ enum class ActivityLevel(val multiplier: Double, val label: String) {
             perWeek < 6.5 -> ACTIVE
             else          -> VERY_ACTIVE
         }
+
+        /**
+         * Nivel según las sesiones de las últimas 4 semanas. Lo usan Perfil y Nutrición: antes
+         * sólo Perfil lo recalculaba, así que Nutrición mostraba la meta calórica de un nivel
+         * viejo (p.ej. 2892 kcal en vez de 2304) hasta que el usuario pasaba por Perfil.
+         */
+        fun fromRecentSessions(startSeconds: List<Long>, nowMillis: Long = System.currentTimeMillis()): ActivityLevel {
+            val cutoff = nowMillis / 1000 - 28L * 24 * 3600
+            return fromSessionsPerWeek(startSeconds.count { it >= cutoff } / 4.0)
+        }
     }
 }
 
@@ -351,9 +361,7 @@ class BodyMetricsViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             runCatching { workoutRepo.getSessions(userId).first() }
                 .onSuccess { sessions ->
-                    val cutoff = (System.currentTimeMillis() / 1000) - 28L * 24 * 3600
-                    val perWeek = sessions.count { it.startTime.seconds >= cutoff } / 4.0
-                    val level = ActivityLevel.fromSessionsPerWeek(perWeek)
+                    val level = ActivityLevel.fromRecentSessions(sessions.map { it.startTime.seconds })
                     _activityLevel.value = level
                     prefs.edit().putString("activity_level", level.name).apply()
                 }
@@ -727,6 +735,7 @@ class BodyMetricsViewModel(application: Application) : AndroidViewModel(applicat
             val templateRepo = ProgramTemplateRepository()
             runCatching {
                 ExerciseCatalogSeeder.seedIfEmpty(catalogRepo).getOrThrow()
+                ExerciseCatalogSeeder.enrichPrescriptionIfNeeded(catalogRepo).getOrThrow()
                 ProgramTemplateSeeder.seedIfEmpty(catalogRepo, templateRepo).getOrThrow()
             }.onSuccess {
                 templateRepo.invalidateCache()

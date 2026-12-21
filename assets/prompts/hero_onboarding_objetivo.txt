@@ -1,0 +1,26 @@
+Ficha: hero_onboarding_objetivo_v1.png — hero del onboarding, paso "¿Qué buscas lograr?"
+(item 4, integración 05-Ago-2026)
+Ancla: assets/anclas/cuerpo_masculino_frontal.png
+Máscara: unión de mask_chest + mask_shoulders + mask_core + mask_biceps
+(assets/generadas/zoom/mask_onboarding_combo.png)
+Proveedor: fal-gpt2, calidad high
+Preset final: hero (3:4, 1080x1440, ≤160 KB) → app/src/main/res/drawable-nodpi/hero_onboarding_objetivo.webp
+
+Deliberadamente distinto del hero del paywall (sin cuádriceps encendidos): mismo lenguaje
+visual, composición propia para que las dos pantallas no se sientan como el mismo asset
+reescalado. Único hero de todo el onboarding — los pasos 1-7 se quedan con sus `PulseBadge`
+procedurales.
+
+---PROMPT---
+Relight this anatomical figure so warm ember heat glows simultaneously from within four
+regions, exactly matching this image's own amber ember palette, contrast and glow texture --
+deep saturated orange rising to warm amber cores at each region's centre. The pectoralis major
+on both sides of the chest: fibres fan out from the breastbone and converge at the front of
+the armpit, the light stopping there, not running onto the collarbone or shoulder cap. The
+deltoid capping both shoulders: fibres wrap over from the collarbone and shoulder blade,
+converging on the outer upper arm, the light stopping about a third of the way to the elbow.
+The biceps brachii on both upper arms: fibres run lengthwise into a rounded belly, the light
+stopping above the elbow crease. The rectus abdominis: fibres run vertically in two columns
+crossed by three horizontal tendinous bands, the light stopping at the hip bones, not running
+into the groin. Every other part of the figure -- head, neck, forearms, hands, legs, joints --
+stays plain dark charcoal, unlit.

@@ -163,7 +163,7 @@ private fun BuildingDashboardCard(readiness: ReadinessInfo) {
             )
             Text(
                 "${readiness.daysSinceFirstDataPoint} de ${readiness.requiredDays} días",
-                color = Txt3, fontSize = 10.5.sp
+                color = Txt3, fontSize = 11.sp
             )
         }
     }
@@ -223,10 +223,10 @@ private fun RegionCorrelationCard(card: RegionCorrelationUi) {
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(card.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Txt1)
-        Text("Series directas por semana", fontSize = 9.5.sp, color = Txt3)
+        Text("Series directas por semana", fontSize = 11.sp, color = Txt3)
         DirectSetsBars(card.weeklyDirectSets)
         if (card.measurementLabel != null && card.measurementValues.size >= 2) {
-            Text("${card.measurementLabel} (cm)", fontSize = 9.5.sp, color = Txt3)
+            Text("${card.measurementLabel} (cm)", fontSize = 11.sp, color = Txt3)
             DualTrendChart(
                 seriesA = card.measurementValues,
                 seriesB = emptyList(),
@@ -234,7 +234,7 @@ private fun RegionCorrelationCard(card: RegionCorrelationUi) {
                 heightDp = 36
             )
         }
-        Text(card.headline, fontSize = 11.5.sp, color = Txt2, lineHeight = 15.sp)
+        Text(card.headline, fontSize = 12.sp, color = Txt2, lineHeight = 15.sp)
     }
 }
 
@@ -298,7 +298,7 @@ private fun WeightVsCaloriesCard(
 private fun LegendDot(color: Color, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Box(modifier = Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(color))
-        Text(label, fontSize = 10.sp, color = Txt3)
+        Text(label, fontSize = 11.sp, color = Txt3)
     }
 }
 
@@ -317,25 +317,25 @@ private fun AdaptiveTdeeCard(adaptive: AdaptiveTdeeResult?, formulaTdeeKcal: Int
         if (adaptive == null) {
             Text(
                 "Aún no hay suficientes datos para estimarlo — necesitamos al menos 10 días con peso y comidas registradas.",
-                fontSize = 11.5.sp, color = Txt2, lineHeight = 16.sp
+                fontSize = 12.sp, color = Txt2, lineHeight = 16.sp
             )
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Column {
                     Text("${adaptive.tdeeKcal} kcal", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = GreenAccent)
-                    Text("Adaptativo (real)", fontSize = 9.5.sp, color = Txt3)
+                    Text("Adaptativo (real)", fontSize = 11.sp, color = Txt3)
                 }
                 if (formulaTdeeKcal != null) {
                     Column {
                         Text("$formulaTdeeKcal kcal", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Txt2)
-                        Text("De fórmula", fontSize = 9.5.sp, color = Txt3)
+                        Text("De fórmula", fontSize = 11.sp, color = Txt3)
                     }
                 }
             }
             Text(
                 "Estimado con tu peso y calorías de los últimos ${adaptive.daysSpan} días (${adaptive.daysWithLogs} con registro) — " +
                     "es una estimación, no una medición exacta.",
-                fontSize = 10.5.sp, color = Txt3, lineHeight = 15.sp
+                fontSize = 11.sp, color = Txt3, lineHeight = 15.sp
             )
         }
     }
@@ -358,7 +358,7 @@ private fun AdherenceCard(percent: Double, hasAnyNutritionData: Boolean) {
             percent >= 40 -> AmberAccent
             else          -> Txt3
         }
-        Text("${percent.roundToInt()}%", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = color)
+        Text("${percent.roundToInt()}%", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = color)
         Column {
             Text("Días con registro nutricional", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Txt1)
             Text(
@@ -366,7 +366,7 @@ private fun AdherenceCard(percent: Double, hasAnyNutritionData: Boolean) {
                     "Con más días registrados, estas tendencias serán más confiables."
                 else
                     "Registra tus comidas para que estas tendencias tengan sentido.",
-                fontSize = 10.5.sp, color = Txt2, lineHeight = 14.sp
+                fontSize = 11.sp, color = Txt2, lineHeight = 14.sp
             )
         }
     }

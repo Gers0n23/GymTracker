@@ -1,0 +1,28 @@
+Ficha: mus_cardio — miniatura de grupo para Cardio (biblioteca de ejercicios, selector)
+Ancla de estilo: assets/anclas/cuerpo_masculino_frontal.png
+Proveedor: fal (FLUX.2 pro), aspecto 1:1
+Preset final: chip (1:1, 288x288, <=25 KB) -> app/src/main/res/drawable-nodpi/mus_cardio.webp
+
+Por que esta pieza NO usa el pipeline de mascara como las otras doce: la mascara sirve para
+encender una region de un cuerpo que ya existe, y Cardio necesita una POSE que las anclas no
+tienen. Es la unica del set que se genera libre, con el ancla como referencia de estilo.
+
+Por que el calor va en el pecho y no en una pierna: Cardio no tiene musculo objetivo (ver
+direccion_fibras.md y la advertencia de Muscle.kt). Encender el cuadriceps de un corredor
+seria afirmar que correr entrena el cuadriceps como lo entrena una sentadilla. El nucleo
+caliente sobre el esternon dice "sistema cardiovascular" sin inventar una fibra, y ademas
+rima con el corazon rojo que el selector de Explorar dibuja sobre el pecho.
+
+---PROMPT---
+A single anatomical study figure sculpted from matte dark charcoal, shown mid-stride in a
+running gait, three-quarter view facing slightly to the left, one knee driven high and the
+opposite arm swung forward, the trailing foot pushing off. Match this reference image exactly
+in material and lighting: matte near-black charcoal musculature with fine fibre striations, a
+cool grey rim light along the edges, and a near-black background with a soft dark vignette.
+Warm ember heat glows from within the centre of the chest -- deep saturated orange rising to a
+warm amber core over the breastbone -- radiating outward and fading out before it reaches the
+shoulders or the abdomen. A much fainter amber warmth traces the driving thigh and the trailing
+calf, no brighter than a quarter of the chest, reading as motion rather than as worked muscle.
+Every other part of the figure -- head, arms, hands, feet, back -- stays plain dark charcoal,
+completely unlit. The whole figure is centred in the square frame with clear margin on all
+sides. No text, no logos, no clothing, no equipment, no floor line.

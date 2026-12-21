@@ -145,7 +145,7 @@ internal fun MealTypeSelector(selected: MealType, onSelect: (MealType) -> Unit) 
                 Icon(mt.icon, null, tint = if (sel) Indigo else Txt3, modifier = Modifier.size(16.dp))
                 Text(
                     mt.label,
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     color = if (sel) Indigo else Txt3,
                     fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
                     textAlign = TextAlign.Center
@@ -185,7 +185,7 @@ internal fun MacroEditField(
 internal fun MacroPill(text: String, color: Color) {
     Text(
         text,
-        fontSize = 10.sp, fontWeight = FontWeight.Bold, color = color,
+        fontSize = 11.sp, fontWeight = FontWeight.Bold, color = color,
         modifier = Modifier
             .clip(RoundedCornerShape(4.dp))
             .background(color.copy(alpha = 0.15f))

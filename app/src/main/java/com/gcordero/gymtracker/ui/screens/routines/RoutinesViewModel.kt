@@ -1,5 +1,6 @@
 package com.gcordero.gymtracker.ui.screens.routines
 
+import com.gcordero.gymtracker.domain.model.WorkoutEstimate
 import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
@@ -10,6 +11,7 @@ import com.gcordero.gymtracker.data.repository.AiUsageRepository
 import com.gcordero.gymtracker.data.repository.ExerciseCatalogRepository
 import com.gcordero.gymtracker.data.repository.ExerciseRepository
 import com.gcordero.gymtracker.data.repository.RoutineRepository
+import com.gcordero.gymtracker.data.repository.SessionTimeRepository
 import com.gcordero.gymtracker.data.util.RoutineChangeProposal
 import com.gcordero.gymtracker.data.util.RoutineDiffUtil
 import com.gcordero.gymtracker.data.util.RoutineExportUtil
@@ -17,6 +19,7 @@ import com.gcordero.gymtracker.domain.model.CatalogExercise
 import com.gcordero.gymtracker.domain.model.Exercise
 import com.gcordero.gymtracker.domain.model.MuscleGroups
 import com.gcordero.gymtracker.domain.model.Routine
+import com.gcordero.gymtracker.domain.util.DurationCalibration
 import com.gcordero.gymtracker.domain.util.isCurrentUserPro
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
@@ -63,6 +66,7 @@ class RoutinesViewModel(application: Application) : AndroidViewModel(application
     private val repository = RoutineRepository()
     private val exerciseRepository = ExerciseRepository()
     private val catalogRepository = ExerciseCatalogRepository()
+    private val sessionTimeRepository = SessionTimeRepository()
     private val aiUsageRepository = AiUsageRepository()
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
 
@@ -114,6 +118,17 @@ class RoutinesViewModel(application: Application) : AndroidViewModel(application
     private val _exerciseCounts = MutableStateFlow<Map<String, Int>>(emptyMap())
     val exerciseCounts: StateFlow<Map<String, Int>> = _exerciseCounts.asStateFlow()
 
+    // Duración estimada por rutina, calibrada con tu historial (misma lógica que el hero del Dashboard).
+    private val _estimates = MutableStateFlow<Map<String, WorkoutEstimate>>(emptyMap())
+    val estimates: StateFlow<Map<String, WorkoutEstimate>> = _estimates.asStateFlow()
+
+    // Minutos disponibles por sesión; null = sin límite.
+    private val _sessionBudget = MutableStateFlow<Int?>(null)
+    val sessionBudget: StateFlow<Int?> = _sessionBudget.asStateFlow()
+
+    private var calibration: DurationCalibration = DurationCalibration.NONE
+    private var lastExercisesByRoutine: Map<String, List<Exercise>> = emptyMap()
+
     init {
         loadRoutines()
         viewModelScope.launch {
@@ -122,6 +137,26 @@ class RoutinesViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             runCatching { repository.getActivePlan(auth.currentUser?.uid ?: "test_user") }
                 .onSuccess { _activePlan.value = it }
+        }
+        viewModelScope.launch {
+            val userId = auth.currentUser?.uid ?: "test_user"
+            _sessionBudget.value = sessionTimeRepository.getBudgetMinutes(userId)
+            calibration = sessionTimeRepository.loadCalibration(userId)
+            recomputeEstimates()
+        }
+    }
+
+    fun setSessionBudget(minutes: Int?) {
+        val userId = auth.currentUser?.uid ?: "test_user"
+        _sessionBudget.value = minutes
+        viewModelScope.launch {
+            runCatching { sessionTimeRepository.setBudgetMinutes(userId, minutes) }
+        }
+    }
+
+    private fun recomputeEstimates() {
+        _estimates.value = lastExercisesByRoutine.mapValues { (routineId, exercises) ->
+            calibration.estimate(routineId, exercises.sortedBy { it.order })
         }
     }
 
@@ -149,9 +184,13 @@ class RoutinesViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             runCatching {
                 routines.associate { routine ->
-                    routine.id to exerciseRepository.getExercisesByRoutineOnce(routine.id).size
+                    routine.id to exerciseRepository.getExercisesByRoutineOnce(routine.id)
                 }
-            }.onSuccess { _exerciseCounts.value = it }
+            }.onSuccess { byRoutine ->
+                _exerciseCounts.value = byRoutine.mapValues { it.value.size }
+                lastExercisesByRoutine = byRoutine
+                recomputeEstimates()
+            }
         }
     }
 

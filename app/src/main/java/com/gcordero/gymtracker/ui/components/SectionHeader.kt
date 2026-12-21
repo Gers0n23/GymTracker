@@ -1,5 +1,7 @@
 package com.gcordero.gymtracker.ui.components
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -19,6 +22,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.gcordero.gymtracker.ui.theme.GymType
 import com.gcordero.gymtracker.ui.theme.Primary
 import com.gcordero.gymtracker.ui.theme.Secondary
 import com.gcordero.gymtracker.ui.theme.TextMuted
@@ -41,16 +45,20 @@ fun SectionHeader(title: String, subtitle: String? = null, modifier: Modifier = 
                 .background(Brush.horizontalGradient(listOf(Primary, Secondary)))
         )
         Spacer(Modifier.width(8.dp))
+        // Título con prioridad y ambos en una línea: con fuente grande el subtítulo se partía
+        // en dos renglones y se montaba sobre el título.
         Text(
-            title,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = TextSecondary,
-            letterSpacing = 0.8.sp
+            title, style = GymType.overline, color = TextSecondary,
+            maxLines = 1, overflow = TextOverflow.Ellipsis
         )
         if (subtitle != null) {
-            Spacer(Modifier.weight(1f))
-            Text(subtitle, fontSize = 10.sp, color = TextMuted)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                subtitle, style = MaterialTheme.typography.labelSmall, color = TextMuted,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }

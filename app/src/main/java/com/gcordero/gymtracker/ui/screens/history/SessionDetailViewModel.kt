@@ -8,10 +8,13 @@ import com.gcordero.gymtracker.domain.model.WorkoutSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 data class SessionDetailUiState(
     val session: WorkoutSession? = null,
+    /** Última sesión de la misma rutina anterior a esta, para la comparativa. */
+    val previousSession: WorkoutSession? = null,
     val setsByExercise: Map<String, List<SetRecord>> = emptyMap(),
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
@@ -45,14 +48,26 @@ class SessionDetailViewModel(
                     isLoading = false
                 )
 
-                // Cargar sesión anterior para comparativa (no crítico si falla)
+                // Cargar sesión anterior para comparativa (no crítico si falla).
+                // Antes usaba getPreviousSessionSets: 2 whereEqualTo + orderBy pide índice
+                // compuesto y sin él fallaba en silencio (la comparativa nunca aparecía), y al
+                // abrir una sesión vieja devolvía la más reciente —una POSTERIOR—. Ahora se
+                // filtra en cliente la última de la misma rutina anterior a esta.
                 val session = _uiState.value.session
                 if (session != null && session.routineId.isNotEmpty()) {
                     try {
-                        val prevSets = workoutRepository.getPreviousSessionSets(
-                            session.routineId, session.userId, sessionId
-                        )
-                        _previousSets.value = prevSets.groupBy { it.exerciseName }
+                        val previous = workoutRepository.getSessions(session.userId).first()
+                            .filter {
+                                it.id != sessionId && it.routineId == session.routineId &&
+                                    it.startTime < session.startTime
+                            }
+                            .maxByOrNull { it.startTime }
+                        if (previous != null) {
+                            val prevSets = workoutRepository.getSetsBySession(previous.id)
+                                .filter { it.hasRealWork }
+                            _previousSets.value = prevSets.groupBy { it.exerciseName }
+                            _uiState.value = _uiState.value.copy(previousSession = previous)
+                        }
                     } catch (_: Exception) { /* comparativa no disponible */ }
                 }
             } catch (e: Exception) {

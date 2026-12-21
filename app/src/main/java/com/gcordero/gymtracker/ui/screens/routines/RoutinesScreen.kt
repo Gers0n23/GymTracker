@@ -5,17 +5,22 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.PlayArrow
+import com.gcordero.gymtracker.ui.theme.PrimaryVariant
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,10 +31,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.gcordero.gymtracker.domain.model.MuscleGroups
 import com.gcordero.gymtracker.domain.model.Routine
+import com.gcordero.gymtracker.domain.model.WorkoutDurationModel
+import com.gcordero.gymtracker.domain.model.WorkoutEstimate
 import com.gcordero.gymtracker.ui.components.AiQuotaLimitContent
+import com.gcordero.gymtracker.ui.components.BodyFigure
+import com.gcordero.gymtracker.ui.components.BodySide
+import com.gcordero.gymtracker.ui.components.CARDIO_REGION_ID
+import com.gcordero.gymtracker.ui.components.Ember
 import com.gcordero.gymtracker.ui.components.GlassCard
+import com.gcordero.gymtracker.ui.components.GymFab
 import com.gcordero.gymtracker.ui.components.QuotaLimitActions
 import com.gcordero.gymtracker.ui.theme.AmberAccent
 import com.gcordero.gymtracker.ui.theme.Background
@@ -59,16 +70,26 @@ fun RoutinesScreen(
     onProgramCatalogClick: () -> Unit = {},
     onProgramClick: (String) -> Unit = {},
     onOpenPaywall: () -> Unit = {},
+    onStartRoutine: ((String) -> Unit)? = null,
+    showMyRoutinesRequest: Boolean = false,
+    onShowMyRoutinesHandled: () -> Unit = {},
     viewModel: RoutinesViewModel = viewModel(),
     bottomBar: @Composable () -> Unit = {}
 ) {
     val context = LocalContext.current
 
-    // Roadmap §16.4 paso 2 / rediseno-rutinas.md §4 mecanismo 1: "Mis rutinas" es SIEMPRE el
-    // sub-tab por defecto, incluso vacío. `remember` (no `rememberSaveable`) a propósito: el
-    // estado no debe persistir entre sesiones — cada vez que se re-entra a esta pantalla desde
-    // cero, vuelve a "Mis rutinas". Explorar se busca, no se recibe.
-    var isExploreTab by remember { mutableStateOf(false) }
+    // Roadmap §16.4 paso 2 / rediseno-rutinas.md §4 mecanismo 1: "Mis rutinas" es el sub-tab
+    // por defecto — Explorar se busca, no se recibe. Pero con `remember` a secas el estado se
+    // perdía al abrir un ejercicio y volver: quien entraba desde el cuerpo aterrizaba en "Mis
+    // rutinas" y tenía que rehacer el camino. `rememberSaveable` lo ata al back stack, así que
+    // volver de un detalle devuelve a Explorar y una entrada nueva sigue empezando en rutinas.
+    var isExploreTab by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(showMyRoutinesRequest) {
+        if (showMyRoutinesRequest) {
+            isExploreTab = false
+            onShowMyRoutinesHandled()
+        }
+    }
     val routines by viewModel.routines.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val activePlan by viewModel.activePlan.collectAsState()
@@ -78,6 +99,8 @@ fun RoutinesScreen(
     val applyFeedback by viewModel.applyFeedback.collectAsState()
     val exportAllText by viewModel.exportAllText.collectAsState()
     val exerciseCounts by viewModel.exerciseCounts.collectAsState()
+    val estimates by viewModel.estimates.collectAsState()
+    val sessionBudget by viewModel.sessionBudget.collectAsState()
 
     var showAddDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
@@ -91,12 +114,15 @@ fun RoutinesScreen(
 
     // Filtro de plan: null = "Todas"; "" = grupo "General" (sin plan)
     var selectedPlan by remember { mutableStateOf<String?>(null) }
-    // Planes expandidos en la vista agrupada — todos arrancan colapsados; el usuario
-    // los abre a propósito para ver las rutinas de día que contienen.
+    // Planes expandidos en la vista agrupada. Arrancan colapsados salvo uno: con todos
+    // cerrados, "Mis rutinas" era una lista de carpetas sin una sola rutina a la vista.
     var expandedPlans by remember { mutableStateOf(setOf<String>()) }
+    var initialPlanExpanded by remember { mutableStateOf(false) }
 
+    // Día de la semana primero; las rutinas de un programa no traen días, así que después
+    // va su posición en el programa (Día 1, 2, 3…) y no el orden en que llegan de Firestore.
     val sortedRoutines = remember(routines) {
-        routines.sortedBy { it.daysOfWeek.firstOrNull() ?: 99 }
+        routines.sortedWith(compareBy({ it.daysOfWeek.firstOrNull() ?: 99 }, { it.dayIndex }, { it.name }))
     }
 
     // Planes distintos, con "General" (vacío) al final
@@ -105,6 +131,14 @@ fun RoutinesScreen(
             .sortedWith(compareBy({ it.isEmpty() }, { it.lowercase() }))
     }
     val hasMultiplePlans = allPlans.size > 1
+
+    LaunchedEffect(allPlans, activePlan) {
+        if (!initialPlanExpanded && allPlans.isNotEmpty()) {
+            val toOpen = activePlan?.takeIf { it in allPlans } ?: allPlans.first()
+            expandedPlans = expandedPlans + toOpen
+            initialPlanExpanded = true
+        }
+    }
 
     // Si el plan seleccionado desaparece, volver a "Todas"
     LaunchedEffect(allPlans) {
@@ -152,7 +186,8 @@ fun RoutinesScreen(
         bottomBar = bottomBar,
         containerColor = Background,
         floatingActionButton = {
-            RoutinesFab(onClick = { showAddDialog = true })
+            // En Explorar el "+" (crear rutina propia) no tiene contexto y flotaba sobre el mapa.
+            if (!isExploreTab) RoutinesFab(onClick = { showAddDialog = true })
         }
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
@@ -167,7 +202,9 @@ fun RoutinesScreen(
                     showImproveDialog = true
                 },
                 onExport = { viewModel.prepareExportAll(effectivePlan) },
-                onImport = { showImportDialog = true }
+                onImport = { showImportDialog = true },
+                budgetMinutes = sessionBudget,
+                onBudgetChange = viewModel::setSessionBudget
             )
             RoutinesSegmentedControl(
                 isExploreTab = isExploreTab,
@@ -207,7 +244,8 @@ fun RoutinesScreen(
                     }
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        // bottom = 96dp: la última tarjeta debe poder subir por encima del FAB.
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (hasMultiplePlans) {
@@ -237,9 +275,12 @@ fun RoutinesScreen(
                                         RoutineItem(
                                             routine = routine,
                                             exerciseCount = exerciseCounts[routine.id],
+                                            estimate = estimates[routine.id],
+                                            budgetMinutes = sessionBudget,
                                             onClick = { onRoutineClick(routine.id) },
                                             onEdit = { routineToEdit = it },
-                                            onDelete = { routineToDelete = it }
+                                            onDelete = { routineToDelete = it },
+                                            onStart = onStartRoutine?.let { start -> { start(routine.id) } }
                                         )
                                     }
                                 }
@@ -249,9 +290,12 @@ fun RoutinesScreen(
                                 RoutineItem(
                                     routine = routine,
                                     exerciseCount = exerciseCounts[routine.id],
+                                            estimate = estimates[routine.id],
+                                            budgetMinutes = sessionBudget,
                                     onClick = { onRoutineClick(routine.id) },
                                     onEdit = { routineToEdit = it },
-                                    onDelete = { routineToDelete = it }
+                                    onDelete = { routineToDelete = it },
+                                    onStart = onStartRoutine?.let { start -> { start(routine.id) } }
                                 )
                             }
                         }
@@ -402,20 +446,20 @@ fun RoutinesScreen(
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(proposal.routineName, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                                     if (proposal.nameChanged) {
-                                        Text("• Nombre: \"${proposal.proposedName}\"", fontSize = 12.5.sp, color = AmberAccent)
+                                        Text("• Nombre: \"${proposal.proposedName}\"", fontSize = 13.sp, color = AmberAccent)
                                     }
                                     if (proposal.descriptionChanged) {
-                                        Text("• Descripción actualizada", fontSize = 12.5.sp, color = AmberAccent)
+                                        Text("• Descripción actualizada", fontSize = 13.sp, color = AmberAccent)
                                     }
                                     proposal.added.forEach {
                                         val videoTag = if (it.mediaUrl.isNotEmpty()) " 🎥" else ""
-                                        Text("+ ${it.name} (${it.targetSets}×)$videoTag", fontSize = 12.5.sp, color = GreenAccent)
+                                        Text("+ ${it.name} (${it.targetSets}×)$videoTag", fontSize = 13.sp, color = GreenAccent)
                                     }
                                     proposal.removed.forEach {
-                                        Text("− ${it.name}", fontSize = 12.5.sp, color = RedAccent)
+                                        Text("− ${it.name}", fontSize = 13.sp, color = RedAccent)
                                     }
                                     proposal.modified.forEach {
-                                        Text("~ ${it.old.name}: ${it.summary}", fontSize = 12.5.sp, color = AmberAccent)
+                                        Text("~ ${it.old.name}: ${it.summary}", fontSize = 13.sp, color = AmberAccent)
                                     }
                                 }
                             }
@@ -636,8 +680,11 @@ private fun SegmentedTab(
 
 /**
  * Explorar (rediseno-rutinas.md §3): bloque 1 "Encuentra tu programa" (tarjeta CTA al wizard +
- * carrusel de programas + "Ver todos") y bloque 2 "Ejercicios" (grilla de 13 grupos musculares
- * → `exercise_library`). Roadmap §16.4 paso 3-4 (Fase L bloque 3).
+ * carrusel de programas + "Ver todos") y bloque 2 "Ejercicios" → `exercise_library`.
+ * Roadmap §16.4 paso 3-4 (Fase L bloque 3).
+ *
+ * El bloque 2 era una grilla de 13 cajas con nombres: trece etiquetas de texto no dicen dónde
+ * está un músculo ni qué se parece a qué. Ahora el selector es el propio cuerpo.
  */
 @Composable
 private fun ExploreTabContent(
@@ -645,9 +692,11 @@ private fun ExploreTabContent(
     onWizardClick: () -> Unit,
     onProgramCatalogClick: () -> Unit,
     onProgramClick: (String) -> Unit,
-    programViewModel: ProgramTemplateViewModel = viewModel()
+    programViewModel: ProgramTemplateViewModel = viewModel(),
+    catalogViewModel: ExploreCatalogViewModel = viewModel()
 ) {
     val templates by programViewModel.templates.collectAsState()
+    val muscleCounts by catalogViewModel.countsByRegion.collectAsState()
 
     Column(
         modifier = Modifier
@@ -666,7 +715,7 @@ private fun ExploreTabContent(
                     color = TextPrimary
                 )
                 Text(
-                    "Responde 4 preguntas y te sugerimos dos, o mira el catálogo completo.",
+                    "Responde 4 preguntas y te sugerimos un programa, o mira el catálogo completo.",
                     fontSize = 12.sp,
                     color = TextMuted,
                     lineHeight = 16.sp
@@ -693,64 +742,152 @@ private fun ExploreTabContent(
                     contentPadding = PaddingValues(vertical = 2.dp)
                 ) {
                     items(templates, key = { it.id }) { template ->
-                        Box(modifier = Modifier.width(220.dp)) {
-                            ProgramCard(template = template, onClick = { onProgramClick(template.id) })
+                        Box(modifier = Modifier.width(250.dp)) {
+                            ProgramCard(
+                                template = template,
+                                onClick = { onProgramClick(template.id) },
+                                compact = true
+                            )
                         }
                     }
                 }
             }
             Text(
                 "Ver todos los programas",
-                fontSize = 12.5.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Primary,
                 modifier = Modifier.clickable(onClick = onProgramCatalogClick)
             )
         }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ExploreMuscleSection(muscleCounts = muscleCounts, onMuscleGroupClick = onMuscleGroupClick)
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+/**
+ * Explorar ejercicios por músculo. Antes era una sola figura a ancho completo (≈2,5 pantallas
+ * de alto, con la cabeza cortada, un corazón en el pecho y dos botones "Ver espalda"). Ahora
+ * frente y espalda caben juntos en una tarjeta, como en el Dashboard, y debajo una grilla de
+ * chips con el conteo: el cuerpo orienta, los chips son el blanco de toque cómodo y además
+ * cubren lo que no es un músculo dibujable (Cardio).
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ExploreMuscleSection(
+    muscleCounts: Map<String, Int>,
+    onMuscleGroupClick: (String) -> Unit
+) {
+    val glowOf: (String, Boolean) -> com.gcordero.gymtracker.ui.components.MuscleGlow? = { regionId, pressed ->
+        // Sin ejercicios no hay brasa ni toque: la región gris dice honestamente "aquí nada".
+        // Con brasa encendida en todo el cuerpo nada destaca: en reposo es una brasa tenue y el
+        // músculo se enciende al tocarlo.
+        when {
+            (muscleCounts[regionId] ?: 0) == 0 -> null
+            pressed -> Ember.glow(pressed = true)
+            else -> DimEmber
+        }
+    }
+    val onRegion: (String) -> Unit = { regionId ->
+        ExploreCatalogViewModel.REGION_LABELS[regionId]?.let(onMuscleGroupClick)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                "Ejercicios",
+                "Ejercicios por músculo",
                 fontFamily = SpaceGrotesk,
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp,
                 color = TextPrimary
             )
-            MuscleGroups.LABELS.chunked(2).forEach { rowGroups ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    rowGroups.forEach { muscle ->
-                        MuscleGroupCard(
-                            muscle = muscle,
-                            modifier = Modifier.weight(1f),
-                            onClick = { onMuscleGroupClick(muscle) }
+            Text("Toca el cuerpo o un grupo para ver sus ejercicios.", fontSize = 12.sp, color = TextMuted)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(
+                    Brush.radialGradient(
+                        listOf(Color(0x24F4600C), Color.Transparent),
+                        radius = 700f
+                    )
+                )
+                .background(Color(0x0AFFFFFF))
+                .border(1.dp, GlassBorder, RoundedCornerShape(20.dp))
+                .padding(vertical = 18.dp, horizontal = 12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.Top
+            ) {
+                listOf(BodySide.FRONT to "FRENTE", BodySide.BACK to "ESPALDA").forEach { (side, label) ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(label, fontSize = 10.sp, letterSpacing = 1.4.sp, color = TextMuted, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(8.dp))
+                        BodyFigure(
+                            side = side,
+                            modifier = Modifier.height(250.dp),
+                            restStyle = Ember.Rest,
+                            glowOf = glowOf,
+                            onRegionSelected = onRegion
                         )
-                    }
-                    if (rowGroups.size == 1) {
-                        Spacer(Modifier.weight(1f))
                     }
                 }
             }
         }
-        Spacer(Modifier.height(24.dp))
+        androidx.compose.foundation.layout.FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            com.gcordero.gymtracker.domain.model.Muscle.entries.forEach { muscle ->
+                val count = muscleCounts[muscle.bodyMapId ?: CARDIO_REGION_ID] ?: 0
+                MuscleCountChip(label = muscle.label, count = count) { onMuscleGroupClick(muscle.label) }
+            }
+        }
     }
 }
 
+private val DimEmber = com.gcordero.gymtracker.ui.components.MuscleGlow(
+    hi = Color(0xFF7A3A16),
+    lo = Color(0xFF241008),
+    mid = Color(0xFF4E220C),
+    outline = Color(0xFF1A0702),
+    fibers = true
+)
+
 @Composable
-private fun MuscleGroupCard(
-    muscle: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    GlassCard(
-        modifier = modifier.height(60.dp),
-        padding = 14.dp,
-        cornerRadius = 14.dp,
-        onClick = onClick
+private fun MuscleCountChip(label: String, count: Int, onClick: () -> Unit) {
+    val enabled = count > 0
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0x0FFFFFFF))
+            .border(1.dp, GlassBorder, RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
-            Text(muscle, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+        Text(
+            label,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (enabled) TextPrimary else TextMuted
+        )
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (enabled) Color(0x33F4600C) else Color(0x14FFFFFF))
+                .padding(horizontal = 7.dp, vertical = 2.dp)
+        ) {
+            Text(
+                count.toString(),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (enabled) Color(0xFFFFB066) else TextMuted
+            )
         }
     }
 }
@@ -767,7 +904,9 @@ private fun RoutinesHeader(
     showImproveAction: Boolean,
     onImprove: () -> Unit,
     onExport: () -> Unit,
-    onImport: () -> Unit
+    onImport: () -> Unit,
+    budgetMinutes: Int?,
+    onBudgetChange: (Int?) -> Unit
 ) {
     var showMenu by remember { mutableStateOf(false) }
     Row(
@@ -782,7 +921,7 @@ private fun RoutinesHeader(
             Text(
                 "Mis Rutinas",
                 fontFamily = SpaceGrotesk,
-                fontSize = 23.sp,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary
             )
@@ -794,6 +933,7 @@ private fun RoutinesHeader(
                     color = TextSecondary,
                     modifier = Modifier.padding(top = 3.dp)
                 )
+                SessionBudgetSelector(budgetMinutes = budgetMinutes, onChange = onBudgetChange)
             }
         }
         if (hasRoutines) {
@@ -861,16 +1001,11 @@ private fun RoutinesHeader(
 // reemplaza el botón "+ Nueva" fijo del header.
 @Composable
 private fun RoutinesFab(onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(56.dp)
-            .clip(RoundedCornerShape(50))
-            .background(Brush.verticalGradient(listOf(Color(0xFF7276F3), Color(0xFF5457E0))))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(Icons.Default.Add, contentDescription = "Nueva rutina", tint = Color.White, modifier = Modifier.size(24.dp))
-    }
+    GymFab(
+        icon = Icons.Default.Add,
+        contentDescription = "Nueva rutina",
+        onClick = onClick
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -884,7 +1019,7 @@ private fun ImportRoutineDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Importar Rutina", color = TextPrimary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold) },
+        title = { Text("Importar rutina", color = TextPrimary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
@@ -995,7 +1130,7 @@ private fun ProgramImprovementInputDialog(
                     color = TextMuted
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Objetivo", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
+                    Text("Objetivo", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
                     FlowRowChips(
                         options = ProgramObjectives,
                         selected = objective,
@@ -1004,7 +1139,7 @@ private fun ProgramImprovementInputDialog(
                     )
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Equipamiento disponible", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
+                    Text("Equipamiento disponible", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
                     FlowRowChips(
                         options = ProgramEquipmentOptions,
                         selected = equipment,
@@ -1013,7 +1148,7 @@ private fun ProgramImprovementInputDialog(
                     )
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("¿Algo más a tener en cuenta? (opcional)", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
+                    Text("¿Algo más a tener en cuenta? (opcional)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
                     OutlinedTextField(
                         value = note,
                         onValueChange = { note = it },
@@ -1160,14 +1295,14 @@ private fun PlanSectionHeader(
             }
             Text(
                 text = planLabel(plan).uppercase(),
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = PrimaryLight,
                 letterSpacing = 1.sp
             )
             Text(
                 text = "($count)",
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = TextSecondary
             )
@@ -1188,7 +1323,7 @@ private fun PlanSectionHeader(
                     )
                     Text(
                         text = "ACTIVO",
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = GreenAccent,
                         letterSpacing = 0.6.sp
@@ -1268,9 +1403,12 @@ private fun dayOfWeekLabel(day: Int): String = when (day) {
 fun RoutineItem(
     routine: Routine,
     exerciseCount: Int?,
+    estimate: WorkoutEstimate? = null,
+    budgetMinutes: Int? = null,
     onClick: () -> Unit,
     onEdit: (Routine) -> Unit,
-    onDelete: (Routine) -> Unit
+    onDelete: (Routine) -> Unit,
+    onStart: (() -> Unit)? = null
 ) {
     var showMenu by remember { mutableStateOf(false) }
     val dayLabel = routine.daysOfWeek.firstOrNull()?.let { dayOfWeekLabel(it) } ?: ""
@@ -1278,126 +1416,207 @@ fun RoutineItem(
         val todayIso = LocalDate.now().dayOfWeek.let { if (it == DayOfWeek.SUNDAY) 7 else it.value }
         routine.daysOfWeek.contains(todayIso)
     }
+    // "Día 1 · Full Body A": el prefijo del plan sube a sobretítulo y el nombre queda limpio.
+    val parts = routine.name.split(" · ", limit = 2)
+    val prefix = if (parts.size == 2) parts[0] else null
+    val title = parts.last()
+    val overline = listOfNotNull(prefix?.uppercase(), dayLabel.takeIf { it.isNotEmpty() }?.uppercase())
+        .joinToString(" · ")
 
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        padding = 16.dp,
-        cornerRadius = 18.dp,
+        padding = 0.dp,
+        cornerRadius = 20.dp,
         containerColor = if (isToday) SurfaceElevated else Surface,
         borderColor = if (isToday) Primary.copy(alpha = 0.35f) else GlassBorder,
         onClick = onClick
     ) {
-        Column {
-            // Fila superior: día · hoy + menú
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                if (dayLabel.isNotEmpty()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 10.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)) {
+            // Miniatura anatómica: lo que trabaja la rutina se lee antes que la lista de músculos.
+            RoutineMuscleThumb(routine.muscleGroups, Modifier.size(width = 66.dp, height = 96.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f).padding(top = 2.dp)) {
+                Row(verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1f)) {
+                        if (overline.isNotEmpty() || isToday) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (overline.isNotEmpty()) {
+                                    Text(overline, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PrimaryLight, letterSpacing = 1.2.sp)
+                                }
+                                if (isToday) {
+                                    Text(
+                                        if (overline.isNotEmpty()) " · HOY" else "HOY",
+                                        fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Secondary, letterSpacing = 1.2.sp
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(3.dp))
+                        }
                         Text(
-                            text = dayLabel.uppercase(),
-                            fontSize = 10.5.sp,
+                            text = title,
+                            fontFamily = SpaceGrotesk,
+                            fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
-                            color = PrimaryLight,
-                            letterSpacing = 1.2.sp
+                            color = TextPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            lineHeight = 22.sp
                         )
-                        if (isToday) {
-                            Text(
-                                text = " · HOY",
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Secondary,
-                                letterSpacing = 1.2.sp
+                    }
+                    Box {
+                        IconButton(onClick = { showMenu = true }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "Opciones", tint = TextMuted, modifier = Modifier.size(18.dp))
+                        }
+                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, containerColor = SurfaceModal) {
+                            DropdownMenuItem(
+                                text = { Text("Editar", color = TextPrimary) },
+                                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null, tint = TextSecondary) },
+                                onClick = { showMenu = false; onEdit(routine) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Eliminar", color = RedAccent) },
+                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = RedAccent) },
+                                onClick = { showMenu = false; onDelete(routine) }
                             )
                         }
                     }
-                } else {
-                    Spacer(Modifier.width(1.dp))
                 }
-                Box {
-                    IconButton(
-                        onClick = { showMenu = true },
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = "Opciones",
-                            tint = TextMuted,
-                            modifier = Modifier.size(18.dp)
-                        )
+
+                // Músculos: tres y "+N". La fila de seis nombres se cortaba y se leía como ruido.
+                val muscles = routine.muscleGroups
+                val subtitle = when {
+                    muscles.isEmpty() -> routine.description
+                    muscles.size <= 3 -> muscles.joinToString(" · ")
+                    else -> muscles.take(3).joinToString(" · ") + "  +${muscles.size - 3}"
+                }
+                if (subtitle.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(subtitle, fontSize = 12.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (exerciseCount != null && exerciseCount > 0) {
+                            RoutineStat(
+                                icon = Icons.Outlined.FitnessCenter,
+                                text = "$exerciseCount ejercicio${if (exerciseCount != 1) "s" else ""}",
+                                tint = PrimaryLight
+                            )
+                        }
+                        // Sin estimación aún (cargando) no se muestra nada: el antiguo respaldo de
+                        // "ejercicios × 7" era justamente el número que subestimaba.
+                        if (estimate != null) {
+                            RoutineStat(
+                                icon = Icons.Outlined.Schedule,
+                                text = estimate.label,
+                                tint = if (estimate.exceeds(budgetMinutes)) AmberAccent else Secondary
+                            )
+                        }
                     }
-                    DropdownMenu(
-                        expanded = showMenu,
-                        onDismissRequest = { showMenu = false },
-                        containerColor = SurfaceModal
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Editar", color = TextPrimary) },
-                            leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null, tint = TextSecondary) },
-                            onClick = {
-                                showMenu = false
-                                onEdit(routine)
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Eliminar", color = RedAccent) },
-                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = RedAccent) },
-                            onClick = {
-                                showMenu = false
-                                onDelete(routine)
-                            }
-                        )
+                    // Empezar sin pasar por el detalle: es la acción más frecuente de la pestaña.
+                    if (onStart != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(Primary, PrimaryVariant)))
+                                .clickable(onClick = onStart),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = "Empezar $title", tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
                     }
+                }
+                if (estimate?.exceeds(budgetMinutes) == true && budgetMinutes != null) {
+                    Text(
+                        "Se pasa de tus $budgetMinutes min · al empezar te ofrezco una versión ajustada",
+                        fontSize = 11.sp,
+                        color = AmberAccent,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
                 }
             }
+        }
+    }
+}
 
-            Spacer(Modifier.height(7.dp))
-
-            // Nombre de la rutina
-            Text(
-                text = routine.name,
-                fontFamily = SpaceGrotesk,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary,
-                maxLines = 2,
-                lineHeight = 20.sp
-            )
-
-            // Subtítulo: una sola línea con los grupos musculares (o descripción si no hay grupos)
-            val subtitle = if (routine.muscleGroups.isNotEmpty()) {
-                routine.muscleGroups.joinToString(" · ")
-            } else {
-                routine.description
-            }
-            if (subtitle.isNotEmpty()) {
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = subtitle,
-                    fontSize = 12.sp,
-                    color = TextSecondary,
-                    maxLines = 1
+/**
+ * Silueta con los músculos de la rutina en brasa. Muestra la cara (frente o espalda) donde
+ * hay más grupos trabajados: un día de espalda/isquios se ve de espaldas.
+ */
+@Composable
+private fun RoutineMuscleThumb(muscleGroups: List<String>, modifier: Modifier = Modifier) {
+    val regions = remember(muscleGroups) {
+        muscleGroups.mapNotNull { com.gcordero.gymtracker.domain.model.MuscleGroups.normalize(it)?.bodyMapId }.toSet()
+    }
+    val backIds = setOf("back", "lumbar", "hamstrings", "glutes", "calves", "triceps")
+    val side = if (regions.count { it in backIds } > regions.count { it !in backIds })
+        com.gcordero.gymtracker.ui.components.BodySide.BACK
+    else com.gcordero.gymtracker.ui.components.BodySide.FRONT
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.03f))
+            .background(
+                Brush.radialGradient(
+                    listOf(Color(0x33F4600C), Color.Transparent),
+                    radius = 200f
                 )
-            }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        com.gcordero.gymtracker.ui.components.BodyFigure(
+            side = side,
+            glowOf = { id, _ -> if (id in regions) Ember.glow(false) else null },
+            // La figura mide ~0,45 de ancho por alto: a ancho completo se recortaba la cabeza.
+            modifier = Modifier.size(width = 40.dp, height = 86.dp),
+            restStyle = Ember.Rest
+        )
+    }
+}
 
-            // Línea de stats con ícono, como .rstats/.rstat del mockup
-            if (exerciseCount != null && exerciseCount > 0) {
-                Spacer(Modifier.height(11.dp))
-                val estimatedMin = (exerciseCount * 7).coerceAtLeast(30)
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    RoutineStat(
-                        icon = Icons.Outlined.FitnessCenter,
-                        text = "$exerciseCount ejercicio${if (exerciseCount != 1) "s" else ""}",
-                        tint = PrimaryLight
-                    )
-                    RoutineStat(
-                        icon = Icons.Outlined.Schedule,
-                        text = "~$estimatedMin min",
-                        tint = Secondary
-                    )
-                }
+/** "⏱ Tengo 60 min por sesión ▾" — el tiempo disponible contra el que se comparan las rutinas. */
+@Composable
+private fun SessionBudgetSelector(budgetMinutes: Int?, onChange: (Int?) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier = Modifier.padding(top = 6.dp)) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(Color(0x0DFFFFFF))
+                .clickable { expanded = true }
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(Icons.Outlined.Timer, contentDescription = null, tint = Secondary, modifier = Modifier.size(13.dp))
+            Text(
+                if (budgetMinutes != null) "Tengo $budgetMinutes min por sesión" else "¿Cuánto tiempo tienes por sesión?",
+                fontSize = 12.sp,
+                color = TextSecondary,
+                fontWeight = FontWeight.Medium
+            )
+            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = SurfaceModal
+        ) {
+            WorkoutDurationModel.BUDGET_OPTIONS.forEach { option ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            option?.let { "$it min" } ?: "Sin límite",
+                            color = if (option == budgetMinutes) PrimaryLight else TextPrimary
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onChange(option)
+                    }
+                )
             }
         }
     }
@@ -1410,7 +1629,7 @@ private fun RoutineStat(icon: androidx.compose.ui.graphics.vector.ImageVector, t
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(13.dp))
-        Text(text, fontSize = 11.5.sp, color = TextSecondary, fontWeight = FontWeight.Medium)
+        Text(text, fontSize = 12.sp, color = TextSecondary, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -1502,7 +1721,7 @@ fun AddRoutineDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nueva Rutina", color = TextPrimary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold) },
+        title = { Text("Nueva rutina", color = TextPrimary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -1594,7 +1813,7 @@ private fun EditRoutineDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Editar Rutina", color = TextPrimary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold) },
+        title = { Text("Editar rutina", color = TextPrimary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(16.dp),

@@ -55,6 +55,8 @@ data class ProgramTemplate(
     val daysPerWeek: Int = 3,
     // 0 = perpetuo (sin fecha de término, ej. "Mínimo Viable")
     val durationWeeks: Int = 8,
+    // Solo respaldo para un programa sin `days`: la UI calcula la duración desde los ejercicios
+    // (estimateProgramDayMinutes). Este número tipeado a mano subestimaba hasta un 30%.
     val estimatedSessionMinutes: Int = 45,
     val equipmentProfile: String = EquipmentProfile.FULL_GYM.name,
     // Precalculado y auditado al sembrar (sumado desde `days`, nunca tipeado a mano) — es la

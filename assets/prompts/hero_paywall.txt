@@ -1,0 +1,28 @@
+Ficha: hero_paywall_v1.png — hero del Paywall (item 3, integración 05-Ago-2026)
+Ancla: assets/anclas/cuerpo_masculino_frontal.png
+Máscara: unión de mask_chest + mask_shoulders + mask_biceps + mask_core + mask_quads
+(assets/generadas/zoom/mask_paywall_combo.png — máscaras individuales generadas con
+herramientas/mascara_inpaint.py contra los mismos bodyMapId de Muscle.kt)
+Proveedor: fal-gpt2, calidad high
+Preset final: hero (3:4, 1080x1440, ≤160 KB) → app/src/main/res/drawable-nodpi/hero_paywall.webp
+
+Por qué estos 5 grupos y no un ejercicio puntual: representa "todo el sistema" (nutrición +
+entrenamiento + rutinas cruzadas), no un solo movimiento — ver ficha en la conversación de
+integración. Frontal porque es donde más grupos caben en una sola pose sin recurrir a la vista
+dorsal.
+
+---PROMPT---
+Relight this anatomical figure so warm ember heat glows simultaneously from within five
+regions, exactly matching this image's own amber ember palette, contrast and glow texture --
+deep saturated orange rising to warm amber cores at each region's centre. The pectoralis major
+on both sides of the chest: fibres fan out from the breastbone and converge at the front of
+the armpit, the light stopping there, not running onto the collarbone or shoulder cap. The
+deltoid capping both shoulders: fibres wrap over from the collarbone and shoulder blade,
+converging on the outer upper arm, the light stopping about a third of the way to the elbow.
+The biceps brachii on both upper arms: fibres run lengthwise into a rounded belly, the light
+stopping above the elbow crease. The rectus abdominis: fibres run vertically in two columns
+crossed by three horizontal tendinous bands, the light stopping at the hip bones, not running
+into the groin. The quadriceps of both thighs: fibres run lengthwise and angle inward to
+converge above the kneecap, the light stopping a hand's width above the knee, the knee itself
+staying dark. Every other part of the figure -- head, neck, forearms, hands, lower legs,
+joints -- stays plain dark charcoal, unlit.

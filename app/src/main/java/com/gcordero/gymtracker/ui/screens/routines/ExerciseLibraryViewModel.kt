@@ -64,8 +64,7 @@ class ExerciseLibraryViewModel(
         routineId: String,
         routineName: String,
         exercise: CatalogExercise,
-        targetSets: Int,
-        initialWeight: Double
+        config: ExerciseConfig
     ) {
         viewModelScope.launch {
             runCatching {
@@ -80,14 +79,15 @@ class ExerciseLibraryViewModel(
                     notes = exercise.notes,
                     mediaUrl = exercise.mediaUrl,
                     order = currentCount,
-                    targetSets = targetSets,
-                    initialWeight = initialWeight,
+                    targetSets = config.targetSets,
+                    initialWeight = config.initialWeight,
                     exerciseType = exercise.exerciseType,
-                    repMin = exercise.repMin,
-                    repMax = exercise.repMax,
+                    repMin = config.repMin ?: exercise.repMin,
+                    repMax = config.repMax ?: exercise.repMax,
                     restSeconds = exercise.restSeconds,
                     targetRir = exercise.targetRir,
-                    isUnilateral = exercise.isUnilateral
+                    isUnilateral = exercise.isUnilateral,
+                    durationSeconds = config.durationSeconds
                 )
                 exerciseRepository.addExercise(newExercise)
             }.onSuccess {

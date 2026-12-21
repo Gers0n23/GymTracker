@@ -13,3 +13,14 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Staging de imagenes generadas con IA (ver docs/guia-estilo-visual.md).
+# Lo aprobado se promueve a assets/anclas/ o a app/src/main/res/ y si se versiona.
+assets/generadas/
+
+# Credenciales locales (ver .env.example). NUNCA subir al repo.
+.env
+
+# Cache de las herramientas Python de assets
+__pycache__/
+*.pyc

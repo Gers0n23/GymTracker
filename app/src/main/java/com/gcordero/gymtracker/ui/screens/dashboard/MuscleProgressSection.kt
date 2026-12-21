@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.HorizontalRule
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.PriorityHigh
+import androidx.compose.material.icons.outlined.TrendingDown
 import androidx.compose.material.icons.outlined.TrendingFlat
 import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material3.HorizontalDivider
@@ -45,7 +46,8 @@ import com.gcordero.gymtracker.ui.theme.GlassBorder
 import com.gcordero.gymtracker.ui.theme.GreenAccent
 import com.gcordero.gymtracker.ui.theme.Primary
 import com.gcordero.gymtracker.ui.theme.PrimaryLight
-import com.gcordero.gymtracker.ui.theme.RedAccent
+import com.gcordero.gymtracker.ui.theme.TrendDown
+import com.gcordero.gymtracker.ui.theme.TrendUp
 import com.gcordero.gymtracker.ui.theme.Secondary
 import com.gcordero.gymtracker.ui.theme.SpaceGrotesk
 import com.gcordero.gymtracker.ui.theme.Surface
@@ -76,10 +78,33 @@ fun MuscleProgressSection(regions: List<MuscleRegionProgress>) {
                 color = TextSecondary, letterSpacing = 0.8.sp
             )
             Spacer(Modifier.weight(1f))
-            Text("Últimas 4 semanas", fontSize = 10.sp, color = TextMuted)
+            Text("Últimas 4 semanas", fontSize = 11.sp, color = TextMuted)
         }
+        // Sólo las regiones con datos llevan tarjeta. Con una cuenta nueva eran cuatro tarjetas
+        // idénticas "Sin datos — Sin entrenamientos en 4 semanas": ruido que tapaba lo útil.
+        val (withData, noData) = regions.partition { it.trend != RegionTrend.NO_DATA }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            regions.forEach { region -> MuscleRegionCard(region) }
+            withData.forEach { region -> MuscleRegionCard(region) }
+            if (noData.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Outlined.HorizontalRule, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
+                    Column {
+                        Text("Sin entrenar en 4 semanas", fontSize = 12.sp, color = TextSecondary)
+                        Text(
+                            noData.joinToString(" · ") { it.name },
+                            fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -94,6 +119,7 @@ private fun MuscleRegionCard(region: MuscleRegionProgress) {
         RegionTrend.IMPROVING -> Triple(Icons.Outlined.TrendingUp,     "Mejorando", GreenAccent)
         RegionTrend.STABLE    -> Triple(Icons.Outlined.TrendingFlat,   "Estable",   PrimaryLight)
         RegionTrend.STAGNANT  -> Triple(Icons.Outlined.PriorityHigh,   "Estancado", AmberAccent)
+        RegionTrend.DECLINING -> Triple(Icons.Outlined.TrendingDown,   "Bajando",   TrendDown)
         RegionTrend.NO_DATA   -> Triple(Icons.Outlined.HorizontalRule, "Sin datos", TextMuted)
     }
 
@@ -129,7 +155,7 @@ private fun MuscleRegionCard(region: MuscleRegionProgress) {
                             .background(accent.copy(alpha = 0.14f))
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                     ) {
-                        Text(badgeLabel, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = accent)
+                        Text(badgeLabel, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = accent)
                     }
                 }
                 Spacer(Modifier.height(2.dp))
@@ -164,7 +190,7 @@ private fun MuscleRegionCard(region: MuscleRegionProgress) {
                     Spacer(Modifier.height(14.dp))
                     Text(
                         "MEDIDAS CORPORALES",
-                        fontSize = 9.sp, fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                         color = TextMuted, letterSpacing = 0.8.sp
                     )
                     Spacer(Modifier.height(6.dp))
@@ -192,7 +218,7 @@ private fun MuscleRegionCard(region: MuscleRegionProgress) {
                 Spacer(Modifier.height(10.dp))
                 Text(
                     "${region.sessionsCount} ${if (region.sessionsCount == 1) "sesión" else "sesiones"} en las últimas 4 semanas",
-                    fontSize = 10.sp, color = TextMuted
+                    fontSize = 11.sp, color = TextMuted
                 )
             }
         }
@@ -215,13 +241,13 @@ private fun ExerciseProgressRow(exercise: ExerciseProgress) {
                 exercise.lastDetail
             Text(
                 "$evolution · ${exercise.metricLabel}",
-                fontSize = 10.sp, color = TextSecondary
+                fontSize = 11.sp, color = TextSecondary
             )
         }
         when {
             exercise.changePercent != null -> {
                 val positive = exercise.changePercent >= 0
-                val color = if (positive) GreenAccent else RedAccent
+                val color = if (positive) TrendUp else TrendDown
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(20.dp))
@@ -230,11 +256,11 @@ private fun ExerciseProgressRow(exercise: ExerciseProgress) {
                 ) {
                     Text(
                         "${if (positive) "+" else ""}${"%.0f".format(exercise.changePercent)}%",
-                        fontSize = 10.sp, fontWeight = FontWeight.Bold, color = color
+                        fontSize = 11.sp, fontWeight = FontWeight.Bold, color = color
                     )
                 }
             }
-            else -> Text("pocos datos", fontSize = 9.sp, color = TextMuted)
+            else -> Text("pocos datos", fontSize = 11.sp, color = TextMuted)
         }
     }
 }
@@ -249,7 +275,7 @@ private fun MeasurementChip(measurement: MeasurementTrend) {
             .border(1.dp, GlassBorder, RoundedCornerShape(10.dp))
             .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
-        Text(measurement.label, fontSize = 9.sp, color = TextMuted, letterSpacing = 0.4.sp)
+        Text(measurement.label, fontSize = 11.sp, color = TextMuted, letterSpacing = 0.4.sp)
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 "%.1f cm".format(measurement.latestCm),
@@ -259,7 +285,7 @@ private fun MeasurementChip(measurement: MeasurementTrend) {
                 Spacer(Modifier.width(4.dp))
                 Text(
                     "${if (delta >= 0) "+" else ""}${"%.1f".format(delta)}",
-                    fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                     color = TextSecondary
                 )
             }

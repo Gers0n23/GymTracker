@@ -18,6 +18,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,12 +43,15 @@ import com.gcordero.gymtracker.ui.theme.Primary
 import com.gcordero.gymtracker.ui.theme.TextSecondary
 import com.google.firebase.auth.FirebaseAuth
 
+import com.gcordero.gymtracker.GymTrackerApp
+import com.gcordero.gymtracker.domain.model.MealType
 import com.gcordero.gymtracker.domain.model.WorkoutSession
 import com.gcordero.gymtracker.ui.components.AppBottomBar
 import com.gcordero.gymtracker.ui.components.AppTab
 import com.gcordero.gymtracker.ui.screens.auth.LoginScreen
 import com.gcordero.gymtracker.ui.screens.auth.RegisterScreen
 import com.gcordero.gymtracker.ui.screens.dashboard.DashboardScreen
+import com.gcordero.gymtracker.ui.screens.paywall.PaywallScreen
 import com.gcordero.gymtracker.ui.screens.routines.RoutinesScreen
 import com.gcordero.gymtracker.ui.screens.routines.RoutineDetailScreen
 import com.gcordero.gymtracker.ui.screens.routines.ExerciseLibraryScreen
@@ -62,6 +66,7 @@ import com.gcordero.gymtracker.ui.screens.progress.CorrelationDashboardScreen
 import com.gcordero.gymtracker.ui.screens.history.WorkoutHistoryScreen
 import com.gcordero.gymtracker.ui.screens.history.SessionDetailScreen
 import com.gcordero.gymtracker.ui.screens.onboarding.OnboardingScreen
+import com.gcordero.gymtracker.ui.screens.nutrition.NutritionDayScreen
 import com.gcordero.gymtracker.ui.screens.nutrition.NutritionScreen
 import com.gcordero.gymtracker.ui.screens.splash.SplashScreen
 
@@ -92,6 +97,15 @@ fun NavGraph(
         }
         FirebaseAuth.getInstance().addAuthStateListener(listener)
         onDispose { FirebaseAuth.getInstance().removeAuthStateListener(listener) }
+    }
+
+    // Alinea el appUserID de RevenueCat con el uid de Firebase (roadmap §2, Fase C) — corre
+    // aparte del efecto de ruteo de abajo porque ese hace return temprano si el NavHost todavía
+    // no tiene una ruta actual, y esto debe correr siempre que cambie la sesión.
+    LaunchedEffect(currentUserId) {
+        val billingRepository = (context.applicationContext as GymTrackerApp).billingRepository
+        val uid = currentUserId
+        if (uid != null) billingRepository.identify(uid) else billingRepository.reset()
     }
 
     // React to auth state changes after initial composition
@@ -182,10 +196,20 @@ fun NavGraph(
             DashboardScreen(navController = navController)
         }
         composable(Screen.Routines.route) { backStackEntry ->
+            val showMyRoutines by backStackEntry.savedStateHandle
+                .getStateFlow(SHOW_MY_ROUTINES_KEY, false)
+                .collectAsState()
             RoutinesScreen(
+                showMyRoutinesRequest = showMyRoutines,
+                onShowMyRoutinesHandled = { backStackEntry.savedStateHandle[SHOW_MY_ROUTINES_KEY] = false },
                 onRoutineClick = { routineId ->
                     if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                         navController.navigate(Screen.RoutineDetail.createRoute(routineId))
+                    }
+                },
+                onStartRoutine = { routineId ->
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.ActiveSession.createRoute(routineId))
                     }
                 },
                 onMuscleGroupClick = { muscleGroup ->
@@ -206,6 +230,11 @@ fun NavGraph(
                 onProgramClick = { programId ->
                     if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                         navController.navigate(Screen.ProgramDetail.createRoute(programId))
+                    }
+                },
+                onOpenPaywall = {
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.Paywall.route)
                     }
                 },
                 bottomBar = { AppBottomBar(navController = navController, current = AppTab.ROUTINES) }
@@ -246,6 +275,12 @@ fun NavGraph(
                 programId = programId,
                 onBack = { navController.popBackStack() },
                 onProgramApplied = {
+                    // Al volver, "Mis rutinas" y no Explorar: el sub-tab se guarda con
+                    // rememberSaveable y el usuario no veía las rutinas que acababa de agregar.
+                    runCatching {
+                        navController.getBackStackEntry(Screen.Routines.route)
+                            .savedStateHandle[SHOW_MY_ROUTINES_KEY] = true
+                    }
                     navController.popBackStack(Screen.Routines.route, inclusive = false)
                 }
             )
@@ -304,7 +339,12 @@ fun NavGraph(
                         }
                     }
                 },
-                onAbandon = { navController.popBackStack() }
+                onAbandon = { navController.popBackStack() },
+                onOpenPaywall = {
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.Paywall.route)
+                    }
+                }
             )
         }
         composable("session_summary") {
@@ -333,11 +373,29 @@ fun NavGraph(
                     if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                         navController.navigate(Screen.CorrelationDashboard.route)
                     }
+                },
+                onOpenPaywall = {
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.Paywall.route)
+                    }
+                },
+                // Herramienta de desarrollo (Perfil → Config, solo isDevUser): reabre el onboarding
+                // apilado sobre Perfil, así Atrás en el primer paso vuelve acá sin tocar el perfil.
+                onOpenOnboarding = {
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.Onboarding.route)
+                    }
                 }
             )
         }
         composable(Screen.CorrelationDashboard.route) {
             CorrelationDashboardScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Screen.Paywall.route) {
+            PaywallScreen(
+                onDismiss = { navController.popBackStack() },
+                onPurchased = { navController.popBackStack() }
+            )
         }
         composable(
             route     = "nutrition?openAdd={openAdd}",
@@ -345,7 +403,33 @@ fun NavGraph(
         ) { backStackEntry ->
             NutritionScreen(
                 openAddOnStart = backStackEntry.arguments?.getBoolean("openAdd") ?: false,
+                onOpenPaywall = {
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.Paywall.route)
+                    }
+                },
+                onOpenDay = { meal ->
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.NutritionDay.createRoute(meal?.name))
+                    }
+                },
                 bottomBar = { AppBottomBar(navController = navController, current = AppTab.NUTRITION) }
+            )
+        }
+        composable(
+            route     = Screen.NutritionDay.route,
+            arguments = listOf(navArgument("meal") { type = NavType.StringType; defaultValue = "" })
+        ) { backStackEntry ->
+            val mealArg = backStackEntry.arguments?.getString("meal")
+            NutritionDayScreen(
+                initialMeal = mealArg?.takeIf { it.isNotBlank() }
+                    ?.let { runCatching { MealType.valueOf(it) }.getOrNull() },
+                onBack = { navController.popBackStack() },
+                onOpenPaywall = {
+                    if (backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navController.navigate(Screen.Paywall.route)
+                    }
+                }
             )
         }
 
@@ -427,3 +511,6 @@ private fun SessionNotFoundScreen(onBackClick: () -> Unit) {
         }
     }
 }
+
+/** Señal ProgramDetail → Routines: abrir el sub-tab "Mis rutinas" tras aplicar un programa. */
+private const val SHOW_MY_ROUTINES_KEY = "show_my_routines"

@@ -23,18 +23,23 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,9 +80,13 @@ fun ShareSessionSheet(
     val scope = rememberCoroutineScope()
 
     var photoBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    // El PR arranca encendido: es el logro que la gente comparte de verdad ("subí a 100 en banca"
+    // lo entiende cualquiera) y sin él la tarjeta por defecto no tenía ningún dato destacable.
+    // Volumen y calorías siguen apagados a propósito: el volumen en kg solo lo entiende otro
+    // lifter, y las calorías son una estimación que no conviene exhibir como medición.
     var showVolume by remember { mutableStateOf(false) }
     var showCalories by remember { mutableStateOf(false) }
-    var showPr by remember { mutableStateOf(false) }
+    var showPr by remember { mutableStateOf(true) }
     var isExporting by remember { mutableStateOf(false) }
 
     val prCount = remember(sets) { sets.count { it.isPersonalBest } }
@@ -89,9 +98,25 @@ fun ShareSessionSheet(
         SimpleDateFormat("d 'de' MMMM", Locale("es", "ES")).format(session.startTime.toDate())
     }
 
+    // `TakePicturePreview()` devuelve el THUMBNAIL de la cámara (unos 100-200 px de ancho): la
+    // foto salía irreconocible dentro de una tarjeta de 1080 px. `TakePicture()` escribe el
+    // archivo a resolución completa en el destino que se le pasa.
+    val cameraFileUri = remember {
+        runCatching {
+            val dir = File(context.cacheDir, "shared_sessions").apply { mkdirs() }
+            val file = File(dir, "capture_${System.currentTimeMillis()}.jpg")
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        }.getOrNull()
+    }
     val cameraLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.TakePicturePreview()
-    ) { bitmap -> bitmap?.let { photoBitmap = it } }
+        ActivityResultContracts.TakePicture()
+    ) { success ->
+        if (success && cameraFileUri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(cameraFileUri)?.use { BitmapFactory.decodeStream(it) }
+            }.getOrNull()?.let { bmp -> photoBitmap = bmp }
+        }
+    }
 
     val galleryLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
@@ -105,7 +130,7 @@ fun ShareSessionSheet(
 
     val cameraPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted -> if (granted) cameraLauncher.launch(null) }
+    ) { granted -> if (granted) cameraFileUri?.let { cameraLauncher.launch(it) } }
 
     val graphicsLayer = rememberGraphicsLayer()
 
@@ -125,21 +150,42 @@ fun ShareSessionSheet(
                 "Comparte tu entrenamiento",
                 fontFamily = SpaceGrotesk,
                 fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
+                fontSize = 17.sp,
                 color = TextPrimary
             )
 
-            // ── Tarjeta 9:16 — la misma vista se usa para previsualizar y capturar ──
+            // ── Tarjeta 9:16 ────────────────────────────────────────────────────
+            // La captura se hacía sobre la vista PREVIA (`fillMaxWidth(0.62f)`), o sea unos
+            // 670×1190 px en un teléfono de 1080: Instagram Stories y el estado de WhatsApp
+            // esperan 1080×1920, así que la imagen salía blanda. Ahora la tarjeta se compone
+            // siempre a [CARD_WIDTH_DP]×[CARD_HEIGHT_DP] (con `requiredSize`, ignorando las
+            // constraints del padre) y solo se ESCALA para mostrarla pequeña: el layer se graba
+            // a resolución completa.
+            val previewWidth = LocalConfiguration.current.screenWidthDp.dp * 0.62f
+            val previewScale = previewWidth / CARD_WIDTH_DP
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(0.62f)
+                    .width(previewWidth)
                     .aspectRatio(9f / 16f)
                     .clip(RoundedCornerShape(20.dp))
-                    .drawWithContent {
-                        graphicsLayer.record { this@drawWithContent.drawContent() }
-                        drawLayer(graphicsLayer)
-                    }
             ) {
+                Box(
+                    modifier = Modifier
+                        // Anclar arriba-izquierda ANTES de requiredSize: un hijo más grande que
+                        // su padre se centra por defecto (offset negativo) y, escalado desde
+                        // (0,0), la vista previa quedaba corrida y recortada por la izquierda.
+                        .wrapContentSize(Alignment.TopStart, unbounded = true)
+                        .requiredSize(CARD_WIDTH_DP, CARD_HEIGHT_DP)
+                        .graphicsLayer {
+                            scaleX = previewScale
+                            scaleY = previewScale
+                            transformOrigin = TransformOrigin(0f, 0f)
+                        }
+                        .drawWithContent {
+                            graphicsLayer.record { this@drawWithContent.drawContent() }
+                            drawLayer(graphicsLayer)
+                        }
+                ) {
                 ShareCardContent(
                     routineName = session.routineName,
                     dateText = dateText,
@@ -153,6 +199,7 @@ fun ShareSessionSheet(
                     showPr = showPr,
                     photoBitmap = photoBitmap?.asImageBitmap()
                 )
+                }
             }
 
             // ── Fuente de la foto ──────────────────────────────────────────────
@@ -161,7 +208,7 @@ fun ShareSessionSheet(
                     val granted = ContextCompat.checkSelfPermission(
                         context, Manifest.permission.CAMERA
                     ) == PackageManager.PERMISSION_GRANTED
-                    if (granted) cameraLauncher.launch(null)
+                    if (granted) cameraFileUri?.let { cameraLauncher.launch(it) }
                     else cameraPermLauncher.launch(Manifest.permission.CAMERA)
                 }
                 PhotoSourceChip(Icons.Filled.PhotoLibrary, "Galería") {
@@ -191,10 +238,22 @@ fun ShareSessionSheet(
                 onClick = {
                     isExporting = true
                     scope.launch {
-                        val bitmap = graphicsLayer.toImageBitmap().asAndroidBitmap()
+                        val raw = graphicsLayer.toImageBitmap().asAndroidBitmap()
+                        // Normaliza a 1080×1920 exactos: el tamaño real del layer depende de la
+                        // densidad del dispositivo y las apps de destino esperan ese formato.
+                        val bitmap = runCatching {
+                            Bitmap.createScaledBitmap(raw, EXPORT_WIDTH_PX, EXPORT_HEIGHT_PX, true)
+                        }.getOrDefault(raw)
                         val uri = saveShareBitmap(context, bitmap)
                         isExporting = false
-                        if (uri != null) launchShareIntent(context, uri)
+                        if (uri != null) {
+                            launchShareIntent(
+                                context = context,
+                                uri = uri,
+                                routineName = session.routineName.ifEmpty { "Entrenamiento" },
+                                streakWeeks = streak
+                            )
+                        }
                     }
                 },
                 modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -205,7 +264,7 @@ fun ShareSessionSheet(
                 if (isExporting) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                 } else {
-                    Text("COMPARTIR", fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("Compartir", fontWeight = FontWeight.Bold, color = Color.White)
                 }
             }
         }
@@ -237,6 +296,19 @@ private fun ShareCardContent(
                 } else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
             )
     ) {
+        // "Anatomía Luminosa", solo cuando no hay foto propia: la silueta apagada con un halo
+        // ámbar muy tenue detrás de la marca. Es textura de fondo, no una ilustración de
+        // ejercicio — no enciende ningún músculo puntual, así que no reclama nada que la
+        // sesión no midió. Opacidad baja a propósito: las cifras (PR, duración) siguen siendo
+        // el foco, esto solo evita el degradado plano.
+        if (photoBitmap == null) {
+            Image(
+                painter = painterResource(com.gcordero.gymtracker.R.drawable.textura_compartir),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize().alpha(0.4f),
+                contentScale = ContentScale.Crop
+            )
+        }
         photoBitmap?.let {
             Image(
                 bitmap = it,
@@ -275,12 +347,12 @@ private fun ShareCardContent(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(dateText, fontSize = 10.sp, color = Color.White.copy(alpha = 0.75f))
+            Text(dateText, fontSize = 11.sp, color = Color.White.copy(alpha = 0.75f))
             Text(
                 routineName.ifBlank { "Entrenamiento" },
                 fontFamily = SpaceGrotesk,
                 fontWeight = FontWeight.Bold,
-                fontSize = 20.sp,
+                fontSize = 19.sp,
                 color = Color.White,
                 maxLines = 2
             )
@@ -289,7 +361,9 @@ private fun ShareCardContent(
 
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 ShareStat("$durationMinutes min")
-                if (streak > 0) ShareStat("🔥 $streak días")
+                // La racha es semanal (ver StreakCalculator): "1 día" era el número que veía casi
+                // siempre quien entrena lunes/miércoles/viernes, y como alarde era contraproducente.
+                if (streak > 0) ShareStat("🔥 $streak ${if (streak == 1) "semana" else "semanas"}")
             }
             if (showVolume || showCalories || (showPr && prCount > 0)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -340,6 +414,14 @@ private fun ShareToggleRow(label: String, checked: Boolean, onCheckedChange: (Bo
     }
 }
 
+/** Tamaño de composición de la tarjeta. En densidad 3 equivale ya a 1080×1920 px reales. */
+private val CARD_WIDTH_DP = 360.dp
+private val CARD_HEIGHT_DP = 640.dp
+
+/** Formato que esperan Instagram Stories y el estado de WhatsApp. */
+private const val EXPORT_WIDTH_PX = 1080
+private const val EXPORT_HEIGHT_PX = 1920
+
 private fun saveShareBitmap(context: Context, bitmap: Bitmap): android.net.Uri? {
     return runCatching {
         val dir = File(context.cacheDir, "shared_sessions").apply { mkdirs() }
@@ -349,10 +431,30 @@ private fun saveShareBitmap(context: Context, bitmap: Bitmap): android.net.Uri? 
     }.getOrNull()
 }
 
-private fun launchShareIntent(context: Context, uri: android.net.Uri) {
+/**
+ * Comparte la tarjeta con imagen **y texto**.
+ *
+ * El intent solo llevaba `EXTRA_STREAM`. En WhatsApp —que es el canal real en Chile/LatAm— el
+ * texto acompaña a la imagen y es lo que provoca la pregunta "¿qué app es esa?"; sin él, la única
+ * referencia a la marca era una marca de agua de 11sp que no sobrevive a la compresión. Sin texto
+ * el loop de crecimiento simplemente no cierra.
+ */
+private fun launchShareIntent(
+    context: Context,
+    uri: android.net.Uri,
+    routineName: String,
+    streakWeeks: Int
+) {
+    val streakLine = if (streakWeeks > 0) {
+        " ${streakWeeks} ${if (streakWeeks == 1) "semana seguida" else "semanas seguidas"}."
+    } else ""
+    val caption = "Entrenamiento de hoy: $routineName.$streakLine\n" +
+        "Registrado con GymTracker — https://play.google.com/store/apps/details?id=${context.packageName}&referrer=utm_source%3Dshare_session"
+
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "image/png"
         putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_TEXT, caption)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     context.startActivity(Intent.createChooser(intent, "Compartir entrenamiento"))

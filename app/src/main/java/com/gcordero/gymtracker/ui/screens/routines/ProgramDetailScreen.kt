@@ -7,7 +7,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.style.TextOverflow
+import com.gcordero.gymtracker.ui.theme.PrimaryVariant
+import com.gcordero.gymtracker.ui.theme.Surface
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,6 +45,7 @@ import com.gcordero.gymtracker.ui.theme.SurfaceModal
 import com.gcordero.gymtracker.ui.theme.TextMuted
 import com.gcordero.gymtracker.ui.theme.TextPrimary
 import com.gcordero.gymtracker.ui.theme.TextSecondary
+import com.gcordero.gymtracker.domain.model.estimateProgramDayMinutes
 
 /**
  * Ficha completa de un programa (roadmap §16.4 paso 3): "la lista completa de días con sus
@@ -57,45 +70,41 @@ fun ProgramDetailScreen(
     var showConfirm by remember { mutableStateOf(false) }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(template?.name ?: "", fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, color = TextPrimary, fontSize = 17.sp, maxLines = 1)
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = TextSecondary)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-            )
-        },
         bottomBar = {
             if (template != null) {
+                val palette = goalPalette(template.goalEnum)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Background)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Background, Background)))
                         .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp)
                 ) {
-                    Button(
-                        onClick = { showConfirm = true },
-                        enabled = !isApplying,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Primary),
-                        shape = RoundedCornerShape(16.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Brush.horizontalGradient(listOf(Primary, PrimaryVariant)))
+                            .clickable(enabled = !isApplying) { showConfirm = true },
+                        contentAlignment = Alignment.Center
                     ) {
                         if (isApplying) {
                             CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                         } else {
-                            Text("Usar este programa", fontWeight = FontWeight.Bold, color = Color.White)
+                            Text(
+                                "Usar este programa · ${template.days.size} rutinas",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                color = Color.White
+                            )
                         }
                     }
                 }
             }
         },
-        containerColor = Background
+        containerColor = Background,
+        contentWindowInsets = WindowInsets(0)
     ) { padding ->
         Box(modifier = Modifier.padding(padding).fillMaxSize()) {
             when {
@@ -109,15 +118,22 @@ fun ProgramDetailScreen(
                         Text("No pudimos encontrar este programa", color = TextSecondary)
                     }
                 }
-                else -> ProgramDetailContent(template)
+                else -> ProgramDetailContent(template, onBack)
             }
+            // Velo bajo la barra de estado: el hero va a sangre y al hacer scroll el texto se cruzaba con la hora.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .windowInsetsTopHeight(WindowInsets.statusBars)
+                    .background(Background.copy(alpha = 0.92f))
+            )
         }
     }
 
     if (showConfirm && template != null) {
         AlertDialog(
             onDismissRequest = { showConfirm = false },
-            title = { Text("Usar \"${template.name}\"", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text("Usar “${template.name}”", color = TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "Se agregarán ${template.days.size} rutina${if (template.days.size != 1) "s" else ""} a Mis rutinas.\n\nPuedes cambiar ejercicios, series y días cuando quieras — son tuyas.",
@@ -175,109 +191,326 @@ fun ProgramDetailScreen(
 }
 
 @Composable
-private fun ProgramDetailContent(template: ProgramTemplate) {
+private fun ProgramDetailContent(template: ProgramTemplate, onBack: () -> Unit) {
+    val palette = goalPalette(template.goalEnum)
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Text(template.subtitle, fontSize = 14.sp, color = TextSecondary, lineHeight = 20.sp)
-
-        Text(
-            "${template.daysPerWeek} días · ${ProgramLabels.duration(template.durationWeeks)} · ${ProgramLabels.equipmentProfile(template.equipmentProfileEnum)} · ~${template.estimatedSessionMinutes} min",
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Primary
-        )
-
-        if (template.forWhom.isNotEmpty()) {
-            InfoBlock(title = "Para quién es", body = template.forWhom, color = GreenAccent)
-        }
-        if (template.notForWhom.isNotEmpty()) {
-            InfoBlock(title = "Para quién NO es", body = template.notForWhom, color = AmberAccent)
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Los días", fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextPrimary)
-            template.days.sortedBy { it.dayIndex }.forEach { day ->
-                ProgramDayCard(day)
+        // ── Hero: retrato del programa a sangre, con el título encima ──
+        ProgramArt(
+            template = template,
+            modifier = Modifier.fillMaxWidth().height(330.dp),
+            figureHeight = 190.dp
+        ) {
+            // Fundido hacia el fondo para que el título se lea y el hero no "corte" la pantalla.
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Background)))
+            )
+            Box(
+                Modifier
+                    .statusBarsPadding()
+                    .padding(12.dp)
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.35f))
+                    .border(1.dp, GlassBorder, CircleShape)
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver", tint = TextPrimary, modifier = Modifier.size(20.dp))
+            }
+            Column(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(horizontal = 20.dp)
+                    .fillMaxWidth(0.62f)
+            ) {
+                Text(
+                    "${ProgramLabels.goal(template.goalEnum).uppercase()} · ${ProgramLabels.level(template.levelEnum).uppercase()}",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp,
+                    color = palette.accent
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    template.name,
+                    fontFamily = SpaceGrotesk,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 28.sp,
+                    lineHeight = 32.sp,
+                    color = TextPrimary
+                )
             }
         }
 
-        if (template.authorNote.isNotEmpty()) {
-            InfoBlock(title = "Nota", body = template.authorNote, color = TextMuted)
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            if (template.subtitle.isNotEmpty()) {
+                Text(template.subtitle, fontSize = 15.sp, color = TextSecondary, lineHeight = 21.sp, modifier = Modifier.padding(horizontal = 4.dp))
+            }
+
+            // ── Cifras clave ──
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                KeyTile("${template.daysPerWeek}", "días / semana", Modifier.weight(1f))
+                KeyTile(
+                    if (template.durationWeeks > 0) "${template.durationWeeks}" else "∞",
+                    if (template.durationWeeks > 0) "semanas" else "sin término",
+                    Modifier.weight(1f)
+                )
+                KeyTile(programSessionLabel(template).removePrefix("~").removeSuffix(" min"), "min / sesión", Modifier.weight(1f))
+            }
+
+            // ── Semana tipo ──
+            SectionCard {
+                Text("Tu semana", fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextPrimary)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "${ProgramLabels.equipmentProfile(template.equipmentProfileEnum)} · descanso entre días de entrenamiento",
+                    fontSize = 12.sp,
+                    color = TextMuted
+                )
+                Spacer(Modifier.height(14.dp))
+                WeekStrip(template.daysPerWeek, palette.accent, Modifier.fillMaxWidth())
+            }
+
+            // ── Para quién ──
+            if (template.forWhom.isNotEmpty() || template.notForWhom.isNotEmpty()) {
+                SectionCard {
+                    if (template.forWhom.isNotEmpty()) {
+                        FitRow(positive = true, title = "Es para ti si…", body = template.forWhom)
+                    }
+                    if (template.forWhom.isNotEmpty() && template.notForWhom.isNotEmpty()) {
+                        HorizontalDivider(color = GlassBorder, modifier = Modifier.padding(vertical = 14.dp))
+                    }
+                    if (template.notForWhom.isNotEmpty()) {
+                        FitRow(positive = false, title = "No es para ti si…", body = template.notForWhom)
+                    }
+                }
+            }
+
+            // ── Volumen por músculo ──
+            SectionCard {
+                Text("Volumen semanal", fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextPrimary)
+                Spacer(Modifier.height(14.dp))
+                WeeklyVolumeChart(template, palette.accent)
+            }
+
+            // ── Días ──
+            Text(
+                "Los ${template.days.size} días",
+                fontFamily = SpaceGrotesk,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+                color = TextPrimary,
+                modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+            )
+            template.days.sortedBy { it.dayIndex }.forEachIndexed { i, day ->
+                ProgramDayCard(day, palette.accent, initiallyExpanded = i == 0)
+            }
+
+            if (template.authorNote.isNotEmpty()) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                ) {
+                    Box(
+                        Modifier
+                            .width(3.dp)
+                            .fillMaxHeight()
+                            .background(palette.accent.copy(alpha = 0.6f), RoundedCornerShape(2.dp))
+                    )
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .background(palette.accent.copy(alpha = 0.06f), RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp))
+                            .padding(14.dp)
+                    ) {
+                        Text("Nota del entrenador", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.accent)
+                        Spacer(Modifier.height(4.dp))
+                        Text(template.authorNote, fontSize = 14.sp, color = TextPrimary, lineHeight = 20.sp)
+                    }
+                }
+            }
+
+            Text(
+                "Estos programas son de carácter general y educativo. No sustituyen una evaluación médica ni kinesiológica.",
+                fontSize = 11.sp,
+                color = TextMuted,
+                lineHeight = 16.sp,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+            Spacer(Modifier.height(100.dp))
         }
-
-        Text(
-            "Estos programas son de carácter general y educativo. No sustituyen una evaluación médica ni kinesiológica.",
-            fontSize = 11.sp,
-            color = TextMuted,
-            lineHeight = 16.sp
-        )
-
-        Spacer(Modifier.height(60.dp))
     }
 }
 
 @Composable
-private fun InfoBlock(title: String, body: String, color: Color) {
+private fun KeyTile(value: String, label: String, modifier: Modifier = Modifier) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(color.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-            .border(1.dp, color.copy(alpha = 0.3f), RoundedCornerShape(14.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Surface)
+            .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
+            .padding(vertical = 14.dp, horizontal = 12.dp)
     ) {
-        Text(title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = color)
-        Text(body, fontSize = 13.sp, color = TextSecondary, lineHeight = 19.sp)
+        Text(value, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = TextPrimary, maxLines = 1)
+        Text(label, fontSize = 12.sp, color = TextMuted, maxLines = 1)
     }
 }
 
 @Composable
-private fun ProgramDayCard(day: ProgramDay) {
+private fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(Surface)
+            .border(1.dp, GlassBorder, RoundedCornerShape(20.dp))
+            .padding(18.dp),
+        content = content
+    )
+}
+
+@Composable
+private fun FitRow(positive: Boolean, title: String, body: String) {
+    val color = if (positive) GreenAccent else AmberAccent
+    Row {
+        Box(
+            Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(color.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(if (positive) Icons.Default.Check else Icons.Default.Close, null, tint = color, modifier = Modifier.size(15.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = color)
+            Spacer(Modifier.height(3.dp))
+            Text(body, fontSize = 14.sp, color = TextSecondary, lineHeight = 20.sp)
+        }
+    }
+}
+
+/**
+ * Día del programa, plegable: el primero abierto para mostrar el formato, el resto cerrado con
+ * su resumen (músculos, ejercicios, minutos). Así los 3–6 días caben en una mirada.
+ */
+@Composable
+private fun ProgramDayCard(day: ProgramDay, accent: Color, initiallyExpanded: Boolean) {
+    var expanded by remember { mutableStateOf(initiallyExpanded) }
+    val parts = day.name.split(" · ", limit = 2)
+    val title = parts.last()
+    val exercises = day.exercises.sortedBy { it.order }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Glass, RoundedCornerShape(14.dp))
-            .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(Surface)
+            .border(1.dp, if (expanded) accent.copy(alpha = 0.25f) else GlassBorder, RoundedCornerShape(20.dp))
+            .clickable { expanded = !expanded }
+            .animateContentSize()
+            .padding(16.dp)
     ) {
-        Column {
-            Text(day.name, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextPrimary)
-            if (day.focus.isNotEmpty()) {
-                Text(day.focus, fontSize = 12.sp, color = TextMuted)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(accent.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("${day.dayIndex}", fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = accent)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    listOfNotNull(day.focus.takeIf { it.isNotEmpty() }, "${exercises.size} ejercicios", "~${estimateProgramDayMinutes(day)} min")
+                        .joinToString(" · "),
+                    fontSize = 12.sp,
+                    color = TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                Icons.Default.KeyboardArrowDown,
+                contentDescription = if (expanded) "Contraer" else "Expandir",
+                tint = TextMuted,
+                modifier = Modifier.rotate(if (expanded) 180f else 0f)
+            )
+        }
+        if (expanded) {
+            Spacer(Modifier.height(14.dp))
+            exercises.forEachIndexed { i, exercise ->
+                ProgramExerciseRow(i + 1, exercise, accent)
+                if (i != exercises.lastIndex) Spacer(Modifier.height(8.dp))
             }
         }
-        day.exercises.sortedBy { it.order }.forEach { exercise ->
-            ProgramExerciseRow(exercise)
-        }
     }
 }
 
 @Composable
-private fun ProgramExerciseRow(exercise: ProgramExercise) {
+private fun ProgramExerciseRow(index: Int, exercise: ProgramExercise, accent: Color) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = 0.03f))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Text("%02d".format(index), fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = TextMuted, modifier = Modifier.width(26.dp))
+        Column(Modifier.weight(1f)) {
+            Text(exercise.nameSnapshot, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (exercise.muscleGroupSnapshot.isNotEmpty()) {
+                Text(
+                    exercise.muscleGroupSnapshot + " · descanso " + formatRest(exercise.restSeconds),
+                    fontSize = 11.sp,
+                    color = TextMuted
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
         Text(
-            exercise.nameSnapshot,
+            "${exercise.targetSets} × ${exercise.repMin}–${exercise.repMax}",
+            fontFamily = SpaceGrotesk,
             fontSize = 13.sp,
-            color = TextPrimary,
-            modifier = Modifier.weight(1f),
-            maxLines = 1
-        )
-        Text(
-            "${exercise.targetSets} × ${exercise.repMin}-${exercise.repMax}",
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = TextSecondary,
-            textAlign = TextAlign.End
+            fontWeight = FontWeight.Bold,
+            color = accent,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(accent.copy(alpha = 0.12f))
+                .padding(horizontal = 8.dp, vertical = 4.dp)
         )
     }
+}
+
+private fun formatRest(seconds: Int): String =
+    if (seconds >= 60 && seconds % 60 == 0) "${seconds / 60} min"
+    else if (seconds >= 60) "${seconds / 60}:${"%02d".format(seconds % 60)}"
+    else "$seconds s"
+
+/**
+ * Duración por sesión calculada desde los ejercicios de cada día con el mismo modelo que las
+ * rutinas propias. Antes era `estimatedSessionMinutes`, tipeado a mano al sembrar, y prometía
+ * 40 min para días que en la práctica toman casi una hora.
+ */
+private fun programSessionLabel(template: ProgramTemplate): String {
+    val perDay = template.days.map { estimateProgramDayMinutes(it) }
+    if (perDay.isEmpty()) return "~${template.estimatedSessionMinutes} min"
+    val min = perDay.min()
+    val max = perDay.max()
+    return if (max - min < 5) "~$max min" else "$min–$max min"
 }

@@ -29,6 +29,9 @@ data class Exercise(
     val repMax: Int? = null,
     val restSeconds: Int? = null,
     val targetRir: Int? = null,
+    // Duración por serie en TIMED (ej. plancha) o del bloque completo en CARDIO. Nullable
+    // porque las rutinas ya existentes lo describen solo en `notes` — ver [effectiveDurationSeconds].
+    val durationSeconds: Int? = null,
     // Roadmap §16.4 paso 1b: para que el conteo de volumen por grupo muscular (Fase F) no
     // cuente doble un ejercicio que solo trabaja un lado del cuerpo por serie.
     val isUnilateral: Boolean = false
@@ -52,7 +55,56 @@ data class Exercise(
     private val parsedRepRange: Pair<Int?, Int?>
         get() = if (type == ExerciseType.STRENGTH) PrescriptionParser.parseRepRange(notes) else null to null
 
+    /**
+     * Descanso a aplicar entre series.
+     *
+     * Antes el fallback era 90 s para absolutamente todo, y como las rutinas cargadas por
+     * `DataPopulator` no definen `restSeconds`, en la práctica TODA la app usaba 90 s — mientras
+     * el tutorial le prometía al usuario que "el tiempo ya viene ajustado a este ejercicio".
+     *
+     * 90 s en una sentadilla pesada no alcanza para recuperar el fosfágeno y compromete la serie
+     * siguiente; 90 s en un curl de bíceps alarga la sesión sin beneficio. El default ahora se
+     * deriva del tipo de ejercicio, el grupo muscular y el equipamiento, sin pedirle nada al
+     * usuario. Un `restSeconds` explícito siempre manda sobre esto.
+     */
     @get:Exclude
     val effectiveRestSeconds: Int
-        get() = restSeconds ?: 90
+        get() = restSeconds ?: defaultRestSeconds
+
+    @get:Exclude
+    private val defaultRestSeconds: Int
+        get() {
+            if (type == ExerciseType.TIMED) return 45
+            if (type == ExerciseType.CARDIO) return 60
+
+            val muscle = muscleGroup.lowercase()
+            val equip = equipment.lowercase()
+            val isLowerBody = listOf("pierna", "cuádriceps", "cuadriceps", "glúteo", "gluteo", "isquio")
+                .any { muscle.contains(it) }
+            val isCore = listOf("core", "abdomen", "abdominal", "lumbar").any { muscle.contains(it) }
+            val isCompoundGear = listOf("barra", "barbell", "peso corporal", "bodyweight")
+                .any { equip.contains(it) }
+            val isIsolationGear = listOf("mancuerna", "polea", "máquina", "maquina", "cable", "dumbbell", "machine")
+                .any { equip.contains(it) }
+
+            return when {
+                isCore -> 45
+                // Básico pesado multiarticular de tren inferior con barra o peso corporal.
+                isLowerBody && isCompoundGear -> 180
+                isLowerBody -> 120
+                isCompoundGear -> 150
+                isIsolationGear -> 75
+                else -> 90
+            }
+        }
+
+    // Prioriza el campo estructurado; si no existe, lo deriva de `notes` ("2 × 40 seg",
+    // "15–20 minutos"). Solo aplica a TIMED/CARDIO, donde SÍ describe segundos/minutos.
+    @get:Exclude
+    val effectiveDurationSeconds: Int?
+        get() = durationSeconds ?: parsedDurationSeconds
+
+    @get:Exclude
+    private val parsedDurationSeconds: Int?
+        get() = if (type == ExerciseType.STRENGTH) null else PrescriptionParser.parseDurationSeconds(notes)
 }

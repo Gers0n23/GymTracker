@@ -1,5 +1,6 @@
 package com.gcordero.gymtracker.ui.components
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.FitnessCenter
@@ -61,7 +62,9 @@ fun AppBottomBar(
                     }
                 },
                 icon = { Icon(tab.icon, contentDescription = tab.label) },
-                label = { Text(tab.label) },
+                // Una línea siempre: con la fuente del sistema agrandada "Nutrición" se partía en
+                // "Nutrició / n". Si no cabe, se recorta con elipsis en vez de romper la barra.
+                label = { Text(tab.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                 colors = colors
             )
         }

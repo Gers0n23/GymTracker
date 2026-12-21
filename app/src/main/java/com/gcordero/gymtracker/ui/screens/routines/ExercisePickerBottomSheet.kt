@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -25,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gcordero.gymtracker.domain.model.CatalogExercise
 import com.gcordero.gymtracker.domain.model.ExerciseType
+import com.gcordero.gymtracker.domain.model.MuscleGroups
+import com.gcordero.gymtracker.ui.components.MuscleGroupBanner
 import com.gcordero.gymtracker.ui.theme.AmberAccent
 import com.gcordero.gymtracker.ui.theme.Glass
 import com.gcordero.gymtracker.ui.theme.GlassBorder
@@ -48,7 +51,7 @@ fun ExercisePickerBottomSheet(
     muscleGroups: List<String>,
     isLoading: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: (exercise: CatalogExercise, targetSets: Int, initialWeight: Double) -> Unit
+    onConfirm: (exercise: CatalogExercise, config: ExerciseConfig) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedMuscle by remember { mutableStateOf<String?>(null) }
@@ -58,7 +61,7 @@ fun ExercisePickerBottomSheet(
         val q = searchQuery.trim().lowercase()
         exercises.filter { ex ->
             val matchesMuscle = selectedMuscle == null
-                || ex.muscleGroup.equals(selectedMuscle, ignoreCase = true)
+                || MuscleGroups.sameGroup(ex.muscleGroup, selectedMuscle)
             val matchesQuery = q.isEmpty()
                 || ex.name.lowercase().contains(q)
                 || ex.aliases.any { it.lowercase().contains(q) }
@@ -80,9 +83,7 @@ fun ExercisePickerBottomSheet(
             ExerciseConfigPanel(
                 exercise = selectedExercise!!,
                 onBack = { selectedExercise = null },
-                onConfirm = { sets, weight ->
-                    onConfirm(selectedExercise!!, sets, weight)
-                }
+                onConfirm = { config -> onConfirm(selectedExercise!!, config) }
             )
         } else {
             ExerciseListPanel(
@@ -120,7 +121,7 @@ private fun ExerciseListPanel(
             "Seleccionar Ejercicio",
             fontFamily = SpaceGrotesk,
             fontWeight = FontWeight.Bold,
-            fontSize = 18.sp,
+            fontSize = 17.sp,
             color = TextPrimary,
             modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp)
         )
@@ -174,6 +175,14 @@ private fun ExerciseListPanel(
                 }
             }
         }
+
+        // "Anatomía Luminosa": una sola ilustración del grupo filtrado, arriba del listado.
+        // Cambia (con crossfade) al tocar otro chip y desaparece en "Todos" o en Cardio.
+        MuscleGroupBanner(
+            muscleGroupLabel = selectedMuscle,
+            fadeColor = SurfaceModal,
+            height = 130.dp
+        )
 
         Spacer(Modifier.height(12.dp))
 
@@ -252,7 +261,9 @@ fun ExerciseCatalogItem(
             Text(
                 buildString {
                     append(exercise.muscleGroup)
-                    if (exercise.equipment.isNotEmpty()) append(" • ${exercise.equipment}")
+                    // "Cardio • Cardio": el equipo repetía el grupo en los ejercicios de cardio.
+                    if (exercise.equipment.isNotEmpty() && !exercise.equipment.equals(exercise.muscleGroup, ignoreCase = true))
+                        append(" • ${exercise.equipment}")
                 },
                 fontSize = 12.sp,
                 color = TextSecondary,
@@ -273,20 +284,46 @@ fun ExerciseCatalogItem(
     }
 }
 
+/** Lo que el usuario elige al añadir un ejercicio del catálogo. Reps nulas = las del catálogo. */
+data class ExerciseConfig(
+    val targetSets: Int,
+    val initialWeight: Double,
+    val repMin: Int? = null,
+    val repMax: Int? = null,
+    /** TIMED: segundos por serie. CARDIO: duración del bloque, en segundos. */
+    val durationSeconds: Int? = null
+)
+
 // No `private`: se reutiliza desde ExerciseDetailScreen (roadmap §16.4 paso 2) para el
 // flujo "Agregar a una rutina" fuera del contexto de una rutina ya abierta.
 @Composable
 fun ExerciseConfigPanel(
     exercise: CatalogExercise,
     onBack: () -> Unit,
-    onConfirm: (targetSets: Int, initialWeight: Double) -> Unit
+    onConfirm: (ExerciseConfig) -> Unit
 ) {
     var targetSets by remember { mutableIntStateOf(3) }
     var initialWeightText by remember { mutableStateOf("") }
+    // Antes no se podían ver ni ajustar las reps al añadir: quedaban las del catálogo y solo
+    // se descubrían después en "Editar". Se prellenan con la prescripción del catálogo.
+    var repMin by remember { mutableIntStateOf(exercise.repMin ?: 8) }
+    var repMax by remember { mutableIntStateOf(exercise.repMax ?: 12) }
+    // TIMED/CARDIO se prescriben por tiempo y el panel no lo pedía: la plancha quedaba sin
+    // duración objetivo. Se prellena con lo que diga la nota del catálogo.
+    val catalogDuration = remember(exercise.id) {
+        if (exercise.type == ExerciseType.STRENGTH) null
+        else com.gcordero.gymtracker.domain.model.PrescriptionParser.parseDurationSeconds(exercise.notes)
+    }
+    var timedSeconds by remember { mutableIntStateOf(catalogDuration ?: 30) }
+    var cardioMinutes by remember { mutableIntStateOf(((catalogDuration ?: 1200) / 60).coerceAtLeast(5)) }
 
+    // Scroll + imePadding: los botones deben seguir alcanzables con el teclado abierto
+    // (campo de peso) y en pantallas bajas / fuente grande.
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .imePadding()
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
@@ -298,7 +335,9 @@ fun ExerciseConfigPanel(
             Text(
                 buildString {
                     append(exercise.muscleGroup)
-                    if (exercise.equipment.isNotEmpty()) append(" • ${exercise.equipment}")
+                    // "Cardio • Cardio": el equipo repetía el grupo en los ejercicios de cardio.
+                    if (exercise.equipment.isNotEmpty() && !exercise.equipment.equals(exercise.muscleGroup, ignoreCase = true))
+                        append(" • ${exercise.equipment}")
                 },
                 fontSize = 13.sp,
                 color = TextSecondary
@@ -307,8 +346,8 @@ fun ExerciseConfigPanel(
 
         HorizontalDivider(color = GlassBorder)
 
-        // Series objetivo
-        Row(
+        // Series objetivo (no en CARDIO: es un bloque continuo, se guarda como 1)
+        if (exercise.type != ExerciseType.CARDIO) Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -331,6 +370,72 @@ fun ExerciseConfigPanel(
                 )
                 IconButton(onClick = { if (targetSets < 10) targetSets++ }, modifier = Modifier.size(40.dp)) {
                     Text("+", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Primary)
+                }
+            }
+        }
+
+        // Rango de repeticiones (solo fuerza: en TIMED/CARDIO la prescripción es tiempo)
+        if (exercise.type == ExerciseType.STRENGTH) {
+            // Título arriba y los dos steppers rotulados debajo: en una sola fila el guion
+            // separador quedaba pegado a los "−" y se leía como un botón más.
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text("Repeticiones", fontSize = 14.sp, color = TextPrimary, fontWeight = FontWeight.Medium)
+                Text("Rango objetivo por serie", fontSize = 12.sp, color = TextSecondary)
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Mín", fontSize = 12.sp, color = TextSecondary)
+                        ConfigStepper(
+                            value = repMin,
+                            onDecrement = { if (repMin > 1) repMin-- },
+                            onIncrement = { if (repMin < 30) { repMin++; if (repMax < repMin) repMax = repMin } }
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Máx", fontSize = 12.sp, color = TextSecondary)
+                        ConfigStepper(
+                            value = repMax,
+                            onDecrement = { if (repMax > 1) { repMax--; if (repMin > repMax) repMin = repMax } },
+                            onIncrement = { if (repMax < 30) repMax++ }
+                        )
+                    }
+                }
+            }
+        }
+
+        if (exercise.type == ExerciseType.TIMED || exercise.type == ExerciseType.CARDIO) {
+            val isTimed = exercise.type == ExerciseType.TIMED
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        if (isTimed) "Duración por serie (seg)" else "Duración (min)",
+                        fontSize = 14.sp, color = TextPrimary, fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        if (isTimed) "Cuánto sostienes cada serie" else "Tiempo total del bloque",
+                        fontSize = 12.sp, color = TextSecondary
+                    )
+                }
+                if (isTimed) {
+                    ConfigStepper(
+                        value = timedSeconds,
+                        onDecrement = { if (timedSeconds > 5) timedSeconds -= 5 },
+                        onIncrement = { if (timedSeconds < 600) timedSeconds += 5 }
+                    )
+                } else {
+                    ConfigStepper(
+                        value = cardioMinutes,
+                        onDecrement = { if (cardioMinutes > 5) cardioMinutes -= 5 },
+                        onIncrement = { if (cardioMinutes < 120) cardioMinutes += 5 }
+                    )
                 }
             }
         }
@@ -377,7 +482,22 @@ fun ExerciseConfigPanel(
             }
             Button(
                 onClick = {
-                    onConfirm(targetSets, initialWeightText.toDoubleOrNull() ?: 0.0)
+                    val isStrength = exercise.type == ExerciseType.STRENGTH
+                    onConfirm(
+                        ExerciseConfig(
+                            targetSets = if (exercise.type == ExerciseType.CARDIO) 1 else targetSets,
+                            // Acepta "12,5": el teclado decimal en español usa coma y antes
+                            // toDoubleOrNull() devolvía null → se guardaba 0 kg sin aviso.
+                            initialWeight = initialWeightText.trim().replace(',', '.').toDoubleOrNull() ?: 0.0,
+                            repMin = if (isStrength) repMin else null,
+                            repMax = if (isStrength) repMax else null,
+                            durationSeconds = when (exercise.type) {
+                                ExerciseType.TIMED -> timedSeconds
+                                ExerciseType.CARDIO -> cardioMinutes * 60
+                                else -> null
+                            }
+                        )
+                    )
                 },
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(14.dp),
@@ -388,5 +508,25 @@ fun ExerciseConfigPanel(
         }
 
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun ConfigStepper(value: Int, onDecrement: () -> Unit, onIncrement: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onDecrement, modifier = Modifier.size(36.dp)) {
+            Text("−", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Primary)
+        }
+        Text(
+            "$value",
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            color = TextPrimary,
+            modifier = Modifier.width(28.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        IconButton(onClick = onIncrement, modifier = Modifier.size(36.dp)) {
+            Text("+", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Primary)
+        }
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,12 +32,15 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.gcordero.gymtracker.R
 import com.gcordero.gymtracker.domain.model.WorkoutSession
 import com.gcordero.gymtracker.ui.components.GlassCard
 import com.gcordero.gymtracker.ui.components.GradientHeroCard
@@ -47,7 +51,7 @@ import com.gcordero.gymtracker.ui.theme.GlassBorder
 import com.gcordero.gymtracker.ui.theme.Primary
 import com.gcordero.gymtracker.ui.theme.PrimaryDim
 import com.gcordero.gymtracker.ui.theme.PrimaryLight
-import com.gcordero.gymtracker.ui.theme.RedAccent
+import com.gcordero.gymtracker.ui.theme.Danger
 import com.gcordero.gymtracker.ui.theme.Secondary
 import com.gcordero.gymtracker.ui.theme.SpaceGrotesk
 import com.gcordero.gymtracker.ui.theme.Surface
@@ -145,7 +149,7 @@ fun WorkoutHistoryScreen(
                         viewModel.deleteSession(deleteTarget!!.id)
                         deleteTarget = null
                     }
-                ) { Text("Eliminar", color = RedAccent, fontWeight = FontWeight.SemiBold) }
+                ) { Text("Eliminar", color = Danger, fontWeight = FontWeight.SemiBold) }
             },
             dismissButton = {
                 TextButton(onClick = { deleteTarget = null }) { Text("Cancelar", color = PrimaryLight) }
@@ -166,7 +170,7 @@ fun WorkoutHistoryScreen(
                     Text(
                         "Historial",
                         fontFamily = SpaceGrotesk,
-                        fontSize = 20.sp,
+                        fontSize = 19.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary
                     )
@@ -225,6 +229,21 @@ fun WorkoutHistoryScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            // Solo en el vacío genuino (sin filtros): "sin resultados para tus
+                            // filtros" es una situación distinta — el cuerpo apagado diría
+                            // "todavía no entrenaste", que sería falso si el usuario sí tiene
+                            // historial y solo lo filtró hasta dejarlo en cero.
+                            if (!hasActiveFilters) {
+                                Image(
+                                    painter = painterResource(R.drawable.vacio_historial),
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .size(116.dp)
+                                        .clip(RoundedCornerShape(16.dp)),
+                                    contentScale = ContentScale.Crop
+                                )
+                                Spacer(Modifier.height(4.dp))
+                            }
                             Text(
                                 if (hasActiveFilters) "Sin resultados para los filtros aplicados"
                                 else "Sin entrenamientos registrados",
@@ -303,7 +322,7 @@ private fun FilterChipButton(active: Boolean, onClick: () -> Unit, modifier: Mod
         )
         Text(
             "Filtros",
-            fontSize = 12.5.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (active) PrimaryLight else TextSecondary
         )
@@ -340,19 +359,19 @@ private fun HistorySummaryCard(
                 SummaryStat(
                     modifier = Modifier.weight(1f),
                     value = "$sessionsThisMonth",
-                    label = "Sesiones\n/ mes"
+                    label = "Este mes"
                 )
                 VerticalDividerThin()
                 SummaryStat(
                     modifier = Modifier.weight(1f),
                     value = avgDurationMinutes?.let { "$it min" } ?: "–",
-                    label = "Duración\nprom."
+                    label = "Duración media"
                 )
                 VerticalDividerThin()
                 SummaryStat(
                     modifier = Modifier.weight(1f),
                     value = avgRpe?.let { "%.1f".format(it) } ?: "–",
-                    label = "RPE\nprom."
+                    label = "RPE medio"
                 )
             }
             Spacer(Modifier.height(16.dp))
@@ -367,11 +386,11 @@ private fun SummaryStat(value: String, label: String, modifier: Modifier = Modif
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(value, fontFamily = SpaceGrotesk, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text(value, fontFamily = SpaceGrotesk, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
         Spacer(Modifier.height(3.dp))
         Text(
             label,
-            fontSize = 9.5.sp,
+            fontSize = 11.sp,
             color = Color(0xFFA6A6C4),
             textAlign = TextAlign.Center,
             lineHeight = 12.sp
@@ -393,6 +412,13 @@ private fun VerticalDividerThin() {
 // de día — solo las 7 barras, con un degradado indigo→cian como en el mockup.
 @Composable
 private fun MiniVolumeBarChart(barHeights: List<Float>) {
+    // Crecen escalonadas al entrar; las semanas sin volumen quedan como pista tenue de 4 dp en
+    // vez de barras cian de 4 dp que se leían como datos planos.
+    val grow = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(barHeights) {
+        grow.snapTo(0f)
+        grow.animateTo(1f, androidx.compose.animation.core.tween(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
     Canvas(modifier = Modifier.fillMaxWidth().height(52.dp)) {
         val n = barHeights.size.coerceAtLeast(1)
         val gap = 6.dp.toPx()
@@ -400,9 +426,17 @@ private fun MiniVolumeBarChart(barHeights: List<Float>) {
         val minH = 4.dp.toPx()
         barHeights.forEachIndexed { i, frac ->
             val x = i * (barW + gap)
-            val barH = maxOf(minH, size.height * frac)
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.06f),
+                topLeft = Offset(x, size.height - minH),
+                size = Size(barW, minH),
+                cornerRadius = CornerRadius(4.dp.toPx())
+            )
+            if (frac <= 0f) return@forEachIndexed
+            val local = ((grow.value * 1100f - i * 60f) / 700f).coerceIn(0f, 1f)
+            val barH = maxOf(minH, size.height * frac) * local
             val y = size.height - barH
-            val alpha = 0.35f + frac * 0.65f
+            val alpha = 0.45f + frac * 0.55f
             drawRoundRect(
                 brush = Brush.verticalGradient(
                     listOf(PrimaryLight.copy(alpha = alpha), Secondary.copy(alpha = alpha))
@@ -591,7 +625,7 @@ fun SessionHistoryItem(
                     fontWeight = FontWeight.Bold,
                     color = TextPrimary
                 )
-                Text(monAbbrev, fontSize = 10.sp, color = TextSecondary, letterSpacing = 0.4.sp)
+                Text(monAbbrev, fontSize = 11.sp, color = TextSecondary, letterSpacing = 0.4.sp)
             }
 
             Spacer(Modifier.width(12.dp))
@@ -620,7 +654,7 @@ fun SessionHistoryItem(
                         if (session.totalWeightLifted > 0) {
                             StatIconText(
                                 icon = Icons.Outlined.FitnessCenter,
-                                text = "${session.totalWeightLifted.toInt()} kg",
+                                text = "${String.format(java.util.Locale("es", "CL"), "%,d", session.totalWeightLifted.toInt())} kg",
                                 tint = PrimaryLight
                             )
                         }
@@ -668,7 +702,7 @@ fun SessionHistoryItem(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Eliminar", color = RedAccent) },
+                        text = { Text("Eliminar", color = Danger) },
                         onClick = {
                             menuExpanded = false
                             onDelete()

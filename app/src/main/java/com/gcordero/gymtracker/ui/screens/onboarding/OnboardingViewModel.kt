@@ -19,9 +19,11 @@ import com.gcordero.gymtracker.domain.model.ProgramMatcher
 import com.gcordero.gymtracker.domain.model.ProgramTemplate
 import com.gcordero.gymtracker.domain.model.Routine
 import com.gcordero.gymtracker.domain.model.TrainingGoal
+import com.gcordero.gymtracker.domain.model.TrainingLevel
 import com.gcordero.gymtracker.domain.model.WizardAnswers
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,32 +38,56 @@ enum class OnboardingPlan { DAYS_5, PPL, FULL_BODY, NONE }
  * (roadmap docs/business/roadmap.md §4). Se persiste solo para futuro copy de reenganche/tono;
  * no gatilla ninguna rama de lógica dura todavía (evita over-engineering sin un caso de uso real).
  */
-enum class ChangeStage(val label: String, val emoji: String) {
-    NEVER_TRAINED("Nunca he entrenado con regularidad", "🌱"),
-    STOPPED("Entrené antes, pero lo dejé", "⏸️"),
-    RESTARTING("Vuelvo después de un tiempo parado", "🔄"),
-    CURRENT("Entreno actualmente y quiero mejorar", "📈")
+enum class ChangeStage(val label: String) {
+    NEVER_TRAINED("Nunca he entrenado con regularidad"),
+    STOPPED("Entrené antes, pero lo dejé"),
+    RESTARTING("Vuelvo después de un tiempo parado"),
+    CURRENT("Entreno actualmente y quiero mejorar")
 }
 
 /** Una opción de la pregunta "Meta" (pantalla 1). `macroGoal` alimenta directamente el mismo
  * string ("muscle"/"cut"/"maintain") que ya usan BodyMetricsViewModel/NutritionViewModel/
  * ProgressInsightViewModel — antes el onboarding guardaba la etiqueta en español ("Hipertrofia")
  * en la misma key de prefs, así que el cálculo de macros nunca reconocía el objetivo real del
- * usuario recién registrado y caía siempre en la rama "mantenimiento". */
+ * usuario recién registrado y caía siempre en la rama "mantenimiento".
+ *
+ * El ícono no vive aquí sino en OnboardingScreen (GOAL_ICONS): es una decisión de presentación
+ * y así el ViewModel no depende de Compose. */
 data class GoalOption(
     val label: String,
-    val emoji: String,
+    val subtitle: String,
     val trainingGoal: TrainingGoal,
     val macroGoal: String,
     val trackingOnly: Boolean = false
 )
 
 val GOAL_OPTIONS = listOf(
-    GoalOption("Ganar músculo",        "💪", TrainingGoal.HYPERTROPHY,     "muscle"),
-    GoalOption("Bajar grasa",          "🔥", TrainingGoal.FAT_LOSS,        "cut"),
-    GoalOption("Ganar fuerza",         "🏋️", TrainingGoal.STRENGTH,        "maintain"),
-    GoalOption("Salud general",        "❤️", TrainingGoal.GENERAL_HEALTH,  "maintain"),
-    GoalOption("Solo llevar registro", "📋", TrainingGoal.GENERAL_HEALTH,  "maintain", trackingOnly = true)
+    GoalOption("Ganar músculo",        "Volumen y progresión de cargas",     TrainingGoal.HYPERTROPHY,     "muscle"),
+    GoalOption("Bajar grasa",          "Déficit sostenible, sin perder fuerza", TrainingGoal.FAT_LOSS,     "cut"),
+    GoalOption("Ganar fuerza",         "Series pesadas y descansos largos",  TrainingGoal.STRENGTH,        "maintain"),
+    GoalOption("Salud general",        "Moverte mejor y sentirte bien",      TrainingGoal.GENERAL_HEALTH,  "maintain"),
+    GoalOption("Solo llevar registro", "Sin plan ni objetivos de macros",    TrainingGoal.GENERAL_HEALTH,  "maintain", trackingOnly = true)
+)
+
+/** Opciones de equipamiento (pantalla 4). Varias comparten `profile` (p. ej. gimnasio completo y
+ * gimnasio básico son ambos FULL_GYM), así que la selección se guarda por índice: comparar por
+ * `profile` marcaba dos filas como seleccionadas a la vez. */
+data class EquipmentOption(val label: String, val profile: EquipmentProfile)
+
+val EQUIPMENT_OPTIONS = listOf(
+    EquipmentOption("Gimnasio completo", EquipmentProfile.FULL_GYM),
+    EquipmentOption("Gimnasio básico — mancuernas, barra, poleas", EquipmentProfile.FULL_GYM),
+    EquipmentOption("Casa con mancuernas", EquipmentProfile.HOME_DUMBBELL),
+    EquipmentOption("Solo mi peso corporal", EquipmentProfile.HOME_DUMBBELL)
+)
+
+data class ExperienceOption(val label: String, val months: Int)
+
+val EXPERIENCE_OPTIONS = listOf(
+    ExperienceOption("Estoy empezando", 0),
+    ExperienceOption("Algunos meses", 4),
+    ExperienceOption("Más de un año", 15),
+    ExperienceOption("Varios años, sé lo que hago", 36)
 )
 
 data class OnboardingUiState(
@@ -76,6 +102,7 @@ data class OnboardingUiState(
 
     // ── Pantalla 4: Experiencia + equipamiento + días ─────────────────────
     val experienceMonths: Int? = null,
+    val equipmentIndex: Int? = null,
     val equipmentProfile: EquipmentProfile? = null,
     val daysPerWeek: Int? = null,
 
@@ -134,7 +161,10 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
     // ── Setters pantalla 4 ───────────────────────────────────────────────────
     fun setExperienceMonths(value: Int) { _uiState.update { it.copy(experienceMonths = value) } }
-    fun setEquipmentProfile(value: EquipmentProfile) { _uiState.update { it.copy(equipmentProfile = value) } }
+    fun setEquipmentChoice(index: Int) {
+        val option = EQUIPMENT_OPTIONS.getOrNull(index) ?: return
+        _uiState.update { it.copy(equipmentIndex = index, equipmentProfile = option.profile) }
+    }
     fun setDaysPerWeek(value: Int) { _uiState.update { it.copy(daysPerWeek = value) } }
 
     // ── Setters pantalla 5 ───────────────────────────────────────────────────
@@ -182,6 +212,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             runCatching {
                 ExerciseCatalogSeeder.seedIfEmpty(catalogRepository)
+                ExerciseCatalogSeeder.enrichPrescriptionIfNeeded(catalogRepository)
                 // Roadmap §16.4 paso 3: los programas curados dependen de que el catálogo ya
                 // tenga los ejercicios que referencian por nombre — por eso corre justo después.
                 ProgramTemplateSeeder.seedIfEmpty(catalogRepository, templateRepository)
@@ -248,6 +279,18 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 prefs.putStringSet("dietary_restrictions", s.dietaryRestrictions)
                 prefs.putBoolean("safety_exclusion", s.safetyExclusion)
                 prefs.apply()
+
+                // roadmap §6/rediseno-rutinas.md §4: el motor de progresión RIR y el gating de
+                // RIR en ActiveSession leen esto desde users/{uid} (no desde prefs locales, para
+                // que sea consistente entre dispositivos). merge() porque RegisterScreen ya creó
+                // el documento antes con name/email.
+                s.experienceMonths?.let { months ->
+                    runCatching {
+                        db.collection("users").document(userId)
+                            .set(mapOf("trainingLevel" to TrainingLevel.fromExperienceMonths(months).name), SetOptions.merge())
+                            .await()
+                    }
+                }
 
                 // "Solo llevar registro" (pantalla 1) preselecciona OnboardingPlan.NONE en la
                 // pantalla 7 (ver StepPlan) — este bloque no necesita un caso especial para eso.

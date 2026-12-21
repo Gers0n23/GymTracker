@@ -7,12 +7,16 @@ import android.graphics.Bitmap
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.gcordero.gymtracker.GymTrackerApp
 import com.gcordero.gymtracker.data.remote.OpenFoodFactsApi
+import com.gcordero.gymtracker.data.repository.AiQuotaExceededException
+import com.gcordero.gymtracker.data.repository.AiUsageRepository
 import com.gcordero.gymtracker.data.repository.NutritionRepository
 import com.gcordero.gymtracker.data.repository.WorkoutRepository
 import com.gcordero.gymtracker.data.widget.NutritionWidgetSync
 import com.gcordero.gymtracker.domain.model.MealType
 import com.gcordero.gymtracker.domain.model.NutritionLog
+import com.gcordero.gymtracker.domain.util.isCurrentUserPro
 import com.gcordero.gymtracker.ui.screens.metrics.ActivityLevel
 import com.gcordero.gymtracker.ui.screens.metrics.BodyMetricsViewModel
 import com.gcordero.gymtracker.ui.screens.metrics.MacroRecommendation
@@ -29,6 +33,7 @@ import com.google.firebase.Timestamp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -40,6 +45,7 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val repo = NutritionRepository()
     private val workoutRepo = WorkoutRepository()
+    private val aiUsageRepo = AiUsageRepository()
     private val auth = FirebaseAuth.getInstance()
     private val userId get() = auth.currentUser?.uid ?: "test_user"
 
@@ -64,6 +70,11 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
     private val _scanState = MutableStateFlow<ScanState>(ScanState.Idle)
     val scanState: StateFlow<ScanState> = _scanState.asStateFlow()
 
+    // Roadmap §3: null mientras no se sabe/usuario Pro (sin límite) — la UI solo muestra el
+    // contador cuando hay un número real que mostrar.
+    private val _aiQuotaRemaining = MutableStateFlow<Int?>(null)
+    val aiQuotaRemaining: StateFlow<Int?> = _aiQuotaRemaining.asStateFlow()
+
     private val _caloriesBurnedToday = MutableStateFlow(0)
     val caloriesBurnedToday: StateFlow<Int> = _caloriesBurnedToday.asStateFlow()
 
@@ -74,6 +85,26 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
     // Índice 0 = hace 6 días … índice 6 = hoy.
     private val _weeklyCalories = MutableStateFlow(List(7) { 0 })
     val weeklyCalories: StateFlow<List<Int>> = _weeklyCalories.asStateFlow()
+
+    // Promedios de macros de los últimos 7 días. Salen de la MISMA consulta que ya
+    // alimentaba el gráfico — antes se traían todos los logs y se descartaban los
+    // macros al sumar solo calorías, así que la tendencia semanal no cuesta nada extra.
+    private val _weeklySummary = MutableStateFlow(WeeklyMacroAverages())
+    val weeklySummary: StateFlow<WeeklyMacroAverages> = _weeklySummary.asStateFlow()
+
+    // Avisos descartados hoy (ids de regla). Se persisten por fecha para que un "×" no
+    // se deshaga al cambiar de pestaña ni al reabrir la app.
+    // Constancia de registro (racha, semana) y la recompensa del último registro.
+    private val _consistency = MutableStateFlow(LoggingConsistency())
+    val consistency: StateFlow<LoggingConsistency> = _consistency.asStateFlow()
+
+    private val _reward = MutableStateFlow<NutritionReward?>(null)
+    val reward: StateFlow<NutritionReward?> = _reward.asStateFlow()
+
+    fun consumeReward() { _reward.value = null }
+
+    private val _dismissedInsights = MutableStateFlow<Set<String>>(emptySet())
+    val dismissedInsights: StateFlow<Set<String>> = _dismissedInsights.asStateFlow()
 
     companion object {
         private const val TAG = "NutritionViewModel"
@@ -142,11 +173,41 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
         loadLogs()
         recalcGoals()
+        refreshActivityLevel()
         loadCaloriesBurned()
-        loadWeeklyCalories()
+        loadWeeklySummary()
+        loadConsistency()
+        loadDismissedInsights()
+        refreshAiQuota()
         // Pre-warm both models to avoid cold start on first use
         viewModelScope.launch { runCatching { textModel } }
         viewModelScope.launch { runCatching { visionModel } }
+    }
+
+    /**
+     * El nivel de actividad entra en la meta calórica. Si cambió, escribirlo en prefs dispara
+     * `prefsListener` → `recalcGoals()`, así la meta queda bien sin tener que abrir Perfil.
+     */
+    private fun refreshActivityLevel() {
+        viewModelScope.launch {
+            runCatching { workoutRepo.getSessions(userId).first() }
+                .onSuccess { sessions ->
+                    val level = ActivityLevel.fromRecentSessions(sessions.map { it.startTime.seconds })
+                    if (prefs.getString("activity_level", null) != level.name) {
+                        prefs.edit().putString("activity_level", level.name).apply()
+                    }
+                }
+        }
+    }
+
+    /** Refresca "te quedan N análisis IA este mes" — null si es Pro (sin límite) o si falla la lectura. */
+    private fun refreshAiQuota() {
+        viewModelScope.launch {
+            runCatching {
+                val app = getApplication<GymTrackerApp>()
+                if (app.isCurrentUserPro(userId)) null else aiUsageRepo.remainingQuota(userId)
+            }.onSuccess { _aiQuotaRemaining.value = it }
+        }
     }
 
     override fun onCleared() {
@@ -160,8 +221,14 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    /** Suma las calorías registradas cada uno de los últimos 7 días (hoy incluido). */
-    private fun loadWeeklyCalories() {
+    /**
+     * Una sola consulta de 7 días alimenta el gráfico de calorías Y los promedios de macros
+     * de la tendencia semanal.
+     *
+     * Solo cuentan como "día válido" los días con ≥2 registros: un día con un único log no
+     * representa lo que la persona comió, y promediarlo ensuciaría el patrón.
+     */
+    private fun loadWeeklySummary() {
         viewModelScope.launch {
             runCatching {
                 val today = java.util.Calendar.getInstance()
@@ -170,13 +237,81 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
                     c.add(java.util.Calendar.DAY_OF_YEAR, -daysAgo)
                     dateFormatter.format(c.time)
                 }
-                val logsInRange = repo.getLogsForPeriod(userId, keys.first(), keys.last())
-                val caloriesByDate = logsInRange
+                val logsByDate = repo.getLogsForPeriod(userId, keys.first(), keys.last())
                     .groupBy { it.dateKey }
-                    .mapValues { (_, logsOfDay) -> logsOfDay.sumOf { it.calories } }
-                keys.map { caloriesByDate[it] ?: 0 }
-            }.onSuccess { _weeklyCalories.value = it }
+
+                val calories = keys.map { key -> logsByDate[key]?.sumOf { it.calories } ?: 0 }
+
+                val validDays = logsByDate.values.filter { it.size >= 2 }
+                val summary = if (validDays.isEmpty()) {
+                    WeeklyMacroAverages()
+                } else {
+                    val n = validDays.size
+                    WeeklyMacroAverages(
+                        validDays  = n,
+                        avgCalories = validDays.sumOf { day -> day.sumOf { it.calories } } / n,
+                        avgProtein  = validDays.sumOf { day -> day.sumOf { it.proteinG } } / n,
+                        avgCarbs    = validDays.sumOf { day -> day.sumOf { it.carbsG } } / n,
+                        avgFat      = validDays.sumOf { day -> day.sumOf { it.fatG } } / n,
+                        avgFiber    = validDays.sumOf { day -> day.sumOf { it.fiberG } } / n
+                    )
+                }
+                calories to summary
+            }.onSuccess { (calories, summary) ->
+                _weeklyCalories.value = calories
+                _weeklySummary.value = summary
+            }
         }
+    }
+
+    /** 400 días: alcanza para la mejor racha de un año sin otra consulta. */
+    private fun loadConsistency() {
+        viewModelScope.launch {
+            runCatching {
+                val end = java.util.Calendar.getInstance()
+                val start = (end.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_YEAR, -400) }
+                repo.getLogsForPeriod(userId, dateFormatter.format(start.time), dateFormatter.format(end.time))
+            }.onSuccess { logs ->
+                _consistency.value = NutritionConsistency.compute(logs)
+            }
+        }
+    }
+
+    // ── Descarte de avisos ─────────────────────────────────────────────────────
+
+    private val coachPrefs get() = getApplication<Application>()
+        .getSharedPreferences("nutrition_coach_$userId", Context.MODE_PRIVATE)
+
+    private fun dismissKey() = "dismissed_${_selectedDate.value}"
+
+    private fun loadDismissedInsights() {
+        // copia defensiva: getStringSet devuelve la instancia interna de SharedPreferences.
+        _dismissedInsights.value = coachPrefs.getStringSet(dismissKey(), emptySet())?.toSet() ?: emptySet()
+    }
+
+    /** "No me sirve" del usuario: esa regla no vuelve a aparecer hoy. */
+    fun dismissInsight(ruleId: String) {
+        val updated = _dismissedInsights.value + ruleId
+        coachPrefs.edit().putStringSet(dismissKey(), updated).apply()
+        _dismissedInsights.value = updated
+    }
+
+    /**
+     * true cuando advertir por "exceso" empujaría en la dirección equivocada: el objetivo
+     * tuvo que subirse al piso de seguridad calórica, o la semana viene claramente por
+     * debajo de la meta. En ese estado solo quedan los avisos de proteína y los positivos.
+     */
+    fun shouldSuppressExcessWarnings(): Boolean {
+        if (_goals.value.isSafetyFloorApplied) return true
+        val week = _weeklySummary.value
+        val target = _goals.value.calories
+        return week.validDays >= 3 && target > 0 && week.avgCalories < target * 0.85
+    }
+
+    /** Comida asumida al pulsar "Agregar" — la hora decide, el usuario puede cambiarla. */
+    fun setPendingMealTypeFromClock() {
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        _pendingMealType.value = mealTypeForHour(hour)
     }
 
     private fun loadLogs() {
@@ -218,10 +353,18 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
         _pendingMealType.value = type
     }
 
-    fun scanFood(bitmap: Bitmap) {
+    /**
+     * [chargeQuota] = false solo para la demo del onboarding (roadmap §4 pantalla 8): no debe
+     * gastar uno de los análisis gratis del mes antes de que el usuario haya empezado a usar la
+     * app de verdad.
+     */
+    fun scanFood(bitmap: Bitmap, chargeQuota: Boolean = true) {
         _scanState.value = ScanState.Loading
         viewModelScope.launch {
             runCatching {
+                if (chargeQuota && !getApplication<GymTrackerApp>().isCurrentUserPro(userId)) {
+                    aiUsageRepo.consumeQuota(userId).getOrThrow()
+                }
                 val mealCtx = _pendingMealType.value.label
                 val prompt = """
                     Eres un nutricionista experto en estimación dietética por imagen. Contexto: esta comida se
@@ -253,8 +396,12 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
             }.onSuccess { _scanState.value = ScanState.Success(it) }
              .onFailure {
                  Log.e(TAG, "scanFood failed (model=$VISION_MODEL)", it)
-                 _scanState.value = ScanState.Error(friendlyError(it))
+                 _scanState.value = ScanState.Error(
+                     message = friendlyError(it),
+                     quotaInfo = (it as? AiQuotaExceededException)?.quotaInfo
+                 )
              }
+            if (chargeQuota) refreshAiQuota()
         }
     }
 
@@ -278,6 +425,9 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
         _scanState.value = ScanState.Loading
         viewModelScope.launch {
             runCatching {
+                if (!getApplication<GymTrackerApp>().isCurrentUserPro(userId)) {
+                    aiUsageRepo.consumeQuota(userId).getOrThrow()
+                }
                 val prompt = """
                     Eres un nutricionista experto. Estima los macronutrientes de: "$description".
                     Si la persona no indica cantidad, asume una porción individual estándar.
@@ -295,8 +445,12 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
             }.onSuccess { _scanState.value = ScanState.Success(it) }
              .onFailure {
                  Log.e(TAG, "analyzeText failed (model=$TEXT_MODEL)", it)
-                 _scanState.value = ScanState.Error(friendlyError(it))
+                 _scanState.value = ScanState.Error(
+                     message = friendlyError(it),
+                     quotaInfo = (it as? AiQuotaExceededException)?.quotaInfo
+                 )
              }
+            refreshAiQuota()
         }
     }
 
@@ -343,21 +497,31 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun logNutrition(macros: ScannedMacros, mealType: MealType) {
         _scanState.value = ScanState.Idle  // cierra el diálogo inmediatamente
-        viewModelScope.launch {
-            repo.addLog(
-                NutritionLog(
-                    userId      = userId,
-                    description = macros.description,
-                    calories    = macros.calories,
-                    proteinG    = macros.proteinG,
-                    carbsG      = macros.carbsG,
-                    fatG        = macros.fatG,
-                    fiberG      = macros.fiberG,
-                    mealType    = mealType.name,
-                    timestamp   = Timestamp.now()
-                ),
-                dateKey = _selectedDate.value
+        val log = NutritionLog(
+            userId      = userId,
+            description = macros.description,
+            calories    = macros.calories,
+            proteinG    = macros.proteinG,
+            carbsG      = macros.carbsG,
+            fatG        = macros.fatG,
+            fiberG      = macros.fiberG,
+            mealType    = mealType.name,
+            dateKey     = _selectedDate.value,
+            timestamp   = Timestamp.now()
+        )
+        // Feedback inmediato: se calcula con lo que ya hay en memoria, sin esperar a Firestore.
+        // Sólo si la consistencia ya cargó; si no, una racha en 0 dispararía "Racha encendida".
+        val isToday = _selectedDate.value == dateFormatter.format(Date())
+        if (isToday && _consistency.value.loaded) {
+            _reward.value = NutritionConsistency.rewardFor(
+                before = _consistency.value,
+                todayLogsBefore = _logs.value,
+                newLog = log,
+                proteinTarget = _goals.value.proteinG
             )
+        }
+        viewModelScope.launch {
+            repo.addLog(log, dateKey = _selectedDate.value)
             refreshWidget()
         }
     }
@@ -390,9 +554,15 @@ class NutritionViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    /** Refresca el widget de pantalla principal justo después de un cambio en el día. */
+    /**
+     * Todo lo que hay que rehacer cuando cambia un registro: el widget de la pantalla
+     * principal y los promedios de 7 días (los logs del día viven en un snapshot listener,
+     * pero la ventana semanal es una consulta puntual y no se entera sola).
+     */
     private fun refreshWidget() {
         NutritionWidgetSync.requestImmediate(getApplication())
+        loadWeeklySummary()
+        loadConsistency()
     }
 
     fun dismissScan() { _scanState.value = ScanState.Idle }

@@ -178,7 +178,7 @@ fun RegisterScreen(
                 shape    = RoundedCornerShape(12.dp),
                 colors   = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFF0F0F0))
             ) {
-                Text("G", color = Color(0xFF4285F4), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                Text("G", color = Color(0xFF4285F4), fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
                 Spacer(Modifier.width(10.dp))
                 Text("Continuar con Google", fontWeight = FontWeight.Medium, fontSize = 15.sp)
             }

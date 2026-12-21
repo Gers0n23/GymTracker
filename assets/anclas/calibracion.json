@@ -1,0 +1,70 @@
+{
+  "_comment": "Referencias en pixeles de cada cuerpo base, medidas a ojo una sola vez. El cuerpo es casi negro sobre fondo degradado y no se puede segmentar por umbral (el fondo llega a ser mas claro que el interior del cuerpo), asi que se anotan aqui. Para calibrar uno nuevo: correr mascara_inpaint.py con --overlay, mirar el PNG y ajustar. No gasta API.",
+
+  "_parametros": {
+    "eje": "x del eje central del cuerpo, en px",
+    "cabeza / entrepierna / rodilla / pies": "y de cada referencia. El mapeo vertical es lineal por tramos entre las cuatro, porque el torso, el muslo y la pierna baja tienen proporciones distintas a las del mapa",
+    "escala_x": "ANCHO de cada region",
+    "separacion": "cuanto se aparta cada region del eje. Es independiente del ancho: con un solo parametro, ensanchar tambien aleja, y en un cuerpo con las piernas mas juntas que el mapa la mascara se sale por fuera del muslo antes de cubrirlo por dentro",
+    "por_musculo": "overrides sobre lo de arriba. Un solo escala_x no sirve para todo el cuerpo: lo que calza en el muslo desborda la espalda hacia el fondo, sobre todo en el cuerpo femenino (cintura estrecha, muslo ancho)"
+  },
+
+  "cuerpo_masculino_frontal.png": {
+    "_nota": "ANCLA OFICIAL. Apagado, 0,000% de pixeles calidos. Validado encendiendo quads.",
+    "eje": 432,
+    "cabeza": 32,
+    "entrepierna": 595,
+    "rodilla": 810,
+    "pies": 1130,
+    "escala_x": 1.20,
+    "separacion": 1.0
+  },
+  "cuerpo_masculino_dorsal.png": {
+    "_nota": "ANCLA OFICIAL. Apagado, 0,000% de pixeles calidos.",
+    "eje": 432,
+    "cabeza": 25,
+    "entrepierna": 610,
+    "rodilla": 810,
+    "pies": 1120,
+    "escala_x": 1.20,
+    "separacion": 1.0,
+    "por_musculo": {
+      "abductors": {
+        "_nota": "La cadera lateral es el borde del cuerpo: con la separacion base la cuna se sale al fondo por los dos lados y el bloom termina brillando sobre el fondo en vez de sobre el musculo. Se acerca al eje y se ensancha hacia dentro.",
+        "escala_x": 1.30,
+        "separacion": 0.80
+      }
+    }
+  },
+  "cuerpo_femenino_frontal.png": {
+    "_nota": "ANCLA OFICIAL. Apagado, 0,000% de pixeles calidos. Validado encendiendo quads.",
+    "eje": 432,
+    "cabeza": 42,
+    "entrepierna": 578,
+    "rodilla": 775,
+    "pies": 1085,
+    "escala_x": 1.05,
+    "separacion": 1.0
+  },
+  "cuerpo_femenino_dorsal.png": {
+    "_nota": "ANCLA OFICIAL. Apagado, 0,000% de pixeles calidos. Es el cuerpo que mas necesita overrides: la cintura es estrecha y el muslo ancho, asi que torso y piernas no comparten escala.",
+    "eje": 432,
+    "cabeza": 35,
+    "entrepierna": 585,
+    "rodilla": 790,
+    "pies": 1075,
+    "escala_x": 1.35,
+    "separacion": 0.72,
+    "por_musculo": {
+      "back": { "escala_x": 1.00, "separacion": 1.0 },
+      "shoulders": { "escala_x": 1.00, "separacion": 1.0 },
+      "triceps": { "escala_x": 1.00, "separacion": 1.0 }
+    }
+  },
+
+  "_historico": "Intermedios de staging, se conservan solo para reproducir comparaciones. No usar como base.",
+  "cuerpo_femenino_v4.png": { "eje": 432, "cabeza": 42, "entrepierna": 578, "rodilla": 775, "pies": 1085, "escala_x": 1.05 },
+  "cuerpo_masculino_v1.png": { "eje": 432, "cabeza": 32, "entrepierna": 595, "rodilla": 810, "pies": 1130, "escala_x": 1.20 },
+  "ancla_maestra_estilo_fal_v8.png": { "eje": 432, "cabeza": 30, "entrepierna": 610, "rodilla": 790, "pies": 1125, "escala_x": 1.45 },
+  "ancla_maestra_estilo_fal_v6.png": { "eje": 432, "cabeza": 30, "entrepierna": 610, "rodilla": 790, "pies": 1125, "escala_x": 1.45 }
+}

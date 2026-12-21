@@ -7,14 +7,19 @@ import java.text.Normalizer
  *
  * [label] es el valor canónico que se persiste en Firestore (campos
  * `Exercise.muscleGroup`, `SetRecord.muscleGroup`, `CatalogExercise.muscleGroup`).
- * [bodyMapId] es el identificador que usa el mapa corporal de recuperación en el
- * Dashboard; varios grupos comparten región (Lumbar se dibuja sobre la espalda,
- * Abductores sobre los glúteos) y Cardio no tiene región asociada.
+ * [bodyMapId] es el identificador que usa el mapa corporal, tanto el de recuperación
+ * del Dashboard como el selector de ejercicios de Explorar. Cardio no tiene región
+ * dibujable: se alcanza por el corazón del pecho, que es un acceso aparte.
+ *
+ * Lumbar y Abductores tuvieron región propia desde que el mapa dejó de mezclarlos con
+ * Espalda y Glúteos. Compartir región hacía que entrenar erectores encendiera el dorsal
+ * y que un día de abductores se leyera como día de glúteo, que es justo lo contrario de
+ * lo que el mapa debería enseñar.
  */
 enum class Muscle(val label: String, val bodyMapId: String?) {
     CHEST("Pecho", "chest"),
     BACK("Espalda", "back"),
-    LUMBAR("Lumbar", "back"),
+    LUMBAR("Lumbar", "lumbar"),
     SHOULDERS("Hombros", "shoulders"),
     BICEPS("Bíceps", "biceps"),
     TRICEPS("Tríceps", "triceps"),
@@ -22,7 +27,7 @@ enum class Muscle(val label: String, val bodyMapId: String?) {
     QUADS("Cuádriceps", "quads"),
     HAMSTRINGS("Isquiotibiales", "hamstrings"),
     GLUTES("Glúteos", "glutes"),
-    ABDUCTORS("Abductores", "glutes"),
+    ABDUCTORS("Abductores", "abductors"),
     CALVES("Gemelos", "calves"),
     CARDIO("Cardio", null)
 }
@@ -73,9 +78,13 @@ object MuscleGroups {
         // Glúteos
         "gluteo" to Muscle.GLUTES, "gluteos" to Muscle.GLUTES, "glute" to Muscle.GLUTES,
         "glutes" to Muscle.GLUTES,
-        // Abductores
-        "abductor" to Muscle.ABDUCTORS, "aductores" to Muscle.ABDUCTORS,
-        "aductor" to Muscle.ABDUCTORS,
+        // Abductores.
+        // "aductores" / "aductor" NO van aquí: son la cara interna del muslo, el
+        // antagonista de los abductores. Mapearlos aquí encendía la cadera lateral y los
+        // glúteos cuando el usuario había trabajado el aductor. No hay grupo propio para
+        // ellos todavía, y por la misma razón que "piernas" o "tren inferior", es mejor
+        // que resuelvan a null que a su opuesto.
+        "abductor" to Muscle.ABDUCTORS,
         // Gemelos
         "pantorrilla" to Muscle.CALVES, "pantorrillas" to Muscle.CALVES,
         "gemelo" to Muscle.CALVES, "soleo" to Muscle.CALVES, "calves" to Muscle.CALVES,
@@ -106,6 +115,19 @@ object MuscleGroups {
 
     /** ID de región del mapa corporal, o `null` si no se dibuja (Cardio o desconocido). */
     fun bodyMapId(raw: String?): String? = normalize(raw)?.bodyMapId
+
+    /**
+     * ¿Dos textos apuntan al mismo grupo muscular? Comparar como texto crudo deja fuera
+     * todo lo que se guardó con un sinónimo: un ejercicio con `muscleGroup = "Pantorrillas"`
+     * no aparecía al filtrar por "Gemelos" aunque el mapa de recuperación sí lo contara.
+     * Si alguno de los dos no es reconocible se cae a la comparación literal, que es lo
+     * mejor que se puede hacer con un valor libre.
+     */
+    fun sameGroup(a: String?, b: String?): Boolean {
+        val ma = normalize(a)
+        val mb = normalize(b)
+        return if (ma != null && mb != null) ma == mb else a.equals(b, ignoreCase = true)
+    }
 
     fun isValid(raw: String?): Boolean = normalize(raw) != null
 }

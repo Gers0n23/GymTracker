@@ -1,11 +1,17 @@
 package com.gcordero.gymtracker.ui.screens.routines
 
+import com.gcordero.gymtracker.domain.model.WorkoutEstimate
+import android.app.Application
 import android.util.Log
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.gcordero.gymtracker.GymTrackerApp
+import com.gcordero.gymtracker.data.repository.AiQuotaExceededException
+import com.gcordero.gymtracker.data.repository.AiUsageRepository
 import com.gcordero.gymtracker.data.repository.ExerciseCatalogRepository
 import com.gcordero.gymtracker.data.repository.ExerciseRepository
 import com.gcordero.gymtracker.data.repository.RoutineRepository
+import com.gcordero.gymtracker.data.repository.SessionTimeRepository
 import com.gcordero.gymtracker.data.util.RoutineChangeProposal
 import com.gcordero.gymtracker.data.util.RoutineDiffUtil
 import com.gcordero.gymtracker.data.util.RoutineExportUtil
@@ -13,6 +19,8 @@ import com.gcordero.gymtracker.domain.model.CatalogExercise
 import com.gcordero.gymtracker.domain.model.Exercise
 import com.gcordero.gymtracker.domain.model.MuscleGroups
 import com.gcordero.gymtracker.domain.model.Routine
+import com.gcordero.gymtracker.domain.util.DurationCalibration
+import com.gcordero.gymtracker.domain.util.isCurrentUserPro
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
@@ -36,21 +44,44 @@ sealed class ProgramAnalysisState {
     data class Result(val text: String, val proposals: List<RoutineChangeProposal>) : ProgramAnalysisState() {
         val hasChanges: Boolean get() = proposals.any { it.hasChanges }
     }
-    data class Error(val message: String) : ProgramAnalysisState()
+    /** [quotaInfo] no nulo: se agotó la cuota mensual de IA (roadmap §3) — la UI muestra el medidor lleno, no el mensaje en rojo. */
+    data class Error(val message: String, val quotaInfo: com.gcordero.gymtracker.data.repository.AiQuotaInfo? = null) : ProgramAnalysisState()
 }
 
-class RoutinesViewModel(
-    private val repository: RoutineRepository = RoutineRepository(),
-    private val exerciseRepository: ExerciseRepository = ExerciseRepository(),
-    private val catalogRepository: ExerciseCatalogRepository = ExerciseCatalogRepository(),
+/** Estado del flujo "Eliminar programa": borrado en cascada de varias rutinas + sus ejercicios. */
+sealed class DeleteProgramState {
+    object Idle : DeleteProgramState()
+    object Loading : DeleteProgramState()
+    object Success : DeleteProgramState()
+    data class Error(val message: String) : DeleteProgramState()
+}
+
+// AndroidViewModel con un único parámetro de constructor (Application) a propósito: la
+// factory por defecto de `viewModel()` en Compose (AndroidViewModelFactory) solo sabe resolver
+// por reflexión un constructor que tome exactamente Application — con más parámetros (aunque
+// tengan default) deja de encontrarlo y la pantalla crashea al crear el ViewModel. Por eso los
+// repos van como propiedades del cuerpo, igual que en BodyMetricsViewModel/NutritionViewModel.
+class RoutinesViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repository = RoutineRepository()
+    private val exerciseRepository = ExerciseRepository()
+    private val catalogRepository = ExerciseCatalogRepository()
+    private val sessionTimeRepository = SessionTimeRepository()
+    private val aiUsageRepository = AiUsageRepository()
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
-) : ViewModel() {
 
     private val _routines = MutableStateFlow<List<Routine>>(emptyList())
     val routines: StateFlow<List<Routine>> = _routines.asStateFlow()
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    // Plan que el usuario marcó como el que está ejecutando actualmente (null = ninguno marcado).
+    private val _activePlan = MutableStateFlow<String?>(null)
+    val activePlan: StateFlow<String?> = _activePlan.asStateFlow()
+
+    private val _deleteProgramState = MutableStateFlow<DeleteProgramState>(DeleteProgramState.Idle)
+    val deleteProgramState: StateFlow<DeleteProgramState> = _deleteProgramState.asStateFlow()
 
     private val _importState = MutableStateFlow<ImportState>(ImportState.Idle)
     val importState: StateFlow<ImportState> = _importState.asStateFlow()
@@ -87,10 +118,53 @@ class RoutinesViewModel(
     private val _exerciseCounts = MutableStateFlow<Map<String, Int>>(emptyMap())
     val exerciseCounts: StateFlow<Map<String, Int>> = _exerciseCounts.asStateFlow()
 
+    // Duración estimada por rutina, calibrada con tu historial (misma lógica que el hero del Dashboard).
+    private val _estimates = MutableStateFlow<Map<String, WorkoutEstimate>>(emptyMap())
+    val estimates: StateFlow<Map<String, WorkoutEstimate>> = _estimates.asStateFlow()
+
+    // Minutos disponibles por sesión; null = sin límite.
+    private val _sessionBudget = MutableStateFlow<Int?>(null)
+    val sessionBudget: StateFlow<Int?> = _sessionBudget.asStateFlow()
+
+    private var calibration: DurationCalibration = DurationCalibration.NONE
+    private var lastExercisesByRoutine: Map<String, List<Exercise>> = emptyMap()
+
     init {
         loadRoutines()
         viewModelScope.launch {
             _catalogExercises.value = catalogRepository.getAllExercises()
+        }
+        viewModelScope.launch {
+            runCatching { repository.getActivePlan(auth.currentUser?.uid ?: "test_user") }
+                .onSuccess { _activePlan.value = it }
+        }
+        viewModelScope.launch {
+            val userId = auth.currentUser?.uid ?: "test_user"
+            _sessionBudget.value = sessionTimeRepository.getBudgetMinutes(userId)
+            calibration = sessionTimeRepository.loadCalibration(userId)
+            recomputeEstimates()
+        }
+    }
+
+    fun setSessionBudget(minutes: Int?) {
+        val userId = auth.currentUser?.uid ?: "test_user"
+        _sessionBudget.value = minutes
+        viewModelScope.launch {
+            runCatching { sessionTimeRepository.setBudgetMinutes(userId, minutes) }
+        }
+    }
+
+    private fun recomputeEstimates() {
+        _estimates.value = lastExercisesByRoutine.mapValues { (routineId, exercises) ->
+            calibration.estimate(routineId, exercises.sortedBy { it.order })
+        }
+    }
+
+    fun setActivePlan(plan: String) {
+        val userId = auth.currentUser?.uid ?: "test_user"
+        _activePlan.value = plan
+        viewModelScope.launch {
+            runCatching { repository.setActivePlan(userId, plan) }
         }
     }
 
@@ -110,9 +184,13 @@ class RoutinesViewModel(
         viewModelScope.launch {
             runCatching {
                 routines.associate { routine ->
-                    routine.id to exerciseRepository.getExercisesByRoutineOnce(routine.id).size
+                    routine.id to exerciseRepository.getExercisesByRoutineOnce(routine.id)
                 }
-            }.onSuccess { _exerciseCounts.value = it }
+            }.onSuccess { byRoutine ->
+                _exerciseCounts.value = byRoutine.mapValues { it.value.size }
+                lastExercisesByRoutine = byRoutine
+                recomputeEstimates()
+            }
         }
     }
 
@@ -147,6 +225,31 @@ class RoutinesViewModel(
         viewModelScope.launch {
             runCatching { repository.deleteRoutine(routineId) }
         }
+    }
+
+    /** Elimina todas las rutinas de un programa (plan) junto con sus ejercicios. */
+    fun deleteProgram(plan: String) {
+        val routineIds = _routines.value.filter { it.plan == plan }.map { it.id }
+        if (routineIds.isEmpty()) return
+        _deleteProgramState.value = DeleteProgramState.Loading
+        viewModelScope.launch {
+            runCatching {
+                routineIds.forEach { routineId ->
+                    val exercises = exerciseRepository.getExercisesByRoutineOnce(routineId)
+                    exercises.forEach { exerciseRepository.deleteExercise(it.id) }
+                    repository.deleteRoutine(routineId)
+                }
+            }.onSuccess {
+                _deleteProgramState.value = DeleteProgramState.Success
+            }.onFailure {
+                Log.e("RoutinesViewModel", "deleteProgram failed", it)
+                _deleteProgramState.value = DeleteProgramState.Error("No se pudo eliminar el programa por completo. Intenta de nuevo.")
+            }
+        }
+    }
+
+    fun dismissDeleteProgramState() {
+        _deleteProgramState.value = DeleteProgramState.Idle
     }
 
     fun importRoutine(text: String) {
@@ -193,12 +296,17 @@ class RoutinesViewModel(
             return
         }
         _programAnalysisState.value = ProgramAnalysisState.Loading
+        val userId = auth.currentUser?.uid ?: "test_user"
         viewModelScope.launch {
             runCatching {
                 val context = routines.map { routine ->
                     routine to exerciseRepository.getExercisesByRoutineOnce(routine.id)
                 }
                 programContext = context
+
+                if (!getApplication<GymTrackerApp>().isCurrentUserPro(userId)) {
+                    aiUsageRepository.consumeQuota(userId).getOrThrow()
+                }
 
                 val json = RoutineExportUtil.toWeeklyPlanAnalysisJson(context)
                 val noteSection = if (note.isNotBlank()) {
@@ -254,7 +362,10 @@ class RoutinesViewModel(
              // y no le dice nada accionable al usuario. Sí se loguea para poder diagnosticar.
              .onFailure {
                  Log.e("RoutinesViewModel", "improveProgram failed", it)
-                 _programAnalysisState.value = ProgramAnalysisState.Error("No pudimos mejorar tu programa ahora. Intenta de nuevo en un momento.")
+                 _programAnalysisState.value = ProgramAnalysisState.Error(
+                     message = "No pudimos mejorar tu programa ahora. Intenta de nuevo en un momento.",
+                     quotaInfo = (it as? AiQuotaExceededException)?.quotaInfo
+                 )
              }
         }
     }

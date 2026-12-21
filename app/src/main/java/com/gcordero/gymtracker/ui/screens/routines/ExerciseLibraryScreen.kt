@@ -3,14 +3,14 @@ package com.gcordero.gymtracker.ui.screens.routines
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.*
@@ -18,13 +18,18 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gcordero.gymtracker.domain.model.CatalogExercise
 import com.gcordero.gymtracker.domain.model.MuscleGroups
+import com.gcordero.gymtracker.ui.components.MuscleGroupBanner
 import com.gcordero.gymtracker.ui.theme.Background
 import com.gcordero.gymtracker.ui.theme.Glass
 import com.gcordero.gymtracker.ui.theme.GlassBorder
@@ -39,6 +44,11 @@ import com.gcordero.gymtracker.ui.theme.TextSecondary
  * desde el sub-tab "Explorar" de Rutinas. Antes de esto los 106 ejercicios del catálogo
  * (rediseno-rutinas.md §8) solo eran visibles como ModalBottomSheet dentro de una rutina
  * ya creada — aquí se puede "ver qué hay" sin contexto de rutina.
+ *
+ * El encabezado se quedó en lo mínimo a propósito: la búsqueda vive detrás de una lupa y el
+ * carrusel de grupos musculares desapareció. El selector de grupo es el cuerpo de Explorar,
+ * así que repetirlo aquí era ofrecer dos veces la misma decisión y empujar la lista —lo que
+ * el usuario vino a ver— por debajo del pliegue.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,17 +62,15 @@ fun ExerciseLibraryScreen(
     val isLoading by viewModel.isLoading.collectAsState()
 
     var searchQuery by remember { mutableStateOf("") }
-    var selectedMuscle by remember { mutableStateOf(initialMuscleGroup?.takeIf { it.isNotBlank() }) }
-
-    val muscleGroups = remember(allExercises) {
-        val present = allExercises.map { it.muscleGroup }.toSet()
-        MuscleGroups.LABELS.filter { it in present }
+    var isSearchOpen by remember { mutableStateOf(false) }
+    val selectedMuscle = remember(initialMuscleGroup) {
+        initialMuscleGroup?.takeIf { it.isNotBlank() }
     }
 
     val filteredExercises = remember(allExercises, searchQuery, selectedMuscle) {
         val q = searchQuery.trim().lowercase()
         allExercises.filter { ex ->
-            val matchesMuscle = selectedMuscle == null || ex.muscleGroup.equals(selectedMuscle, ignoreCase = true)
+            val matchesMuscle = selectedMuscle == null || MuscleGroups.sameGroup(ex.muscleGroup, selectedMuscle)
             val matchesQuery = q.isEmpty()
                 || ex.name.lowercase().contains(q)
                 || ex.aliases.any { it.lowercase().contains(q) }
@@ -89,12 +97,24 @@ fun ExerciseLibraryScreen(
                         fontFamily = SpaceGrotesk,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary,
-                        fontSize = 18.sp
+                        fontSize = 17.sp
                     )
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = TextSecondary)
+                    }
+                },
+                actions = {
+                    IconButton(onClick = {
+                        isSearchOpen = !isSearchOpen
+                        if (!isSearchOpen) searchQuery = ""
+                    }) {
+                        Icon(
+                            if (isSearchOpen) Icons.Default.Close else Icons.Default.Search,
+                            contentDescription = if (isSearchOpen) "Cerrar búsqueda" else "Buscar",
+                            tint = if (isSearchOpen) Primary else TextSecondary
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
@@ -103,48 +123,24 @@ fun ExerciseLibraryScreen(
         containerColor = Background
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("Buscar por nombre, músculo o máquina…", color = TextMuted, fontSize = 14.sp) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = TextSecondary) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 8.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Primary,
-                    unfocusedBorderColor = GlassBorder,
-                    focusedContainerColor = Glass,
-                    unfocusedContainerColor = Glass,
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary
-                ),
-                singleLine = true
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                MuscleChip(
-                    label = "Todos",
-                    isSelected = selectedMuscle == null,
-                    onClick = { selectedMuscle = null }
+            if (isSearchOpen) {
+                SlimSearchField(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 4.dp)
                 )
-                muscleGroups.forEach { muscle ->
-                    MuscleChip(
-                        label = muscle,
-                        isSelected = selectedMuscle == muscle,
-                        onClick = { selectedMuscle = if (selectedMuscle == muscle) null else muscle }
-                    )
-                }
             }
+
+            // "Anatomía Luminosa": una sola ilustración del grupo abierto, arriba del listado.
+            // Repetirla en cada fila no aportaba nada — todas serían la misma.
+            MuscleGroupBanner(
+                muscleGroupLabel = selectedMuscle,
+                fadeColor = Background,
+                height = 160.dp
+            )
 
             Spacer(Modifier.height(12.dp))
 
@@ -190,21 +186,60 @@ fun ExerciseLibraryScreen(
     }
 }
 
+/**
+ * Campo de búsqueda de una sola línea, de la altura de una fila del listado. El
+ * `OutlinedTextField` de Material impone 56 dp de alto y su propio marco, que era justamente
+ * lo que hacía que la búsqueda pesara más que los ejercicios.
+ */
 @Composable
-private fun MuscleChip(label: String, isSelected: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
+private fun SlimSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+
+    Row(
+        modifier = modifier
+            .height(40.dp)
             .clip(RoundedCornerShape(20.dp))
-            .background(if (isSelected) Primary else Glass)
-            .border(1.dp, if (isSelected) Primary else GlassBorder, RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp)
+            .background(Glass)
+            .border(1.dp, GlassBorder, RoundedCornerShape(20.dp))
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(
-            label,
-            color = if (isSelected) Color.White else TextSecondary,
-            fontSize = 13.sp,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+        Icon(
+            Icons.Default.Search,
+            contentDescription = null,
+            tint = TextSecondary,
+            modifier = Modifier.size(16.dp)
         )
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (query.isEmpty()) {
+                Text("Buscar ejercicio o máquina…", color = TextMuted, fontSize = 13.sp)
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = TextStyle(color = TextPrimary, fontSize = 13.sp),
+                cursorBrush = SolidColor(Primary),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester)
+            )
+        }
+        if (query.isNotEmpty()) {
+            Icon(
+                Icons.Default.Close,
+                contentDescription = "Limpiar",
+                tint = TextSecondary,
+                modifier = Modifier
+                    .size(16.dp)
+                    .clickable { onQueryChange("") }
+            )
+        }
     }
 }

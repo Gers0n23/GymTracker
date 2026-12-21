@@ -1,0 +1,43 @@
+A high-end 3D anatomical render of a human figure in a dark void, with the quadriceps glowing hot orange from within.
+
+THE FIGURE
+A full-body human figure, front view, standing upright and symmetrical: feet shoulder-width apart, arms relaxed and held slightly away from the torso, palms facing forward. An athletic, well-defined adult build with clear anatomical structure.
+
+CRITICAL — THE BODY IS VERY DARK. It is rendered as a near-black anatomical model in deep charcoal with cool blue-grey tones, between #1C2028 and #2A2F3A: only a little lighter than the black background, so the figure reads as a dark silhouette with sculpted relief. It must NOT be mid-grey, NOT light grey, NOT a pale stone or marble statue. If the body reads as grey rather than near-black, it is wrong. The musculature is clearly sculpted and readable — pectorals, abdominals, deltoids, forearms, calves all defined by form and shading — but rendered in this dark, desaturated, almost silhouetted material with a semi-glossy finish. A cool blue-white rim light (#8FA3B8) traces the silhouette edges and the top surfaces of the shoulders, arms and legs, separating the body from the darkness.
+
+The head is smooth and neutral: bald, with soft, minimal, generic facial planes and no hair, no facial hair, no expression — an anonymous anatomical mannequin, never a specific recognisable person. No nipples on the chest.
+
+THE GLOWING MUSCLES — the focal point
+The QUADRICEPS of both thighs glow with intense internal heat, as if lit from inside the muscle:
+
+- The muscle structure of the quadriceps is clearly visible within the glow: the long fibre direction, the distinct heads of the muscle, the sweep of the vastus lateralis outward and the teardrop of the vastus medialis just above the knee. The anatomy reads clearly inside the lit region.
+- The hottest zones are near-white (#FFF3DE), falling off through bright amber (#FDBA4A) into saturated orange (#F97316) and deep ember orange (#C2410C) at the outer boundary.
+- The lit region fills the broad mass of the front of each thigh, from just below the hip down toward the knee.
+- CRITICAL — WHERE IT IS BRIGHTEST: the glow is most intense high up, across the UPPER and MIDDLE thigh, roughly one third to one half of the way down from the hip. From there it fades progressively as it descends, and it has already faded out before reaching the knee. The bottom of the thigh, just above the knee, is dim, not bright.
+- The KNEE ITSELF IS COMPLETELY DARK AND UNLIT. The kneecap and the joint are cold dark material with no glow whatsoever. There must be no bright white hot spot at or around the knee — a knee is a joint, not a muscle. If the brightest part of the image is at the knee, it is wrong; the brightest part must be high on the thigh.
+- The boundary between the glowing muscle and the surrounding dark body is a soft gradient, never a hard cut.
+- A warm orange bloom spills into the air immediately around each thigh and casts a subtle warm bounce onto the inner knees and lower thighs.
+
+CRITICAL — ONLY THE QUADRICEPS ARE LIT
+The glow is strictly confined to the front of the thigh, between the hip and the knee. Nothing else on the body is lit. Specifically, all of the following are completely dark, cold and unlit, exactly like the torso:
+
+- The lower legs BELOW THE KNEE: calves, shins, ankles and feet are entirely dark. The glow stops at the knee and never continues down the leg.
+- The knees themselves are dark.
+- The groin, the crotch, the pelvis and the whole area between the two legs are completely dark, with no light source and no bright spot at the centre of the body. Nothing bright ever appears between the legs. The two thigh glows are clearly separate from each other, one per leg, with dark body between them.
+- The hips, waist, abdomen, chest, shoulders, arms, hands and head are all dark.
+
+If any light appears below the knees or at the centre of the pelvis, it is wrong.
+
+THE BACKGROUND — important
+A very dark void that fades smoothly to pure black. Directly behind the figure the background is a very dark, heavily desaturated charcoal with only the faintest hint of cool blue — at its very brightest it is no lighter than #262B31 — a very dark charcoal, clearly much closer to black than to mid-grey. It must NOT be a saturated blue, NOT a navy blue, NOT a bright blue glow. Almost neutral, almost black.
+
+From that faint centre it darkens gradually and evenly outward in a smooth radial gradient, reaching pure black (#0D0D0D) well before the edges. All four edges and all four corners are pure, solid, uniform black — the gradient must be fully resolved to black by then, so the image blends seamlessly into a black screen with no visible rectangular border.
+
+No floor, no ground plane, no reflection under the feet, no cast shadow, no horizon line, no studio backdrop, no props, no environment.
+
+RULES
+- No text, no numbers, no labels, no arrows, no logos, no watermarks anywhere.
+- Only two colour families: the cold dark blue-grey of the body, and the warm amber-orange of the glowing muscle. No greens, no purples, no cyan, no skin tones, no pure red.
+- Premium, clean, editorial. Sharp focus, high detail, professional 3D render quality.
+- The full figure fits within the frame with comfortable margin above the head and below the feet — nothing cropped.
+- The image must stay readable when shrunk to the size of a phone card: it should instantly read as "the front thighs are lit up".

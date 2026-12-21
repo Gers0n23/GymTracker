@@ -1,0 +1,31 @@
+Using the attached reference image as the absolute authority on style, material, lighting and colour, create a new illustration in the SAME "LUMINOUS ANATOMY" style. Inherit the exact body material, the exact glow treatment and the exact background from the reference. Only the pose and which muscles glow are different.
+
+EXERCISE DEPICTED: Bulgarian split squat (single-leg squat with the rear foot elevated).
+
+POSE
+Side three-quarter view of the same androgynous, featureless anatomical figure from the reference. The figure is in the bottom position of a Bulgarian split squat:
+- The FRONT leg is planted on the ground, knee bent to roughly 90 degrees, shin close to vertical, thigh near parallel to the floor. This is the working leg.
+- The REAR leg is behind the body with the top of that foot resting on a low bench, that knee bent and hanging below the bench height.
+- Torso upright with a slight natural forward lean, chest open, spine neutral.
+- Both arms hang straight down at the sides, each hand holding a dumbbell.
+- Same rules as the reference: NO face, NO facial features, NO hair, NO clothing, NO skin texture, NO genitals. A smooth sculpted mannequin.
+
+WHICH MUSCLES GLOW — be precise, this is the point of the image
+- PRIMARY, glowing at FULL intensity: the QUADRICEPS of the FRONT (working) leg only. Near-white warm core (#FFF3DE) at the belly of the muscle, falling off through amber (#FDBA4A) to orange (#F97316) to deep ember (#C2410C) dissolving into the dark graphite. Real bloom spilling onto the surrounding body and air. The glow follows the anatomical shape and fibre direction, so the heads of the quadriceps are distinguishable.
+- SECONDARY, glowing at roughly 35% intensity: the GLUTE of the SAME front/working side. Same amber-to-orange gradient but clearly dimmer, with NO near-white core and NO bloom. It must be obvious at a glance that this is the assisting muscle, not the primary one.
+- The REAR leg does NOT glow at all. This is a unilateral exercise: the resting leg stays cold, inert graphite. This contrast is important and must be unmistakable.
+- Nothing else in the body glows: torso, arms, shoulders, calves and the rear leg all stay cold graphite.
+
+EQUIPMENT — minimal and never competing with the muscle
+The bench and the two dumbbells are rendered in the same cold graphite material as the body but ONE SHADE DARKER (#15181E). Flat, generic, no brand, no logo, no decorative detail, no texture. They NEVER glow and never catch warm light. Draw only what is needed to read the exercise: a simple low bench platform for the rear foot, and two plain dumbbells. No gym, no rack, no floor line, no other equipment.
+
+BACKGROUND
+Identical to the reference: a nearly black #0D0D0D void, flat and clean, with a very soft warm radial halo only behind the glowing front thigh. No floor, no cast shadow, no horizon, no grid, no particles, no environment.
+
+HARD RULES
+- NO text, NO numbers, NO labels, NO arrows, NO logos, NO watermarks.
+- NO flayed muscle, NO exposed red muscle fibre, NO medical-textbook dissection look. The body stays a smooth sculpted surface; anatomy is expressed through form and light only.
+- NOT photorealistic skin, NOT cartoon, NOT comic book.
+- Only two colour families: the cold blue-grey of the inert body and equipment, and the warm amber-orange of the lit muscle. No greens, no purples, no cyan, no pure red.
+- The whole figure plus the bench fit inside the frame with comfortable margin, nothing cropped.
+- Composition must stay readable when shrunk to the size of a phone card: the viewer should instantly see "front thigh is burning".

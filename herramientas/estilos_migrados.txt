@@ -1,0 +1,5 @@
+# Archivos y carpetas que ya usan el sistema Brasa + Instrumento.
+# `herramientas/revisar_estilos.py` falla si en ellos aparece un tamaño de letra, un color,
+# un radio escrito a mano o un color del tema antiguo. Agrega aquí cada pantalla que migres.
+# Una ruta por línea, relativa a la raíz del repositorio. Una carpeta incluye todo lo de adentro.
+app/src/main/java/com/gcordero/gymtracker/ui/design/components/

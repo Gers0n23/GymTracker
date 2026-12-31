@@ -1,0 +1,48 @@
+name: Compilar
+
+# Compila la app y corre los tests unitarios en cada push y pull request.
+# Los servidores de GitHub ya traen el SDK de Android.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compilar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Revisar estilos de pantallas migradas
+        run: python3 herramientas/revisar_estilos.py
+
+      - name: Compilar (debug)
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Tests unitarios
+        run: ./gradlew testDebugUnitTest
+
+      - name: Guardar reportes si algo falla
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reportes
+          path: |
+            app/build/reports/
+            app/build/test-results/
+          if-no-files-found: ignore

@@ -28,6 +28,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Permiso de ejecución para gradlew
+        run: chmod +x gradlew
+
       - name: Revisar estilos de pantallas migradas
         run: python3 herramientas/revisar_estilos.py
 

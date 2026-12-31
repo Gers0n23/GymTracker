@@ -102,6 +102,8 @@ import com.gcordero.gymtracker.ui.components.ProgressRing
 import com.gcordero.gymtracker.ui.design.BarlowCondensed
 import com.gcordero.gymtracker.ui.design.BrasaColors
 import com.gcordero.gymtracker.ui.design.BrasaTheme
+import com.gcordero.gymtracker.ui.design.BrasaShapes
+import com.gcordero.gymtracker.ui.design.BrasaType
 import com.gcordero.gymtracker.ui.design.JetBrainsMono
 import com.gcordero.gymtracker.ui.theme.diagonalTexture
 import kotlinx.coroutines.launch
@@ -591,9 +593,11 @@ private fun ActiveSessionContent(
                                     disabledContainerColor = SessionTokens.Done.copy(alpha = 0.08f)
                                 ),
                                 enabled = !isSessionSaved,
-                                modifier = Modifier.padding(end = 16.dp).height(32.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                                shape = RoundedCornerShape(12.dp)
+                                // 44 dp de alto: con 32 dp era el único botón de la pantalla bajo
+                                // el mínimo táctil, y es el que cierra el entrenamiento.
+                                modifier = Modifier.padding(end = 12.dp).height(44.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                shape = BrasaShapes.small
                             ) {
                                 if (isSessionSaved) {
                                     CircularProgressIndicator(
@@ -602,7 +606,7 @@ private fun ActiveSessionContent(
                                         strokeWidth = 2.dp
                                     )
                                 } else {
-                                    Text("Finalizar", style = MaterialTheme.typography.labelMedium, color = SessionTokens.Done, fontWeight = FontWeight.Bold)
+                                    Text("Finalizar", style = BrasaType.button, color = SessionTokens.Done)
                                 }
                             }
                         }

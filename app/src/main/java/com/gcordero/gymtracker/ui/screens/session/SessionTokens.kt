@@ -13,6 +13,7 @@ import com.gcordero.gymtracker.ui.theme.Primary
 import com.gcordero.gymtracker.ui.theme.Danger
 import com.gcordero.gymtracker.ui.theme.Secondary
 import com.gcordero.gymtracker.ui.theme.TextSecondary
+import com.gcordero.gymtracker.ui.design.BrasaColors
 
 /**
  * Tokens del módulo de sesión, equivalente a `NutritionTokens` para nutrición.
@@ -21,6 +22,9 @@ import com.gcordero.gymtracker.ui.theme.TextSecondary
  * también necesitan RoutineDetail y SessionDetail, un rojo puro hardcodeado, y un uso de color
  * sin sistema — verde significaba a la vez "ejercicio completado", "serie extra" y "terminar
  * entrenamiento"; ámbar significaba a la vez "estás editando" y "cuidado, descarga".
+ *
+ * Rediseño Brasa + Instrumento (dic 2026): "ahora" es el naranja único de la app, "hecho" es
+ * blanco y el récord usa el naranja claro. Ver docs/diseno/brasa-instrumento.md.
  *
  * ## Regla cromática (cuatro estados, legibles a 2 m)
  *
@@ -36,22 +40,22 @@ import com.gcordero.gymtracker.ui.theme.TextSecondary
  */
 object SessionTokens {
     /** Lo que estás haciendo ahora: serie en curso, ejercicio activo, CTA principal. */
-    val Now: Color = Primary
+    val Now: Color = BrasaColors.Accent
 
     /** Trabajo efectivo completado. Nunca se usa para calentamiento ni para "terminar". */
-    val Done: Color = GreenAccent
+    val Done: Color = BrasaColors.TextPrimary
 
     /** Logro. Uso exclusivo: récord personal. */
-    val Achievement: Color = AmberAccent
+    val Achievement: Color = BrasaColors.AccentText
 
     /** Advertencia o acción destructiva: señal de descarga, borrar serie, abandonar. */
-    val Caution: Color = Danger
+    val Caution: Color = BrasaColors.Danger
 
     /** Pendiente / secundario. Sustituye a `TextMuted`, que no llega a contraste AA. */
-    val Pending: Color = TextSecondary
+    val Pending: Color = BrasaColors.TextSecondary
 
     /** Carril inactivo de las barras de progreso (ejercicios, series). Del mockup 2a: #262626. */
-    val ProgressTrack: Color = Color(0xFF262626)
+    val ProgressTrack: Color = BrasaColors.Line
 
     /**
      * Tramo del carril de series que ya tiene datos registrados, pero no es la serie en curso.
@@ -60,7 +64,7 @@ object SessionTokens {
      * en qué serie estás, y sin este tercer estado no se veía cuántas llevabas hechas. Verde o
      * ámbar aquí competirían con el CTA y con el récord.
      */
-    val ProgressTrackFilled: Color = Color(0xFF4A4A4A)
+    val ProgressTrackFilled: Color = BrasaColors.TextPrimary
 }
 
 /**

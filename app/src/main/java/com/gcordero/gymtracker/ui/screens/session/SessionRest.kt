@@ -99,22 +99,9 @@ import com.gcordero.gymtracker.ui.components.GlassCard
 import com.gcordero.gymtracker.ui.components.MuscleGroupThumbnail
 import com.gcordero.gymtracker.ui.components.MusicControlBubble
 import com.gcordero.gymtracker.ui.components.ProgressRing
-import com.gcordero.gymtracker.ui.theme.AmberAccent
-import com.gcordero.gymtracker.ui.theme.Background
-import com.gcordero.gymtracker.ui.theme.Glass
-import com.gcordero.gymtracker.ui.theme.GlassBorder
-import com.gcordero.gymtracker.ui.theme.GreenAccent
-import com.gcordero.gymtracker.ui.theme.Primary
-import com.gcordero.gymtracker.ui.theme.PrimaryDim
-import com.gcordero.gymtracker.ui.theme.PrimaryLight
-import com.gcordero.gymtracker.ui.theme.RedAccent
-import com.gcordero.gymtracker.ui.theme.Secondary
-import com.gcordero.gymtracker.ui.theme.SpaceGrotesk
-import com.gcordero.gymtracker.ui.theme.SurfaceElevated
-import com.gcordero.gymtracker.ui.theme.SurfaceModal
-import com.gcordero.gymtracker.ui.theme.TextMuted
-import com.gcordero.gymtracker.ui.theme.TextPrimary
-import com.gcordero.gymtracker.ui.theme.TextSecondary
+import com.gcordero.gymtracker.ui.design.BarlowCondensed
+import com.gcordero.gymtracker.ui.design.BrasaColors
+import com.gcordero.gymtracker.ui.design.JetBrainsMono
 import com.gcordero.gymtracker.ui.theme.diagonalTexture
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -146,10 +133,10 @@ internal fun RestBar(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-            .background(SurfaceModal)
+            .background(BrasaColors.Block)
             .border(
                 1.dp,
-                GlassBorder,
+                BrasaColors.Line,
                 RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
             )
             .clickable { onExpand() }
@@ -163,24 +150,24 @@ internal fun RestBar(
         ) {
             Text(
                 "%02d:%02d".format(secondsLeft / 60, secondsLeft % 60),
-                fontFamily = SpaceGrotesk,
+                fontFamily = BarlowCondensed,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = PrimaryLight
+                color = BrasaColors.AccentText
             )
             Text(
                 nextSetInfo,
-                fontSize = 12.sp,
-                color = TextSecondary,
+                fontSize = 13.sp,
+                color = BrasaColors.TextSecondary,
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             TextButton(onClick = { onAdjustTime(30) }) {
-                Text("+30s", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("+30s", color = BrasaColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
             TextButton(onClick = onSkip) {
-                Text("Saltar", color = TextSecondary, fontSize = 13.sp)
+                Text("Saltar", color = BrasaColors.TextSecondary, fontSize = 13.sp)
             }
         }
         LinearProgressIndicator(
@@ -189,8 +176,8 @@ internal fun RestBar(
                 .fillMaxWidth()
                 .height(4.dp)
                 .clip(RoundedCornerShape(2.dp)),
-            color = PrimaryLight,
-            trackColor = Glass,
+            color = BrasaColors.AccentText,
+            trackColor = BrasaColors.Control,
             drawStopIndicator = {}
         )
     }
@@ -218,7 +205,7 @@ fun RestOverlay(
             .fillMaxSize()
             // Fondo sólido: la textura de rayas diagonales y el 2% de transparencia dejaban ver
             // el ejercicio por detrás como un fantasma, y se leía barato.
-            .background(Background)
+            .background(BrasaColors.Background)
     ) {
         // Glow sutil detrás del timer, mismo lenguaje visual que GradientHeroCard
         Box(
@@ -226,7 +213,7 @@ fun RestOverlay(
                 .size(280.dp)
                 .align(Alignment.TopCenter)
                 .offset(y = 60.dp)
-                .background(Brush.radialGradient(listOf(Primary.copy(alpha = 0.28f), Color.Transparent)), CircleShape)
+                .background(Brush.radialGradient(listOf(BrasaColors.Accent.copy(alpha = 0.28f), Color.Transparent)), CircleShape)
         )
 
         if (restCompleted) {
@@ -247,7 +234,7 @@ fun RestOverlay(
             Text(
                 "DESCANSANDO",
                 fontSize = 14.sp,
-                color = TextSecondary,
+                color = BrasaColors.TextSecondary,
                 letterSpacing = 3.sp
             )
             Spacer(Modifier.height(16.dp))
@@ -255,17 +242,17 @@ fun RestOverlay(
             // que leer y procesar dígitos; un anillo se lee de reojo desde el banco.
             ProgressRing(
                 progress = if (totalSeconds > 0) secondsLeft.toFloat() / totalSeconds else 0f,
-                color = PrimaryLight,
+                color = BrasaColors.AccentText,
                 strokeWidth = 14.dp,
                 animated = false,
                 modifier = Modifier.size(240.dp)
             ) {
                 Text(
                     "%02d:%02d".format(secondsLeft / 60, secondsLeft % 60),
-                    fontFamily = SpaceGrotesk,
+                    fontFamily = BarlowCondensed,
                     fontSize = 60.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = PrimaryLight
+                    color = BrasaColors.AccentText
                 )
             }
             Spacer(Modifier.height(20.dp))
@@ -287,8 +274,8 @@ fun RestOverlay(
                 Spacer(Modifier.height(20.dp))
                 Text(
                     restMessage,
-                    color = TextPrimary,
-                    fontFamily = SpaceGrotesk,
+                    color = BrasaColors.TextPrimary,
+                    fontFamily = BarlowCondensed,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 17.sp,
                     textAlign = TextAlign.Center,
@@ -307,8 +294,8 @@ fun RestOverlay(
                 ) {
                     Text(
                         "AL TERMINAR EL DESCANSO",
-                        fontSize = 11.sp,
-                        color = TextSecondary,
+                        fontSize = 13.sp,
+                        color = BrasaColors.TextSecondary,
                         letterSpacing = 1.sp
                     )
                     Box(
@@ -316,8 +303,8 @@ fun RestOverlay(
                             .fillMaxWidth()
                             .height(50.dp)
                             .clip(RoundedCornerShape(25.dp))
-                            .background(Background.copy(alpha = 0.4f))
-                            .border(1.dp, GlassBorder, RoundedCornerShape(25.dp))
+                            .background(BrasaColors.Background.copy(alpha = 0.4f))
+                            .border(1.dp, BrasaColors.Line, RoundedCornerShape(25.dp))
                     ) {
                         Row(
                             modifier = Modifier.fillMaxSize()
@@ -328,13 +315,13 @@ fun RestOverlay(
                                     .fillMaxHeight()
                                     .padding(4.dp)
                                     .clip(RoundedCornerShape(21.dp))
-                                    .background(if (restNextAction == "serie") Primary else Color.Transparent)
+                                    .background(if (restNextAction == "serie") BrasaColors.Accent else Color.Transparent)
                                     .clickable { onToggleNextAction("serie") },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     "Otra serie",
-                                    color = if (restNextAction == "serie") Color.White else TextSecondary,
+                                    color = if (restNextAction == "serie") BrasaColors.OnAccent else BrasaColors.TextSecondary,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp
                                 )
@@ -345,13 +332,13 @@ fun RestOverlay(
                                     .fillMaxHeight()
                                     .padding(4.dp)
                                     .clip(RoundedCornerShape(21.dp))
-                                    .background(if (restNextAction == "ejercicio") Secondary else Color.Transparent)
+                                    .background(if (restNextAction == "ejercicio") BrasaColors.TextPrimary else Color.Transparent)
                                     .clickable { onToggleNextAction("ejercicio") },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     "Sig. ejercicio",
-                                    color = if (restNextAction == "ejercicio") Color.Black else TextSecondary,
+                                    color = if (restNextAction == "ejercicio") Color.Black else BrasaColors.TextSecondary,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp
                                 )
@@ -368,17 +355,17 @@ fun RestOverlay(
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             "SIGUIENTE",
-                            fontSize = 11.sp,
-                            color = PrimaryLight,
+                            fontSize = 13.sp,
+                            color = BrasaColors.AccentText,
                             letterSpacing = 1.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             nextSetInfo,
-                            fontFamily = SpaceGrotesk,
+                            fontFamily = JetBrainsMono,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = TextPrimary
+                            color = BrasaColors.TextPrimary
                         )
                     }
                 }
@@ -395,17 +382,17 @@ fun RestOverlay(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 "SIGUIENTE EJERCICIO",
-                                fontSize = 11.sp,
-                                color = Secondary,
+                                fontSize = 13.sp,
+                                color = BrasaColors.TextPrimary,
                                 letterSpacing = 1.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 nextExerciseName,
-                                fontFamily = SpaceGrotesk,
+                                fontFamily = JetBrainsMono,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = TextPrimary
+                                color = BrasaColors.TextPrimary
                             )
                         }
                         if (nextExerciseMediaUrl.isNotEmpty()) {
@@ -413,8 +400,8 @@ fun RestOverlay(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(Glass)
-                                    .border(1.dp, GlassBorder, RoundedCornerShape(8.dp))
+                                    .background(BrasaColors.Control)
+                                    .border(1.dp, BrasaColors.Line, RoundedCornerShape(8.dp))
                                     .clickable {
                                         try {
                                             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(nextExerciseMediaUrl))
@@ -427,7 +414,7 @@ fun RestOverlay(
                                 Icon(
                                     Icons.Default.PlayArrow,
                                     contentDescription = "Ver video del siguiente ejercicio",
-                                    tint = TextPrimary,
+                                    tint = BrasaColors.TextPrimary,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -439,7 +426,7 @@ fun RestOverlay(
             Spacer(Modifier.height(16.dp))
 
             TextButton(onClick = onSkip) {
-                Text("Saltar descanso", color = TextSecondary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text("Saltar descanso", color = BrasaColors.TextSecondary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             }
         }
         }
@@ -452,12 +439,12 @@ internal fun RestAdjustButton(label: String, modifier: Modifier = Modifier, onCl
         modifier = modifier
             .height(56.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(Glass)
-            .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
+            .background(BrasaColors.Control)
+            .border(1.dp, BrasaColors.Line, RoundedCornerShape(16.dp))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Text(label, color = BrasaColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
     }
 }
 
@@ -483,7 +470,7 @@ internal fun RestCompletedContent(
         Icon(
             Icons.Filled.CheckCircle,
             contentDescription = null,
-            tint = GreenAccent,
+            tint = BrasaColors.TextPrimary,
             modifier = Modifier.size(88.dp)
         )
         Spacer(Modifier.height(20.dp))
@@ -491,16 +478,16 @@ internal fun RestCompletedContent(
             "¡DESCANSO TERMINADO!",
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
-            color = TextSecondary,
+            color = BrasaColors.TextSecondary,
             letterSpacing = 2.sp
         )
         Spacer(Modifier.height(8.dp))
         Text(
             if (restNextAction == "ejercicio") nextExerciseName else nextSetInfo,
-            fontFamily = SpaceGrotesk,
+            fontFamily = BarlowCondensed,
             fontSize = 26.sp,
             fontWeight = FontWeight.ExtraBold,
-            color = TextPrimary,
+            color = BrasaColors.TextPrimary,
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(40.dp))
@@ -510,9 +497,9 @@ internal fun RestCompletedContent(
                 .fillMaxWidth()
                 .height(56.dp),
             shape = RoundedCornerShape(28.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Primary)
+            colors = ButtonDefaults.buttonColors(containerColor = BrasaColors.Accent)
         ) {
-            Text("Continuar", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color.White)
+            Text("Continuar", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = BrasaColors.OnAccent)
         }
     }
 }

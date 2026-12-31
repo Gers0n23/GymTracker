@@ -99,22 +99,9 @@ import com.gcordero.gymtracker.ui.components.GlassCard
 import com.gcordero.gymtracker.ui.components.MuscleGroupThumbnail
 import com.gcordero.gymtracker.ui.components.MusicControlBubble
 import com.gcordero.gymtracker.ui.components.ProgressRing
-import com.gcordero.gymtracker.ui.theme.AmberAccent
-import com.gcordero.gymtracker.ui.theme.Background
-import com.gcordero.gymtracker.ui.theme.Glass
-import com.gcordero.gymtracker.ui.theme.GlassBorder
-import com.gcordero.gymtracker.ui.theme.GreenAccent
-import com.gcordero.gymtracker.ui.theme.Primary
-import com.gcordero.gymtracker.ui.theme.PrimaryDim
-import com.gcordero.gymtracker.ui.theme.PrimaryLight
-import com.gcordero.gymtracker.ui.theme.RedAccent
-import com.gcordero.gymtracker.ui.theme.Secondary
-import com.gcordero.gymtracker.ui.theme.SpaceGrotesk
-import com.gcordero.gymtracker.ui.theme.SurfaceElevated
-import com.gcordero.gymtracker.ui.theme.SurfaceModal
-import com.gcordero.gymtracker.ui.theme.TextMuted
-import com.gcordero.gymtracker.ui.theme.TextPrimary
-import com.gcordero.gymtracker.ui.theme.TextSecondary
+import com.gcordero.gymtracker.ui.design.BarlowCondensed
+import com.gcordero.gymtracker.ui.design.BrasaColors
+import com.gcordero.gymtracker.ui.design.JetBrainsMono
 import com.gcordero.gymtracker.ui.theme.diagonalTexture
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -159,13 +146,13 @@ internal fun ExerciseTimer(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     "%02d:%02d".format(seconds / 60, seconds % 60),
-                    fontFamily = SpaceGrotesk,
+                    fontFamily = BarlowCondensed,
                     fontSize = 44.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = TextPrimary
+                    color = BrasaColors.TextPrimary
                 )
                 if (targetSeconds != null && targetSeconds > 0) {
-                    Text("objetivo ${targetSeconds}s", fontSize = 11.sp, color = TextSecondary)
+                    Text("objetivo ${targetSeconds}s", fontSize = 13.sp, color = BrasaColors.TextSecondary)
                 }
             }
         }
@@ -192,14 +179,14 @@ internal fun ExerciseTimer(
                     Icon(
                         if (isRunning) Icons.Filled.Stop else Icons.Filled.PlayArrow,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = BrasaColors.OnAccent,
                         modifier = Modifier.size(22.dp)
                     )
                     Text(
                         if (isRunning) "PARAR" else if (canResume) "SEGUIR" else "EMPEZAR",
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
-                        color = Color.White
+                        color = BrasaColors.OnAccent
                     )
                 }
             }
@@ -269,16 +256,16 @@ internal fun CardioTimerBlock(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     "%02d:%02d".format(seconds / 60, seconds % 60),
-                    fontFamily = SpaceGrotesk,
+                    fontFamily = BarlowCondensed,
                     fontSize = 32.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = TextPrimary
+                    color = BrasaColors.TextPrimary
                 )
                 if (targetSeconds != null && targetSeconds > 0) {
                     Text(
                         "obj. ${targetSeconds / 60} min",
-                        fontSize = 11.sp,
-                        color = TextSecondary
+                        fontSize = 13.sp,
+                        color = BrasaColors.TextSecondary
                     )
                 }
             }
@@ -291,17 +278,17 @@ internal fun CardioTimerBlock(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
                     statusLabel,
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp,
-                    color = if (isRunning) accent else TextSecondary
+                    color = if (isRunning) accent else BrasaColors.TextSecondary
                 )
                 if (detailLabel != null) {
-                    Text("·", fontSize = 11.sp, color = TextMuted)
+                    Text("·", fontSize = 13.sp, color = BrasaColors.TextSecondary)
                     Text(
                         detailLabel,
-                        fontSize = 11.sp,
-                        fontFamily = SpaceGrotesk,
+                        fontSize = 13.sp,
+                        fontFamily = JetBrainsMono,
                         fontWeight = FontWeight.Medium,
                         color = accent
                     )
@@ -314,8 +301,8 @@ internal fun CardioTimerBlock(
                     .fillMaxWidth()
                     .height(46.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (isRunning) Glass else accent)
-                    .border(1.dp, if (isRunning) GlassBorder else Color.Transparent, RoundedCornerShape(14.dp))
+                    .background(if (isRunning) BrasaColors.Control else accent)
+                    .border(1.dp, if (isRunning) BrasaColors.Line else Color.Transparent, RoundedCornerShape(14.dp))
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onToggle()
@@ -326,7 +313,7 @@ internal fun CardioTimerBlock(
                 Icon(
                     if (isRunning) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                     contentDescription = null,
-                    tint = if (isRunning) TextPrimary else Color.White,
+                    tint = if (isRunning) BrasaColors.TextPrimary else BrasaColors.OnAccent,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(6.dp))
@@ -335,7 +322,7 @@ internal fun CardioTimerBlock(
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
                     letterSpacing = 0.8.sp,
-                    color = if (isRunning) TextPrimary else Color.White
+                    color = if (isRunning) BrasaColors.TextPrimary else BrasaColors.OnAccent
                 )
             }
             // Con el cronómetro corriendo no hay nada que reiniciar ni que escribir a mano: la
@@ -368,9 +355,9 @@ internal fun TimerMiniAction(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
-        Icon(icon, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(14.dp))
+        Icon(icon, contentDescription = null, tint = BrasaColors.TextSecondary, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(4.dp))
-        Text(label, fontSize = 11.sp, color = TextSecondary, maxLines = 1)
+        Text(label, fontSize = 13.sp, color = BrasaColors.TextSecondary, maxLines = 1)
     }
 }
 
@@ -388,10 +375,10 @@ internal fun CardioDetailHeader(
     ) {
         Text(
             title,
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.sp,
-            color = TextSecondary,
+            color = BrasaColors.TextSecondary,
             modifier = Modifier.weight(1f)
         )
         Row(
@@ -403,7 +390,7 @@ internal fun CardioDetailHeader(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Icon(Icons.Filled.SwapHoriz, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
-            Text(actionLabel, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = accent)
+            Text(actionLabel, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = accent)
         }
     }
 }
@@ -437,15 +424,15 @@ internal fun CardioIntensitySlider(selected: Int?, accent: Color, onSelect: (Int
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 selected?.let { "Z$it" } ?: "—",
-                fontFamily = SpaceGrotesk,
+                fontFamily = JetBrainsMono,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (selected != null) accent else TextMuted
+                color = if (selected != null) accent else BrasaColors.TextSecondary
             )
             Text(
                 labels[selected] ?: "Desliza para marcar el esfuerzo",
-                fontSize = 12.sp,
-                color = TextSecondary,
+                fontSize = 13.sp,
+                color = BrasaColors.TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -462,8 +449,8 @@ internal fun CardioIntensitySlider(selected: Int?, accent: Color, onSelect: (Int
             valueRange = 1f..5f,
             steps = 3,
             colors = SliderDefaults.colors(
-                thumbColor = if (selected != null) accent else TextSecondary,
-                activeTrackColor = if (selected != null) accent else TextMuted,
+                thumbColor = if (selected != null) accent else BrasaColors.TextSecondary,
+                activeTrackColor = if (selected != null) accent else BrasaColors.TextSecondary,
                 inactiveTrackColor = SessionTokens.ProgressTrack,
                 activeTickColor = Color.Transparent,
                 inactiveTickColor = Color.Transparent
@@ -493,12 +480,12 @@ internal fun CardioDurationDialog(
     var text by remember { mutableStateOf(initialValue) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, color = TextPrimary, fontWeight = FontWeight.Bold) },
+        title = { Text(title, color = BrasaColors.TextPrimary, fontWeight = FontWeight.Bold) },
         text = {
             Column {
                 Text(
                     hint,
-                    color = TextSecondary,
+                    color = BrasaColors.TextSecondary,
                     fontSize = 13.sp
                 )
                 Spacer(Modifier.height(12.dp))
@@ -506,20 +493,20 @@ internal fun CardioDurationDialog(
                     value = text,
                     onValueChange = { text = it },
                     singleLine = true,
-                    suffix = { Text(suffix, color = TextSecondary) },
+                    suffix = { Text(suffix, color = BrasaColors.TextSecondary) },
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Decimal,
                         imeAction = ImeAction.Done
                     ),
                     textStyle = androidx.compose.ui.text.TextStyle(
-                        fontFamily = SpaceGrotesk,
+                        fontFamily = BarlowCondensed,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary
+                        color = BrasaColors.TextPrimary
                     ),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = accent,
-                        unfocusedBorderColor = GlassBorder
+                        unfocusedBorderColor = BrasaColors.Line
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -533,9 +520,9 @@ internal fun CardioDurationDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar", color = TextSecondary) }
+            TextButton(onClick = onDismiss) { Text("Cancelar", color = BrasaColors.TextSecondary) }
         },
-        containerColor = SurfaceModal,
+        containerColor = BrasaColors.Block,
         tonalElevation = 0.dp
     )
 }
@@ -579,12 +566,12 @@ internal fun InlineStepperRow(
         Text(
             label,
             fontSize = 13.sp,
-            color = TextSecondary,
+            color = BrasaColors.TextSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        CircleStepButton(Icons.Filled.Remove, "Restar $label", Glass, TextSecondary) { bump(-step) }
+        CircleStepButton(Icons.Filled.Remove, "Restar $label", BrasaColors.Control, BrasaColors.TextSecondary) { bump(-step) }
         Box(
             modifier = Modifier
                 .width(76.dp)
@@ -594,10 +581,10 @@ internal fun InlineStepperRow(
             if (value.isEmpty()) {
                 Text(
                     "0",
-                    fontFamily = SpaceGrotesk,
+                    fontFamily = BarlowCondensed,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
-                    color = TextMuted.copy(alpha = 0.5f)
+                    color = BrasaColors.TextSecondary.copy(alpha = 0.5f)
                 )
             }
             BasicTextField(
@@ -605,10 +592,10 @@ internal fun InlineStepperRow(
                 onValueChange = onValueChange,
                 modifier = Modifier.fillMaxWidth(),
                 textStyle = androidx.compose.ui.text.TextStyle(
-                    fontFamily = SpaceGrotesk,
+                    fontFamily = BarlowCondensed,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
-                    color = TextPrimary,
+                    color = BrasaColors.TextPrimary,
                     textAlign = TextAlign.Center
                 ),
                 cursorBrush = SolidColor(accent),

@@ -99,22 +99,12 @@ import com.gcordero.gymtracker.ui.components.GlassCard
 import com.gcordero.gymtracker.ui.components.MuscleGroupThumbnail
 import com.gcordero.gymtracker.ui.components.MusicControlBubble
 import com.gcordero.gymtracker.ui.components.ProgressRing
-import com.gcordero.gymtracker.ui.theme.AmberAccent
-import com.gcordero.gymtracker.ui.theme.Background
-import com.gcordero.gymtracker.ui.theme.Glass
-import com.gcordero.gymtracker.ui.theme.GlassBorder
-import com.gcordero.gymtracker.ui.theme.GreenAccent
-import com.gcordero.gymtracker.ui.theme.Primary
-import com.gcordero.gymtracker.ui.theme.PrimaryDim
-import com.gcordero.gymtracker.ui.theme.PrimaryLight
-import com.gcordero.gymtracker.ui.theme.RedAccent
-import com.gcordero.gymtracker.ui.theme.Secondary
-import com.gcordero.gymtracker.ui.theme.SpaceGrotesk
-import com.gcordero.gymtracker.ui.theme.SurfaceElevated
-import com.gcordero.gymtracker.ui.theme.SurfaceModal
-import com.gcordero.gymtracker.ui.theme.TextMuted
-import com.gcordero.gymtracker.ui.theme.TextPrimary
-import com.gcordero.gymtracker.ui.theme.TextSecondary
+import com.gcordero.gymtracker.ui.design.BarlowCondensed
+import com.gcordero.gymtracker.ui.design.BrasaColors
+import com.gcordero.gymtracker.ui.design.JetBrainsMono
+import com.gcordero.gymtracker.ui.design.BrasaShapes
+import com.gcordero.gymtracker.ui.design.BrasaSizes
+import com.gcordero.gymtracker.ui.design.BrasaType
 import com.gcordero.gymtracker.ui.theme.diagonalTexture
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -145,19 +135,19 @@ internal fun LastTimeRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Icon(Icons.Outlined.History, contentDescription = null, tint = TextMuted, modifier = Modifier.size(14.dp))
-        Text(relativeDayLabel(date), fontSize = 13.sp, color = TextMuted)
+        Icon(Icons.Outlined.History, contentDescription = null, tint = BrasaColors.TextSecondary, modifier = Modifier.size(14.dp))
+        Text(relativeDayLabel(date), fontSize = 13.sp, color = BrasaColors.TextSecondary)
         Text(
             setsSummary(sets, type),
             fontSize = 13.sp,
-            fontFamily = SpaceGrotesk,
+            fontFamily = JetBrainsMono,
             fontWeight = FontWeight.SemiBold,
-            color = TextPrimary,
+            color = BrasaColors.TextPrimary,
             maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = PrimaryLight, modifier = Modifier.size(16.dp))
+        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = BrasaColors.AccentText, modifier = Modifier.size(16.dp))
     }
 }
 
@@ -178,8 +168,8 @@ internal fun PersonalRecordBanner(record: PersonalRecord) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(AmberAccent.copy(alpha = 0.15f))
-            .border(1.5.dp, AmberAccent, RoundedCornerShape(12.dp))
+            .background(BrasaColors.AccentText.copy(alpha = 0.15f))
+            .border(1.5.dp, BrasaColors.AccentText, RoundedCornerShape(12.dp))
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -187,23 +177,23 @@ internal fun PersonalRecordBanner(record: PersonalRecord) {
         Icon(
             Icons.Filled.EmojiEvents,
             contentDescription = null,
-            tint = AmberAccent,
+            tint = BrasaColors.AccentText,
             modifier = Modifier.size(24.dp)
         )
         Column {
             Text(
                 "RÉCORD PERSONAL",
-                fontSize = 11.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = AmberAccent,
+                color = BrasaColors.AccentText,
                 letterSpacing = 1.sp
             )
             Text(
                 record.deltaLabel,
                 fontSize = 16.sp,
-                fontFamily = SpaceGrotesk,
+                fontFamily = JetBrainsMono,
                 fontWeight = FontWeight.Bold,
-                color = TextPrimary
+                color = BrasaColors.TextPrimary
             )
         }
     }
@@ -241,12 +231,12 @@ internal fun ExerciseActionIcon(
                         .offset(x = 3.dp, y = (-2).dp)
                         .size(7.dp)
                         .clip(CircleShape)
-                        .background(AmberAccent)
-                        .border(1.5.dp, SurfaceModal, CircleShape)
+                        .background(BrasaColors.AccentText)
+                        .border(1.5.dp, BrasaColors.Block, CircleShape)
                 )
             }
         }
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary, letterSpacing = 0.3.sp)
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = BrasaColors.TextSecondary, letterSpacing = 0.3.sp)
     }
 }
 
@@ -276,11 +266,11 @@ internal fun InsightsPanel(
     ) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Icon(Icons.Filled.Insights, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
-            Text(message, fontSize = 13.sp, color = TextSecondary, lineHeight = 17.sp, modifier = Modifier.weight(1f))
+            Text(message, fontSize = 13.sp, color = BrasaColors.TextSecondary, lineHeight = 17.sp, modifier = Modifier.weight(1f))
             Icon(
                 Icons.Filled.ExpandLess,
                 contentDescription = "Ocultar",
-                tint = TextMuted,
+                tint = BrasaColors.TextSecondary,
                 modifier = Modifier.size(18.dp).clip(CircleShape).clickable { onCollapse() }
             )
         }
@@ -288,14 +278,14 @@ internal fun InsightsPanel(
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 if (volumeKg > 0) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Volumen", fontSize = 12.sp, color = TextMuted)
-                        Text("${volumeKg.formatInput()} kg", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                        Text("Volumen", fontSize = 13.sp, color = BrasaColors.TextSecondary)
+                        Text("${volumeKg.formatInput()} kg", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = BrasaColors.TextPrimary)
                     }
                 }
                 if (avgRir != null) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("RIR medio", fontSize = 12.sp, color = TextMuted)
-                        Text(avgRir.formatInput(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                        Text("RIR medio", fontSize = 13.sp, color = BrasaColors.TextSecondary)
+                        Text(avgRir.formatInput(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = BrasaColors.TextPrimary)
                     }
                 }
                 if (trendLabel != null) {
@@ -303,14 +293,14 @@ internal fun InsightsPanel(
                         Icon(
                             if (trendUp) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Filled.TrendingDown,
                             contentDescription = null,
-                            tint = if (trendUp) GreenAccent else SessionTokens.Caution,
+                            tint = if (trendUp) BrasaColors.TextPrimary else SessionTokens.Caution,
                             modifier = Modifier.size(12.dp)
                         )
                         Text(
                             trendLabel,
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (trendUp) GreenAccent else SessionTokens.Caution
+                            color = if (trendUp) BrasaColors.TextPrimary else SessionTokens.Caution
                         )
                     }
                 }
@@ -329,28 +319,27 @@ internal fun RirSegmentedLane(selected: Int?, onSelect: (Int) -> Unit, modifier:
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(999.dp))
-            .background(Glass)
+            .clip(BrasaShapes.medium)
+            .background(BrasaColors.Block)
             .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         listOf(0, 1, 2, 3, 4).forEach { value ->
             val isSelected = selected == value
+            // Elegido en blanco, no en naranja: el naranja queda para el botón que avanza.
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(if (isSelected) Primary else Color.Transparent)
-                    .clickable { onSelect(value) },
+                    .height(BrasaSizes.touchLarge)
+                    .clip(BrasaShapes.small)
+                    .background(if (isSelected) BrasaColors.TextPrimary else BrasaColors.Control)
+                    .clickable(role = androidx.compose.ui.semantics.Role.RadioButton) { onSelect(value) },
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     if (value == 4) "4+" else "$value",
-                    color = if (isSelected) Color.White else TextSecondary,
-                    fontFamily = SpaceGrotesk,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
+                    color = if (isSelected) BrasaColors.Background else BrasaColors.TextSecondary,
+                    style = BrasaType.dataLarge
                 )
             }
         }
@@ -369,13 +358,13 @@ internal fun CircleStepButton(
 ) {
     Box(
         modifier = Modifier
-            .size(38.dp)
-            .clip(CircleShape)
+            .size(BrasaSizes.touchLarge)
+            .clip(BrasaShapes.medium)
             .background(background)
-            .clickable { onClick() },
+            .clickable(role = androidx.compose.ui.semantics.Role.Button) { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(26.dp))
     }
 }
 
@@ -407,17 +396,21 @@ internal fun LineNumberStepper(
     }
 
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        // TextMuted (#4A4A4A, el del mockup) se apoya en un fondo blanco-ish; sobre el #1E1E1E
-        // de la zona de registro desaparece. Estas dos etiquetas son las que dicen qué número
-        // estás tocando, así que van en TextSecondary.
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = TextSecondary)
-        Spacer(Modifier.height(10.dp))
+        Text(label, style = BrasaType.label, color = BrasaColors.TextSecondary, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(4.dp))
         // El número lleva `weight(1f)` y los botones un tamaño fijo, no al revés: con el número
         // en ancho fijo (74dp) la fila pedía 178dp dentro de una columna de ~156dp y el Row
         // aplastaba los extremos — de ahí que los círculos salieran ovalados. Ahora sobra o
         // falta espacio en el número, nunca en los botones.
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            CircleStepButton(Icons.Filled.Remove, "Restar", Glass, TextSecondary) { bump(-step) }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(BrasaShapes.large)
+                .background(BrasaColors.Block)
+                .padding(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CircleStepButton(Icons.Filled.Remove, "Restar a $label", BrasaColors.Control, BrasaColors.TextPrimary) { bump(-step) }
             BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
@@ -426,28 +419,29 @@ internal fun LineNumberStepper(
             ) {
                 // Al número le quedan ~70dp entre los dos botones: a 32sp fijos "102,5" se
                 // cortaba a "02,5". Se achica según cuántos caracteres hay que mostrar
-                // (~0.62em por dígito en SpaceGrotesk Bold). El piso de 14sp alcanza para el
+                // (~0.62em por dígito en BarlowCondensed Bold). El piso de 14sp alcanza para el
                 // valor más largo que acepta [acceptsNumberInput] ("9999,99"): si no cabe, el
                 // campo se desplaza y oculta los primeros dígitos — 1233 se leía como "33".
                 val density = LocalDensity.current
                 val chars = value.length.coerceAtLeast(2)
                 val fitted = with(density) { (maxWidth / (chars * 0.62f)).toSp() }
-                val numberSize = fitted.value.coerceIn(14f, 32f).sp
+                // A todo el ancho la cifra llega a la talla héroe de Brasa (64 sp) y solo se
+                // achica con valores largos.
+                val numberSize = fitted.value.coerceIn(28f, BrasaType.hero.fontSize.value).sp
                 if (value.isEmpty()) {
-                    Text("0", fontFamily = SpaceGrotesk, fontSize = 32.sp, fontWeight = FontWeight.Bold, color = TextMuted.copy(alpha = 0.4f))
+                    Text("0", style = BrasaType.hero.copy(fontSize = numberSize), color = BrasaColors.TextDisabled)
                 }
                 BasicTextField(
                     value = value,
                     onValueChange = { if (acceptsNumberInput(it, keyboardType)) onValueChange(it) },
                     modifier = Modifier.fillMaxWidth(),
-                    textStyle = androidx.compose.ui.text.TextStyle(
-                        fontFamily = SpaceGrotesk,
+                    textStyle = BrasaType.hero.copy(
                         fontSize = numberSize,
-                        fontWeight = FontWeight.Bold,
-                        color = TextPrimary,
+                        lineHeight = numberSize,
+                        color = BrasaColors.TextPrimary,
                         textAlign = TextAlign.Center
                     ),
-                    cursorBrush = SolidColor(Primary),
+                    cursorBrush = SolidColor(BrasaColors.Accent),
                     keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
                     keyboardActions = KeyboardActions(
                         onNext = { focusManager.moveFocus(FocusDirection.Next) },
@@ -456,12 +450,12 @@ internal fun LineNumberStepper(
                     singleLine = true
                 )
             }
-            CircleStepButton(Icons.Filled.Add, "Sumar", Primary.copy(alpha = 0.15f), PrimaryLight) { bump(step) }
+            CircleStepButton(Icons.Filled.Add, "Sumar a $label", BrasaColors.Control, BrasaColors.TextPrimary) { bump(step) }
         }
         if (trailingAction != null) {
             Spacer(Modifier.height(4.dp))
             TextButton(onClick = trailingAction) {
-                Text("¿Qué discos pongo?", color = TextSecondary, fontSize = 12.sp)
+                Text("¿Qué discos pongo?", color = BrasaColors.TextSecondary, fontSize = 13.sp)
             }
         }
     }
@@ -657,13 +651,9 @@ fun ActiveExerciseFocusCard(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            exercise.name,
-                            fontFamily = SpaceGrotesk,
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextPrimary,
-                            lineHeight = 23.sp,
-                            letterSpacing = (-0.2).sp,
+                            exercise.name.uppercase(),
+                            style = BrasaType.headline,
+                            color = BrasaColors.TextPrimary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -671,7 +661,7 @@ fun ActiveExerciseFocusCard(
                         Icon(
                             Icons.Filled.ExpandMore,
                             contentDescription = "Cambiar de ejercicio",
-                            tint = TextSecondary,
+                            tint = BrasaColors.TextSecondary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -688,22 +678,22 @@ fun ActiveExerciseFocusCard(
                             if (exercise.muscleGroup.isNotEmpty()) {
                                 Text(
                                     exercise.muscleGroup.uppercase(),
-                                    fontSize = 11.sp,
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     letterSpacing = 0.8.sp,
                                     color = typeColor(exerciseType)
                                 )
                             }
                             if (exercise.muscleGroup.isNotEmpty() && equipmentLabel.isNotEmpty()) {
-                                Text(" · ", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TextMuted)
+                                Text(" · ", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = BrasaColors.TextSecondary)
                             }
                             if (equipmentLabel.isNotEmpty()) {
                                 Text(
                                     equipmentLabel.uppercase(),
-                                    fontSize = 11.sp,
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     letterSpacing = 0.8.sp,
-                                    color = TextSecondary
+                                    color = BrasaColors.TextSecondary
                                 )
                             }
                         }
@@ -728,7 +718,7 @@ fun ActiveExerciseFocusCard(
                         label = "Vídeo",
                         // Monocromo: eran cinco colores (índigo, ámbar, cian, gris) sin significado;
                         // el color queda para lo que está activo o tiene novedad.
-                        tint = TextSecondary,
+                        tint = BrasaColors.TextSecondary,
                         onClick = {
                             try {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(exercise.mediaUrl)))
@@ -740,21 +730,21 @@ fun ActiveExerciseFocusCard(
                     ExerciseActionIcon(
                         icon = Icons.Outlined.Lightbulb,
                         label = "Técnica",
-                        tint = if (showTechnique) PrimaryLight else TextSecondary,
+                        tint = if (showTechnique) BrasaColors.AccentText else BrasaColors.TextSecondary,
                         onClick = { showTechnique = !showTechnique }
                     )
                 }
                 ExerciseActionIcon(
                     icon = Icons.Outlined.History,
                     label = "Historial",
-                    tint = TextSecondary,
+                    tint = BrasaColors.TextSecondary,
                     onClick = onOpenHistory
                 )
                 if (hasInsight) {
                     ExerciseActionIcon(
                         icon = Icons.Filled.Insights,
                         label = "Insights",
-                        tint = if (insightsOpen) PrimaryLight else TextSecondary,
+                        tint = if (insightsOpen) BrasaColors.AccentText else BrasaColors.TextSecondary,
                         showDot = !insightsOpen,
                         onClick = { insightsOpen = !insightsOpen }
                     )
@@ -765,7 +755,7 @@ fun ActiveExerciseFocusCard(
                 ExerciseActionIcon(
                     icon = Icons.Filled.SwapHoriz,
                     label = "Cambiar",
-                    tint = TextSecondary,
+                    tint = BrasaColors.TextSecondary,
                     onClick = onRequestSubstitute
                 )
             }
@@ -775,12 +765,12 @@ fun ActiveExerciseFocusCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(AmberAccent.copy(alpha = 0.08f))
+                        .background(BrasaColors.AccentText.copy(alpha = 0.08f))
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    Icon(Icons.Outlined.Lightbulb, contentDescription = null, tint = AmberAccent, modifier = Modifier.size(16.dp))
-                    Text(exercise.notes, fontSize = 13.sp, color = TextSecondary, lineHeight = 17.sp, modifier = Modifier.weight(1f))
+                    Icon(Icons.Outlined.Lightbulb, contentDescription = null, tint = BrasaColors.AccentText, modifier = Modifier.size(16.dp))
+                    Text(exercise.notes, fontSize = 13.sp, color = BrasaColors.TextSecondary, lineHeight = 17.sp, modifier = Modifier.weight(1f))
                 }
             }
 
@@ -791,7 +781,7 @@ fun ActiveExerciseFocusCard(
                     .let { if (it.isNotEmpty()) it.average() else null }
                 InsightsPanel(
                     message = deloadSignal?.message ?: progressionSuggestion?.message ?: "",
-                    accent = if (deloadSignal != null) SessionTokens.Caution else AmberAccent,
+                    accent = if (deloadSignal != null) SessionTokens.Caution else BrasaColors.AccentText,
                     volumeKg = lastVolumeKg,
                     avgRir = lastAvgRir,
                     trendUp = deloadSignal == null && (progressionSuggestion is ProgressionSuggestion.IncreaseWeight ||
@@ -845,7 +835,7 @@ fun ActiveExerciseFocusCard(
                     .onSizeChanged { zoneWidthPx = it.width.toFloat() }
                     .offset { IntOffset((dragOffset + settleOffset.value).roundToInt(), 0) }
                     .clip(RoundedCornerShape(18.dp))
-                    .background(SurfaceElevated)
+                    .background(BrasaColors.Control)
                     .draggable(
                         orientation = Orientation.Horizontal,
                         state = rememberDraggableState { delta ->
@@ -877,8 +867,8 @@ fun ActiveExerciseFocusCard(
                 ExerciseType.CARDIO -> Unit
                 else -> {
                     val typeAccent = typeColor(exerciseType)
-                    val labelColor = if (!isEditingPastSet && setNumber >= targetSets) GreenAccent
-                                      else if (isEditingPastSet) AmberAccent else typeAccent
+                    val labelColor = if (!isEditingPastSet && setNumber >= targetSets) BrasaColors.TextPrimary
+                                      else if (isEditingPastSet) BrasaColors.AccentText else typeAccent
                     val totalDots = maxOf(targetSets, totalSets)
                     // Etiqueta de texto plano en vez de pastilla de color sólido (mockup 2a): el
                     // estado se sigue comunicando por color, pero sin la caja rellena que competía
@@ -894,7 +884,7 @@ fun ActiveExerciseFocusCard(
                             else "SERIE $setNumber DE $totalDots").uppercase(),
                             color = labelColor,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
+                            fontSize = 13.sp,
                             letterSpacing = 1.2.sp
                         )
                         Row(
@@ -945,7 +935,7 @@ fun ActiveExerciseFocusCard(
                         if (min == max) "Objetivo: $min reps" else "Objetivo: $min–$max reps"
                     }
                     if (targetRepsLabel != null) {
-                        Text(targetRepsLabel, fontSize = 12.sp, color = TextSecondary, fontWeight = FontWeight.SemiBold)
+                        Text(targetRepsLabel, fontSize = 13.sp, color = BrasaColors.TextSecondary, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(6.dp))
                     }
                     // "¿Cuánto peso uso?" — solo cuando el campo está vacío porque no hay
@@ -965,19 +955,20 @@ fun ActiveExerciseFocusCard(
                     // de en una fila aparte debajo.
                     // 16dp entre peso y reps: con 8dp el "+" del peso tocaba el "−" de reps y los
                     // dos steppers se leían como una sola fila de cuatro botones.
-                    Row(
+                    // Rediseño Brasa: peso y reps uno bajo el otro, a todo el ancho. Lado a lado
+                    // no cabían los botones de 56 dp y la cifra grande en ~156 dp por columna.
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         LineNumberStepper(
-                            label = "PESO · KG",
+                            label = "Peso · kg",
                             value = weightText,
                             onValueChange = {
                                 weightText = it
                                 onUpdateStrengthSet(it.toDecimalOrNull() ?: 0.0, repsText.toIntOrNull() ?: 0, rir)
                             },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.fillMaxWidth(),
                             // Escalón real del material: no sirve ofrecer ±2.5 kg en mancuernas
                             // que van de 2 en 2, ni ±1.25 en una polea cuyo stack se mueve de 5 en 5.
                             step = plateStepFor(exercise.equipment),
@@ -986,28 +977,28 @@ fun ActiveExerciseFocusCard(
                             } else null
                         )
                         LineNumberStepper(
-                            label = "REPS",
+                            label = "Reps",
                             value = repsText,
                             onValueChange = {
                                 repsText = it
                                 onUpdateStrengthSet(weightText.toDecimalOrNull() ?: 0.0, it.toIntOrNull() ?: 0, rir)
                             },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.fillMaxWidth(),
                             keyboardType = KeyboardType.Number,
                             step = 1.0,
                             imeAction = ImeAction.Done
                         )
                     }
-                    HorizontalDivider(color = GlassBorder)
+                    HorizontalDivider(color = BrasaColors.Line)
                     // RIR — oculto para BEGINNER (rediseno-rutinas.md §4: piden un dato que
                     // todavía no saben estimar y eso envenenaría el motor de progresión).
                     if (trainingLevel != TrainingLevel.BEGINNER) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("RIR — Esfuerzo sobrante", fontSize = 12.sp, color = TextSecondary)
+                                Text("RIR — Esfuerzo sobrante", fontSize = 13.sp, color = BrasaColors.TextSecondary)
                                 if (exercise.targetRir != null) {
                                     Spacer(Modifier.width(6.dp))
-                                    Text("· objetivo ${exercise.targetRir}", fontSize = 12.sp, color = TextMuted, fontWeight = FontWeight.SemiBold)
+                                    Text("· objetivo ${exercise.targetRir}", fontSize = 13.sp, color = BrasaColors.TextSecondary, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                             Spacer(Modifier.height(8.dp))
@@ -1312,7 +1303,7 @@ fun ActiveExerciseFocusCard(
 
                     when {
                         isEditingPastSet -> SessionCta(
-                            text = "GUARDAR CAMBIOS",
+                            text = "Guardar cambios",
                             icon = Icons.Filled.Check,
                             containerColor = SessionTokens.Now,
                             onClick = {
@@ -1325,17 +1316,17 @@ fun ActiveExerciseFocusCard(
                         // Sin nada registrado no hay nada que "terminar": lo honesto es ofrecer
                         // saltarlo, y en gris, no con el peso visual de la acción principal.
                         !hasCardioWork && !isLastExercise -> SessionCta(
-                            text = "SALTAR EJERCICIO",
+                            text = "Saltar ejercicio",
                             icon = Icons.Filled.SkipNext,
-                            containerColor = Glass,
-                            contentColor = TextSecondary,
+                            containerColor = BrasaColors.Control,
+                            contentColor = BrasaColors.TextSecondary,
                             onClick = { onFinishExercise() }
                         )
 
                         else -> SessionCta(
-                            text = if (isLastExercise) "FIN ENTRENAMIENTO" else "TERMINAR CARDIO",
+                            text = if (isLastExercise) "Terminar entrenamiento" else "Terminar cardio",
                             icon = if (isLastExercise) Icons.Filled.Flag else Icons.Filled.Check,
-                            containerColor = if (isLastExercise) SessionTokens.Done else Secondary,
+                            containerColor = if (isLastExercise) SessionTokens.Done else BrasaColors.TextPrimary,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 commitCardio()
@@ -1349,7 +1340,7 @@ fun ActiveExerciseFocusCard(
                     // Editar una serie pasada es "ahora", no una advertencia: iba en ámbar, que
                     // ahora está reservado en exclusiva para el récord personal.
                     SessionCta(
-                        text = "GUARDAR CAMBIOS",
+                        text = "Guardar cambios",
                         icon = Icons.Filled.Check,
                         containerColor = SessionTokens.Now,
                         onClick = {
@@ -1365,7 +1356,7 @@ fun ActiveExerciseFocusCard(
 
                 isLastExercise && setNumber >= targetSets -> {
                     SessionCta(
-                        text = "FIN ENTRENAMIENTO",
+                        text = "Terminar entrenamiento",
                         icon = Icons.Filled.Flag,
                         containerColor = SessionTokens.Done,
                         height = 64.dp,
@@ -1388,7 +1379,7 @@ fun ActiveExerciseFocusCard(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Hacer otra serie (iniciar descanso)", color = TextSecondary, fontSize = 13.sp)
+                        Text("Hacer otra serie (iniciar descanso)", color = BrasaColors.TextSecondary, fontSize = 13.sp)
                     }
                 }
 
@@ -1415,9 +1406,8 @@ fun ActiveExerciseFocusCard(
                             Box(
                                 modifier = Modifier
                                     .size(58.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(Glass)
-                                    .border(1.dp, GlassBorder, RoundedCornerShape(18.dp))
+                                    .clip(BrasaShapes.medium)
+                                    .background(BrasaColors.Control)
                                     .clickable {
                                         commitCurrentSet()
                                         onFinishExercise()
@@ -1427,7 +1417,7 @@ fun ActiveExerciseFocusCard(
                                 Icon(
                                     Icons.Filled.SkipNext,
                                     contentDescription = "Saltar al siguiente ejercicio",
-                                    tint = TextSecondary,
+                                    tint = BrasaColors.TextSecondary,
                                     modifier = Modifier.size(24.dp)
                                 )
                             }
@@ -1435,7 +1425,7 @@ fun ActiveExerciseFocusCard(
                         // Reloj, no check: lo que pasa al tocar es que arranca el descanso, y ese
                         // es el icono con el que el mockup marca el tiempo de descanso.
                         SessionCta(
-                            text = "SERIE HECHA · ${exercise.effectiveRestSeconds}s",
+                            text = "Serie hecha · ${formatRestLabel(exercise.effectiveRestSeconds)}",
                             icon = Icons.Outlined.Timer,
                             containerColor = SessionTokens.Now,
                             height = 58.dp,
@@ -1480,7 +1470,7 @@ fun FocusedInput(
     }
 
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, fontSize = 12.sp, color = TextSecondary)
+        Text(label, fontSize = 13.sp, color = BrasaColors.TextSecondary)
         Spacer(Modifier.height(8.dp))
         TextField(
             value = value,
@@ -1488,17 +1478,17 @@ fun FocusedInput(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(80.dp)
-                .border(2.dp, GlassBorder, RoundedCornerShape(16.dp)),
+                .border(2.dp, BrasaColors.Line, RoundedCornerShape(16.dp)),
             colors = TextFieldDefaults.colors(
-                focusedContainerColor = Glass,
-                unfocusedContainerColor = Glass,
+                focusedContainerColor = BrasaColors.Control,
+                unfocusedContainerColor = BrasaColors.Control,
                 focusedIndicatorColor = Color.Transparent,
                 unfocusedIndicatorColor = Color.Transparent,
-                focusedTextColor = TextPrimary,
-                unfocusedTextColor = TextPrimary
+                focusedTextColor = BrasaColors.TextPrimary,
+                unfocusedTextColor = BrasaColors.TextPrimary
             ),
             textStyle = androidx.compose.ui.text.TextStyle(
-                fontFamily = SpaceGrotesk,
+                fontFamily = BarlowCondensed,
                 // El número que estás por escribir es lo único que miras: tiene que dominar la
                 // pantalla, no competir de tú a tú con el nombre del ejercicio.
                 fontSize = 44.sp,
@@ -1526,7 +1516,7 @@ fun FocusedInput(
         }
         if (trailingAction != null) {
             TextButton(onClick = trailingAction) {
-                Text("¿Qué discos pongo?", color = TextSecondary, fontSize = 12.sp)
+                Text("¿Qué discos pongo?", color = BrasaColors.TextSecondary, fontSize = 13.sp)
             }
         }
     }
@@ -1560,14 +1550,14 @@ internal fun CoachMark(text: String, autoDismissMs: Long = 4500, onDismiss: () -
         Icon(
             Icons.Outlined.Lightbulb,
             contentDescription = null,
-            tint = PrimaryLight,
+            tint = BrasaColors.AccentText,
             modifier = Modifier.size(16.dp)
         )
-        Text(text, fontSize = 12.sp, color = TextPrimary, lineHeight = 16.sp, modifier = Modifier.weight(1f))
+        Text(text, fontSize = 13.sp, color = BrasaColors.TextPrimary, lineHeight = 16.sp, modifier = Modifier.weight(1f))
         Icon(
             Icons.Filled.Check,
             contentDescription = "Entendido",
-            tint = TextSecondary,
+            tint = BrasaColors.TextSecondary,
             modifier = Modifier.size(16.dp)
         )
     }
@@ -1584,7 +1574,7 @@ internal fun SessionCta(
     text: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     containerColor: Color,
-    contentColor: Color = Color.White,
+    contentColor: Color = BrasaColors.OnAccent,
     height: androidx.compose.ui.unit.Dp = 60.dp,
     modifier: Modifier = Modifier.fillMaxWidth(),
     onClick: () -> Unit
@@ -1592,18 +1582,15 @@ internal fun SessionCta(
     Button(
         onClick = onClick,
         modifier = modifier.height(height),
-        shape = RoundedCornerShape(18.dp),
+        shape = BrasaShapes.medium,
         colors = ButtonDefaults.buttonColors(containerColor = containerColor)
     ) {
         Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
         Text(
             text,
-            fontFamily = SpaceGrotesk,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
+            style = BrasaType.button,
             color = contentColor,
-            letterSpacing = 0.3.sp,
             // Una sola línea siempre: partido en dos, el CTA se veía roto.
             maxLines = 1,
             softWrap = false,
@@ -1623,11 +1610,15 @@ internal fun StepperButton(
         modifier = modifier
             .height(44.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(Glass)
-            .border(1.dp, GlassBorder, RoundedCornerShape(12.dp))
+            .background(BrasaColors.Control)
+            .border(1.dp, BrasaColors.Line, RoundedCornerShape(12.dp))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = TextPrimary, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = contentDescription, tint = BrasaColors.TextPrimary, modifier = Modifier.size(20.dp))
     }
 }
+
+/** "1:30" para descansos de un minuto o más, "45 s" para los más cortos. */
+internal fun formatRestLabel(seconds: Int): String =
+    if (seconds >= 60) "%d:%02d".format(seconds / 60, seconds % 60) else "$seconds s"

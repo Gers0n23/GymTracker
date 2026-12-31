@@ -99,29 +99,18 @@ import com.gcordero.gymtracker.ui.components.GlassCard
 import com.gcordero.gymtracker.ui.components.MuscleGroupThumbnail
 import com.gcordero.gymtracker.ui.components.MusicControlBubble
 import com.gcordero.gymtracker.ui.components.ProgressRing
-import com.gcordero.gymtracker.ui.theme.AmberAccent
-import com.gcordero.gymtracker.ui.theme.Background
-import com.gcordero.gymtracker.ui.theme.Glass
-import com.gcordero.gymtracker.ui.theme.GlassBorder
-import com.gcordero.gymtracker.ui.theme.GreenAccent
-import com.gcordero.gymtracker.ui.theme.Primary
-import com.gcordero.gymtracker.ui.theme.PrimaryDim
-import com.gcordero.gymtracker.ui.theme.PrimaryLight
-import com.gcordero.gymtracker.ui.theme.RedAccent
-import com.gcordero.gymtracker.ui.theme.Secondary
-import com.gcordero.gymtracker.ui.theme.SpaceGrotesk
-import com.gcordero.gymtracker.ui.theme.SurfaceElevated
-import com.gcordero.gymtracker.ui.theme.SurfaceModal
-import com.gcordero.gymtracker.ui.theme.TextMuted
-import com.gcordero.gymtracker.ui.theme.TextPrimary
-import com.gcordero.gymtracker.ui.theme.TextSecondary
+import com.gcordero.gymtracker.ui.design.BarlowCondensed
+import com.gcordero.gymtracker.ui.design.BrasaColors
+import com.gcordero.gymtracker.ui.design.BrasaTheme
+import com.gcordero.gymtracker.ui.design.JetBrainsMono
 import com.gcordero.gymtracker.ui.theme.diagonalTexture
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 // El mapeo de color por tipo vive ahora en `SessionTokens.kt` (`ExerciseType.accent`), porque
 // también lo necesitan RoutineDetail y SessionDetail.
-internal fun typeColor(type: ExerciseType): Color = type.accent
+// Rediseño Brasa: en la sesión hay un solo acento, sea cual sea el tipo de ejercicio.
+internal fun typeColor(@Suppress("UNUSED_PARAMETER") type: ExerciseType): Color = BrasaColors.Accent
 
 /**
  * Parsea un decimal tal como lo escribe el usuario.
@@ -167,15 +156,15 @@ fun TimerBadge(seconds: Int) {
         modifier = Modifier
             .padding(end = 8.dp)
             .clip(RoundedCornerShape(20.dp))
-            .background(PrimaryDim)
+            .background(BrasaColors.AccentDim)
             .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Icon(Icons.Outlined.Timer, contentDescription = null, tint = PrimaryLight, modifier = Modifier.size(13.dp))
+            Icon(Icons.Outlined.Timer, contentDescription = null, tint = BrasaColors.AccentText, modifier = Modifier.size(13.dp))
             Text(
                 text = "%02d:%02d".format(mins, secs),
-                color = PrimaryLight,
-                fontFamily = SpaceGrotesk,
+                color = BrasaColors.AccentText,
+                fontFamily = JetBrainsMono,
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp
             )
@@ -191,6 +180,22 @@ fun ActiveSessionScreen(
     onAbandon: () -> Unit = {},
     onOpenPaywall: () -> Unit = {},
     viewModel: ActiveSessionViewModel = viewModel(factory = ActiveSessionViewModel.Factory)
+) {
+    // Primera pantalla migrada al rediseño Brasa + Instrumento (docs/diseno/brasa-instrumento.md):
+    // el tema también alcanza a los diálogos y hojas de Material que se abren desde aquí.
+    BrasaTheme {
+        ActiveSessionContent(routineId, onFinish, onAbandon, onOpenPaywall, viewModel)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ActiveSessionContent(
+    routineId: String,
+    onFinish: () -> Unit,
+    onAbandon: () -> Unit,
+    onOpenPaywall: () -> Unit,
+    viewModel: ActiveSessionViewModel
 ) {
     val exercises by viewModel.exercises.collectAsState()
     val sets by viewModel.sets.collectAsState()
@@ -362,11 +367,11 @@ fun ActiveSessionScreen(
     if (showAbandonDialog) {
         AlertDialog(
             onDismissRequest = { showAbandonDialog = false },
-            title = { Text("¿Abandonar entrenamiento?", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text("¿Abandonar entrenamiento?", color = BrasaColors.TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "Si salís ahora, el entrenamiento no se guardará.",
-                    color = TextSecondary
+                    color = BrasaColors.TextSecondary
                 )
             },
             confirmButton = {
@@ -377,15 +382,15 @@ fun ActiveSessionScreen(
                         onAbandon()
                     }
                 ) {
-                    Text("Abandonar", color = RedAccent, fontWeight = FontWeight.Bold)
+                    Text("Abandonar", color = BrasaColors.Danger, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showAbandonDialog = false }) {
-                    Text("Continuar entrenamiento", color = PrimaryLight)
+                    Text("Continuar entrenamiento", color = BrasaColors.AccentText)
                 }
             },
-            containerColor = SurfaceModal,
+            containerColor = BrasaColors.Block,
             tonalElevation = 0.dp
         )
     }
@@ -396,7 +401,7 @@ fun ActiveSessionScreen(
             title = {
                 Text(
                     "Esta rutina no cabe en tus ${offer.budgetMinutes} min",
-                    color = TextPrimary,
+                    color = BrasaColors.TextPrimary,
                     fontWeight = FontWeight.Bold
                 )
             },
@@ -406,30 +411,30 @@ fun ActiveSessionScreen(
                         "Completa te toma ~${offer.fullMinutes} min" +
                             (if (offer.isPersonalized) " (según tus sesiones anteriores)." else ".") +
                             " Versión ajustada, sin tocar los básicos:",
-                        color = TextSecondary
+                        color = BrasaColors.TextSecondary
                     )
                     offer.fit.changes.forEach { change ->
-                        Text("•  $change", color = TextPrimary, fontSize = 13.sp)
+                        Text("•  $change", color = BrasaColors.TextPrimary, fontSize = 13.sp)
                     }
                     Text(
                         if (offer.fit.fits) "Queda en ~${offer.fit.estimatedMinutes} min. Solo cambia hoy: tu rutina queda igual."
                         else "Aun así son ~${offer.fit.estimatedMinutes} min: los básicos solos ya pasan tu tiempo. Solo cambia hoy.",
-                        color = if (offer.fit.fits) TextSecondary else AmberAccent,
-                        fontSize = 12.sp
+                        color = if (offer.fit.fits) BrasaColors.TextSecondary else BrasaColors.AccentText,
+                        fontSize = 13.sp
                     )
                 }
             },
             confirmButton = {
                 TextButton(onClick = { viewModel.acceptBudgetFit() }) {
-                    Text("Usar versión ajustada", color = GreenAccent, fontWeight = FontWeight.Bold)
+                    Text("Usar versión ajustada", color = BrasaColors.TextPrimary, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.dismissBudgetOffer() }) {
-                    Text("Hacerla completa", color = PrimaryLight)
+                    Text("Hacerla completa", color = BrasaColors.AccentText)
                 }
             },
-            containerColor = SurfaceModal,
+            containerColor = BrasaColors.Block,
             tonalElevation = 0.dp
         )
     }
@@ -438,7 +443,7 @@ fun ActiveSessionScreen(
         val pending = exercises.size - exercisesWithWork
         AlertDialog(
             onDismissRequest = { showFinishDialog = false },
-            title = { Text("¿Terminar el entrenamiento?", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text("¿Terminar el entrenamiento?", color = BrasaColors.TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     if (pending > 0)
@@ -446,7 +451,7 @@ fun ActiveSessionScreen(
                             "Las $setsWithWork series que ya anotaste se guardan igual."
                     else
                         "Se guardarán las $setsWithWork series que registraste.",
-                    color = TextSecondary
+                    color = BrasaColors.TextSecondary
                 )
             },
             confirmButton = {
@@ -456,15 +461,15 @@ fun ActiveSessionScreen(
                         viewModel.finishSession(routineId)
                     }
                 ) {
-                    Text("Terminar ahora", color = GreenAccent, fontWeight = FontWeight.Bold)
+                    Text("Terminar ahora", color = BrasaColors.TextPrimary, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showFinishDialog = false }) {
-                    Text("Seguir entrenando", color = PrimaryLight)
+                    Text("Seguir entrenando", color = BrasaColors.AccentText)
                 }
             },
-            containerColor = SurfaceModal,
+            containerColor = BrasaColors.Block,
             tonalElevation = 0.dp
         )
     }
@@ -518,7 +523,7 @@ fun ActiveSessionScreen(
                             onClick = { showAbandonDialog = true },
                             enabled = !isSessionSaved
                         ) {
-                            Icon(Icons.Filled.Close, contentDescription = "Abandonar entrenamiento", tint = TextSecondary)
+                            Icon(Icons.Filled.Close, contentDescription = "Abandonar entrenamiento", tint = BrasaColors.TextSecondary)
                         }
                     },
                     title = {
@@ -529,10 +534,10 @@ fun ActiveSessionScreen(
                         Column {
                             Text(
                                 routineName.ifEmpty { "Entrenamiento" },
-                                fontFamily = SpaceGrotesk,
+                                fontFamily = BarlowCondensed,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = TextPrimary,
+                                color = BrasaColors.TextPrimary,
                                 maxLines = 1,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
@@ -546,7 +551,7 @@ fun ActiveSessionScreen(
                                     if (paceNow == null) {
                                         append("$setsWithWork serie${if (setsWithWork == 1) "" else "s"}")
                                     } else if (paceNow.overBudgetMinutes > 0) {
-                                        withStyle(SpanStyle(color = AmberAccent, fontWeight = FontWeight.SemiBold)) {
+                                        withStyle(SpanStyle(color = BrasaColors.AccentText, fontWeight = FontWeight.SemiBold)) {
                                             append("faltan ~${paceNow.remainingMinutes} min · +${paceNow.overBudgetMinutes} de tu tiempo")
                                         }
                                     } else {
@@ -555,8 +560,8 @@ fun ActiveSessionScreen(
                                 }
                                 Text(
                                     subtitle,
-                                    fontSize = 11.sp,
-                                    color = TextSecondary,
+                                    fontSize = 13.sp,
+                                    color = BrasaColors.TextSecondary,
                                     // Una línea: con fuente grande "series" saltaba a un segundo
                                     // renglón que la barra superior recortaba.
                                     maxLines = 1,
@@ -609,8 +614,8 @@ fun ActiveSessionScreen(
                 SnackbarHost(snackbarHostState) { data ->
                     Snackbar(
                         snackbarData = data,
-                        containerColor = SurfaceModal,
-                        contentColor = TextPrimary
+                        containerColor = BrasaColors.Block,
+                        contentColor = BrasaColors.TextPrimary
                     )
                 }
             },
@@ -649,7 +654,7 @@ fun ActiveSessionScreen(
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(
                                     when {
-                                        isActive -> Primary
+                                        isActive -> BrasaColors.Accent
                                         worked -> SessionTokens.ProgressTrackFilled
                                         else -> SessionTokens.ProgressTrack
                                     }

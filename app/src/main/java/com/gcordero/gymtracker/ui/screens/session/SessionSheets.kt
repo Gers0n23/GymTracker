@@ -99,22 +99,9 @@ import com.gcordero.gymtracker.ui.components.GlassCard
 import com.gcordero.gymtracker.ui.components.MuscleGroupThumbnail
 import com.gcordero.gymtracker.ui.components.MusicControlBubble
 import com.gcordero.gymtracker.ui.components.ProgressRing
-import com.gcordero.gymtracker.ui.theme.AmberAccent
-import com.gcordero.gymtracker.ui.theme.Background
-import com.gcordero.gymtracker.ui.theme.Glass
-import com.gcordero.gymtracker.ui.theme.GlassBorder
-import com.gcordero.gymtracker.ui.theme.GreenAccent
-import com.gcordero.gymtracker.ui.theme.Primary
-import com.gcordero.gymtracker.ui.theme.PrimaryDim
-import com.gcordero.gymtracker.ui.theme.PrimaryLight
-import com.gcordero.gymtracker.ui.theme.RedAccent
-import com.gcordero.gymtracker.ui.theme.Secondary
-import com.gcordero.gymtracker.ui.theme.SpaceGrotesk
-import com.gcordero.gymtracker.ui.theme.SurfaceElevated
-import com.gcordero.gymtracker.ui.theme.SurfaceModal
-import com.gcordero.gymtracker.ui.theme.TextMuted
-import com.gcordero.gymtracker.ui.theme.TextPrimary
-import com.gcordero.gymtracker.ui.theme.TextSecondary
+import com.gcordero.gymtracker.ui.design.BarlowCondensed
+import com.gcordero.gymtracker.ui.design.BrasaColors
+import com.gcordero.gymtracker.ui.design.JetBrainsMono
 import com.gcordero.gymtracker.ui.theme.diagonalTexture
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -141,7 +128,7 @@ internal fun ExercisePickerSheet(
     // no se hizo marcaba el ejercicio como 3/4 cuando solo había 2 series registradas.
     fun loggedSets(ex: Exercise) = setsByExercise[ex.id].orEmpty().count { it.hasRealWork }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SurfaceModal) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = BrasaColors.Block) {
         // LazyColumn: antes era un Column sin scroll, así que con rutinas de 8+ ejercicios (o
         // fuente grande) los últimos quedaban fuera de pantalla y no había forma de elegirlos.
         LazyColumn(
@@ -154,17 +141,17 @@ internal fun ExercisePickerSheet(
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     "EJERCICIOS DE LA SESIÓN",
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.2.sp,
-                    color = TextSecondary
+                    color = BrasaColors.TextSecondary
                 )
                 Text(
                     "$doneCount de ${exercises.size} completados",
-                    fontFamily = SpaceGrotesk,
+                    fontFamily = BarlowCondensed,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
-                    color = TextPrimary
+                    color = BrasaColors.TextPrimary
                 )
             }
             }
@@ -183,10 +170,10 @@ internal fun ExercisePickerSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(if (isCurrent) typeColor(ex.type).copy(alpha = 0.12f) else Glass)
+                        .background(if (isCurrent) typeColor(ex.type).copy(alpha = 0.12f) else BrasaColors.Control)
                         .border(
                             width = 1.dp,
-                            color = if (isCurrent) typeColor(ex.type).copy(alpha = 0.5f) else GlassBorder,
+                            color = if (isCurrent) typeColor(ex.type).copy(alpha = 0.5f) else BrasaColors.Line,
                             shape = RoundedCornerShape(14.dp)
                         )
                         .clickable {
@@ -211,7 +198,7 @@ internal fun ExercisePickerSheet(
                                 "${index + 1}",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isCurrent) Color.White else accent
+                                color = if (isCurrent) BrasaColors.OnAccent else accent
                             )
                         }
                     }
@@ -220,23 +207,23 @@ internal fun ExercisePickerSheet(
                             ex.name,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (isCurrent) TextPrimary else TextSecondary,
+                            color = if (isCurrent) BrasaColors.TextPrimary else BrasaColors.TextSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         if (ex.muscleGroup.isNotEmpty()) {
                             Text(
                                 ex.muscleGroup.uppercase(),
-                                fontSize = 11.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 letterSpacing = 0.6.sp,
-                                color = TextMuted
+                                color = BrasaColors.TextSecondary
                             )
                         }
                     }
                     Text(
                         "$logged/$target",
-                        fontFamily = SpaceGrotesk,
+                        fontFamily = JetBrainsMono,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = accent
@@ -270,7 +257,7 @@ internal fun ExerciseHistoryModal(
     onUpgradeClick: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SurfaceModal) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = BrasaColors.Block) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -282,28 +269,28 @@ internal fun ExerciseHistoryModal(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         "HISTORIAL DEL EJERCICIO",
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.sp,
-                        color = PrimaryLight
+                        color = BrasaColors.AccentText
                     )
                     Text(
                         exerciseName,
-                        fontFamily = SpaceGrotesk,
+                        fontFamily = BarlowCondensed,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary,
+                        color = BrasaColors.TextPrimary,
                         lineHeight = 22.sp
                     )
                 }
                 Icon(
                     Icons.Filled.Close,
                     contentDescription = "Cerrar",
-                    tint = TextSecondary,
+                    tint = BrasaColors.TextSecondary,
                     modifier = Modifier
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(Glass)
+                        .background(BrasaColors.Control)
                         .clickable { onDismiss() }
                         .padding(9.dp)
                 )
@@ -315,14 +302,14 @@ internal fun ExerciseHistoryModal(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator(color = PrimaryLight, modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
+                        CircularProgressIndicator(color = BrasaColors.AccentText, modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
                     }
                 }
                 history.isEmpty() -> {
                     Text(
                         "Todavía no hay series registradas de este ejercicio en sesiones anteriores.",
                         fontSize = 13.sp,
-                        color = TextSecondary,
+                        color = BrasaColors.TextSecondary,
                         modifier = Modifier.padding(vertical = 16.dp)
                     )
                 }
@@ -335,31 +322,31 @@ internal fun ExerciseHistoryModal(
                     // "SESIONES" fuera de la pantalla.
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Column(modifier = Modifier.weight(1.2f)) {
-                            Text("MEJOR SERIE", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = TextMuted, maxLines = 1)
+                            Text("MEJOR SERIE", fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = BrasaColors.TextSecondary, maxLines = 1)
                             Text(
                                 bestSet?.let { formatSet(it, type) } ?: "—",
-                                fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
+                                fontSize = 16.sp, fontWeight = FontWeight.Bold, color = BrasaColors.TextPrimary,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }
                         Column(modifier = Modifier.weight(1.2f)) {
                             Text(
                                 if (type == ExerciseType.STRENGTH) "VOLUMEN MEDIO" else "PROMEDIO",
-                                fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = TextMuted, maxLines = 1
+                                fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = BrasaColors.TextSecondary, maxLines = 1
                             )
                             Text(
-                                formatSessionScore(avgScore, type), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
+                                formatSessionScore(avgScore, type), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = BrasaColors.TextPrimary,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }
                         Column(modifier = Modifier.weight(0.8f)) {
-                            Text("SESIONES", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = TextMuted)
-                            Text("$totalSessionsCount", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                            Text("SESIONES", fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = BrasaColors.TextSecondary)
+                            Text("$totalSessionsCount", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = BrasaColors.TextPrimary)
                         }
                     }
 
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        HorizontalDivider(color = GlassBorder)
+                        HorizontalDivider(color = BrasaColors.Line)
                         history.forEachIndexed { index, log ->
                             val isPr = log.sets.any { it.isPersonalBest }
                             val rirs = log.sets.mapNotNull { it.rir }.distinct()
@@ -370,26 +357,26 @@ internal fun ExerciseHistoryModal(
                             ) {
                                 Text(
                                     java.text.SimpleDateFormat("d MMM", java.util.Locale("es")).format(java.util.Date(log.timestampMs)),
-                                    fontSize = 12.sp,
-                                    color = TextSecondary,
+                                    fontSize = 13.sp,
+                                    color = BrasaColors.TextSecondary,
                                     modifier = Modifier.width(52.dp)
                                 )
                                 Text(
                                     setsSummary(log.sets, type),
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = TextPrimary,
+                                    color = BrasaColors.TextPrimary,
                                     maxLines = 1,
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (isPr) {
-                                    Text("PR", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, color = GreenAccent)
+                                    Text("PR", fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, color = BrasaColors.TextPrimary)
                                 } else if (type == ExerciseType.STRENGTH && rirs.size == 1) {
-                                    Text("RIR ${rirs.first()}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TextMuted)
+                                    Text("RIR ${rirs.first()}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = BrasaColors.TextSecondary)
                                 }
                             }
-                            if (index != history.lastIndex) HorizontalDivider(color = GlassBorder)
+                            if (index != history.lastIndex) HorizontalDivider(color = BrasaColors.Line)
                         }
                     }
 
@@ -399,7 +386,7 @@ internal fun ExerciseHistoryModal(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(Brush.linearGradient(listOf(Primary.copy(alpha = 0.16f), AmberAccent.copy(alpha = 0.14f))))
+                                .background(Brush.linearGradient(listOf(BrasaColors.Accent.copy(alpha = 0.16f), BrasaColors.AccentText.copy(alpha = 0.14f))))
                                 .clickable { onUpgradeClick() }
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -408,14 +395,14 @@ internal fun ExerciseHistoryModal(
                             Icon(
                                 Icons.Outlined.WorkspacePremium,
                                 contentDescription = null,
-                                tint = AmberAccent,
+                                tint = BrasaColors.AccentText,
                                 modifier = Modifier.size(20.dp)
                             )
                             Text(
                                 "Hazte Premium para ver $hiddenCount ${if (hiddenCount == 1) "sesión más" else "sesiones más"} de este ejercicio",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = TextPrimary,
+                                color = BrasaColors.TextPrimary,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -441,7 +428,7 @@ internal fun SubstituteExerciseSheet(
     onSelect: (CatalogExercise) -> Unit,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SurfaceModal) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = BrasaColors.Block) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -451,21 +438,21 @@ internal fun SubstituteExerciseSheet(
         ) {
             Text(
                 "Cambiar $currentName",
-                fontFamily = SpaceGrotesk,
+                fontFamily = BarlowCondensed,
                 fontWeight = FontWeight.Bold,
                 fontSize = 17.sp,
-                color = TextPrimary
+                color = BrasaColors.TextPrimary
             )
             Text(
                 "Solo por hoy. Tu rutina no cambia.",
-                fontSize = 12.sp,
-                color = TextSecondary
+                fontSize = 13.sp,
+                color = BrasaColors.TextSecondary
             )
             if (substitutes.isEmpty()) {
                 Text(
                     "No encontramos alternativas para este grupo muscular en el catálogo.",
                     fontSize = 13.sp,
-                    color = TextSecondary,
+                    color = BrasaColors.TextSecondary,
                     modifier = Modifier.padding(vertical = 12.dp)
                 )
             } else {
@@ -474,7 +461,7 @@ internal fun SubstituteExerciseSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Glass)
+                            .background(BrasaColors.Control)
                             .clickable { onSelect(alt) }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -484,10 +471,10 @@ internal fun SubstituteExerciseSheet(
                                 alt.name,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = TextPrimary
+                                color = BrasaColors.TextPrimary
                             )
                             if (alt.equipment.isNotEmpty()) {
-                                Text(alt.equipment, fontSize = 11.sp, color = TextSecondary)
+                                Text(alt.equipment, fontSize = 13.sp, color = BrasaColors.TextSecondary)
                             }
                         }
                         Icon(
@@ -519,7 +506,7 @@ internal fun PlateCalculatorSheet(
     val availablePlates = listOf(20.0, 15.0, 10.0, 5.0, 2.5, 1.25)
     val barWeight = 20.0
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SurfaceModal) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = BrasaColors.Block) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -530,15 +517,15 @@ internal fun PlateCalculatorSheet(
         ) {
             Text(
                 "Discos por lado",
-                fontFamily = SpaceGrotesk,
+                fontFamily = BarlowCondensed,
                 fontWeight = FontWeight.Bold,
                 fontSize = 17.sp,
-                color = TextPrimary
+                color = BrasaColors.TextPrimary
             )
             Text(
                 "Barra de ${barWeight.formatInput()} kg · total ${totalKg.formatInput()} kg",
-                fontSize = 12.sp,
-                color = TextSecondary
+                fontSize = 13.sp,
+                color = BrasaColors.TextSecondary
             )
 
             val perSide = (totalKg - barWeight) / 2.0
@@ -546,7 +533,7 @@ internal fun PlateCalculatorSheet(
                 Text(
                     "Con ${totalKg.formatInput()} kg no hace falta cargar discos.",
                     fontSize = 14.sp,
-                    color = TextSecondary,
+                    color = BrasaColors.TextSecondary,
                     textAlign = TextAlign.Center
                 )
             } else {
@@ -567,7 +554,7 @@ internal fun PlateCalculatorSheet(
                 ) {
                     Text(
                         plates.joinToString("  +  ") { it.formatInput() },
-                        fontFamily = SpaceGrotesk,
+                        fontFamily = BarlowCondensed,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
                         color = SessionTokens.Now,
@@ -577,7 +564,7 @@ internal fun PlateCalculatorSheet(
                 if (remaining > 0.01) {
                     Text(
                         "Faltan ${remaining.formatInput()} kg por lado: no hay disco para esa fracción.",
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         color = SessionTokens.Caution,
                         textAlign = TextAlign.Center
                     )
